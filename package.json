@@ -1,0 +1,24 @@
+{
+  "name": "trade-rush",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@12.26.0",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "turbo": "2.3.3",
+    "typescript": "5.7.2",
+    "prettier": "3.4.2",
+    "eslint": "9.17.0",
+    "@eslint/js": "9.17.0",
+    "typescript-eslint": "8.19.0"
+  }
+}
