@@ -33,4 +33,6 @@ Each app's `.env.example` is the source of truth; copy it to `.env` and fill in 
 
 ## Deployment target
 
-**Railway** — single Node process (Express + Socket.IO) plus a managed Postgres add-on, both supporting long-lived WebSocket connections. Chosen over Fly.io for the simpler one-click Postgres attach and dashboard-based env var management, which suits a single-run event with no dedicated ops time.
+**Railway** — single Node process (Express + Socket.IO), chosen over Fly.io for simpler dashboard-based env var management, which suits a single-run event with no dedicated ops time.
+
+**Database: Supabase** — managed Postgres, used via its direct connection string with Prisma (not Railway's own Postgres add-on). The server is one long-lived Node process, not serverless, so the direct connection (port 5432) is used rather than Supabase's pgbouncer pooler (port 6543).
