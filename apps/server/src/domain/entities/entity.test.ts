@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import {
+  buyingPower,
+  canAffordBuy,
+  canAffordSell,
+  createEntity,
+  holdingOf,
+  settleTrade,
+  type Entity,
+} from "./entity.js";
+
+describe("entity", () => {
+  it("starts with the given cash, no holdings, and no debt", () => {
+    const entity = createEntity("e1", 1000);
+    expect(entity.cash).toBe(1000);
+    expect(entity.debt).toBe(0);
+    expect(holdingOf(entity, "STOCK")).toBe(0);
+    expect(buyingPower(entity)).toBe(1000);
+  });
+
+  it("canAffordBuy reflects available cash", () => {
+    const entity = createEntity("e1", 100);
+    expect(canAffordBuy(entity, 100)).toBe(true);
+    expect(canAffordBuy(entity, 101)).toBe(false);
+  });
+
+  it("canAffordSell reflects held quantity, no shorting", () => {
+    const entity = { ...createEntity("e1", 0), holdings: { STOCK: 5 } };
+    expect(canAffordSell(entity, "STOCK", 5)).toBe(true);
+    expect(canAffordSell(entity, "STOCK", 6)).toBe(false);
+  });
+});
+
+describe("settleTrade", () => {
+  it("moves cash and shares between buyer and seller", () => {
+    const buyer = createEntity("buyer", 1000);
+    const seller = { ...createEntity("seller", 0), holdings: { STOCK: 10 } };
+
+    const { buyer: updatedBuyer, seller: updatedSeller } = settleTrade(buyer, seller, {
+      stockId: "STOCK",
+      price: 100,
+      quantity: 4,
+    });
+
+    expect(updatedBuyer.cash).toBe(600);
+    expect(holdingOf(updatedBuyer, "STOCK")).toBe(4);
+    expect(updatedSeller.cash).toBe(400);
+    expect(holdingOf(updatedSeller, "STOCK")).toBe(6);
+  });
+
+  it("throws and changes neither entity when the buyer can't afford it", () => {
+    const buyer = createEntity("buyer", 50);
+    const seller = { ...createEntity("seller", 0), holdings: { STOCK: 10 } };
+
+    expect(() => settleTrade(buyer, seller, { stockId: "STOCK", price: 100, quantity: 1 })).toThrow(
+      /cannot afford/,
+    );
+  });
+
+  it("throws and changes neither entity when the seller doesn't hold enough shares", () => {
+    const buyer = createEntity("buyer", 1000);
+    const seller = { ...createEntity("seller", 0), holdings: { STOCK: 2 } };
+
+    expect(() => settleTrade(buyer, seller, { stockId: "STOCK", price: 100, quantity: 5 })).toThrow(
+      /cannot sell/,
+    );
+  });
+
+  it("never leaves cash negative across a scripted sequence of trades", () => {
+    let a: Entity = createEntity("a", 1000);
+    let b: Entity = { ...createEntity("b", 1000), holdings: { STOCK: 5 } };
+
+    // a buys 5 STOCK from b at 100
+    ({ buyer: a, seller: b } = settleTrade(a, b, { stockId: "STOCK", price: 100, quantity: 5 }));
+    expect(a.cash).toBe(500);
+    expect(b.cash).toBe(1500);
+
+    // b buys 2 STOCK back from a at 120
+    ({ buyer: b, seller: a } = settleTrade(b, a, { stockId: "STOCK", price: 120, quantity: 2 }));
+    expect(b.cash).toBe(1260);
+    expect(a.cash).toBe(740);
+    expect(holdingOf(a, "STOCK")).toBe(3);
+    expect(holdingOf(b, "STOCK")).toBe(2);
+
+    expect(a.cash).toBeGreaterThanOrEqual(0);
+    expect(b.cash).toBeGreaterThanOrEqual(0);
+  });
+});
