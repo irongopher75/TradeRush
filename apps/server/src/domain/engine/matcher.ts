@@ -1,0 +1,112 @@
+import type { Order, OrderBook, Trade } from "./types.js";
+import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook.js";
+
+export interface MatchResult {
+  book: OrderBook;
+  trades: Trade[];
+  order: Order;
+}
+
+function remaining(order: Order): number {
+  return order.quantity - order.filledQuantity;
+}
+
+function assertValidOrder(order: Order): void {
+  if (order.quantity <= 0) {
+    throw new Error(`Order ${order.id} has invalid quantity: ${order.quantity}`);
+  }
+  if (order.type === "limit" && (order.price === undefined || order.price <= 0)) {
+    throw new Error(`Limit order ${order.id} has invalid price: ${order.price}`);
+  }
+}
+
+function crosses(incoming: Order, opposite: Order): boolean {
+  if (incoming.type === "market") return true;
+  const incomingPrice = incoming.price ?? 0;
+  const oppositePrice = opposite.price ?? 0;
+  return incoming.side === "buy" ? incomingPrice >= oppositePrice : incomingPrice <= oppositePrice;
+}
+
+/**
+ * Walks the opposite side in price-time priority order and returns the first
+ * order that both crosses and belongs to a different entity. Orders from the
+ * same entity as `incoming` are skipped (self-trade prevention) rather than
+ * matched, and left resting untouched.
+ */
+function nextMatchableOpposite(restingOrders: Order[], incoming: Order): Order | undefined {
+  for (const candidate of restingOrders) {
+    if (!crosses(incoming, candidate)) return undefined;
+    if (candidate.entityId !== incoming.entityId) return candidate;
+  }
+  return undefined;
+}
+
+function statusFor(order: Order): "open" | "partial" | "filled" {
+  if (order.filledQuantity >= order.quantity) return "filled";
+  if (order.filledQuantity > 0) return "partial";
+  return "open";
+}
+
+/**
+ * Matches an incoming order against the resting book, price-time priority.
+ * Trades execute at the resting order's price. A limit order's unfilled
+ * remainder rests in the book; a market order's unfilled remainder does not.
+ */
+export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number): MatchResult {
+  assertValidOrder(incoming);
+
+  let workingBook = book;
+  let order: Order = { ...incoming };
+  const trades: Trade[] = [];
+  let tradeIndex = 0;
+
+  while (remaining(order) > 0) {
+    const restingOrders = order.side === "buy" ? workingBook.asks : workingBook.bids;
+    const opposite = nextMatchableOpposite(restingOrders, order);
+    if (!opposite) break;
+
+    const tradeQuantity = Math.min(remaining(order), remaining(opposite));
+    const tradePrice = opposite.price ?? 0;
+
+    trades.push({
+      id: `${order.id}-${opposite.id}-${tradeIndex}`,
+      stockId: workingBook.stockId,
+      buyOrderId: order.side === "buy" ? order.id : opposite.id,
+      sellOrderId: order.side === "sell" ? order.id : opposite.id,
+      price: tradePrice,
+      quantity: tradeQuantity,
+      executedAt: now,
+    });
+    tradeIndex += 1;
+
+    order = { ...order, filledQuantity: order.filledQuantity + tradeQuantity };
+
+    const updatedOpposite: Order = {
+      ...opposite,
+      filledQuantity: opposite.filledQuantity + tradeQuantity,
+    };
+    updatedOpposite.status = statusFor(updatedOpposite);
+
+    workingBook =
+      updatedOpposite.status === "filled"
+        ? removeOrder(workingBook, updatedOpposite.id)
+        : replaceOrder(workingBook, updatedOpposite);
+  }
+
+  order.status = statusFor(order);
+
+  if (order.type === "limit" && order.status !== "filled") {
+    workingBook = insertResting(workingBook, order);
+  }
+
+  return { book: workingBook, trades, order };
+}
+
+/** Cancels a resting order. Returns the unchanged book if the order isn't resting. */
+export function cancelOrder(book: OrderBook, orderId: string): { book: OrderBook; order?: Order } {
+  const existing = findOrder(book, orderId);
+  if (!existing) return { book };
+
+  const cancelled: Order = { ...existing, status: "cancelled" };
+  return { book: removeOrder(book, orderId), order: cancelled };
+}
