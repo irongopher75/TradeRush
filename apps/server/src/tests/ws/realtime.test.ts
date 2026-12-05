@@ -68,8 +68,14 @@ describe("realtime order flow", () => {
     const aliceSocket = await connect(aliceId);
     const bobSocket = await connect(bobId);
 
+    // Subscribing itself triggers an immediate book:update snapshot back to
+    // the subscriber. Consume that one first so the next listener below
+    // catches the update caused by bob's sell, not this empty snapshot.
+    const aliceSubscribed = new Promise((resolve) => aliceSocket.once("book:update", resolve));
+    const bobSubscribed = new Promise((resolve) => bobSocket.once("book:update", resolve));
     aliceSocket.emit("stock:subscribe", stockId);
     bobSocket.emit("stock:subscribe", stockId);
+    await Promise.all([aliceSubscribed, bobSubscribed]);
 
     const aliceSeesBobsSell = new Promise<{ asks: unknown[] }>((resolve) =>
       aliceSocket.once("book:update", resolve),

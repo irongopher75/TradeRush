@@ -1,9 +1,12 @@
+import type { Prisma } from "@prisma/client";
 import { createOrderBook, insertResting } from "../domain/engine/orderBook.js";
 import { cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
+import type { Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
+import { prisma } from "../db/client.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
-import { recordSettledTrade } from "../db/repositories/tradeRepo.js";
+import { buildTradeSettlementWrites } from "../db/repositories/tradeRepo.js";
 
 export interface SettledTrade {
   trade: Trade;
@@ -19,8 +22,8 @@ export interface SubmitOrderResult {
 /**
  * Orchestrates one stock's order book: validates against the entity ledger,
  * matches via the pure engine, then writes every trade through to Postgres
- * atomically (CLAUDE.md's "in-memory hot path, written through on every
- * trade"). The only layer allowed to call both domain/ and db/.
+ * (CLAUDE.md's "in-memory hot path, written through on every trade"). The
+ * only layer allowed to call both domain/ and db/.
  */
 export class OrderService {
   private books = new Map<string, OrderBook>();
@@ -40,6 +43,14 @@ export class OrderService {
     this.books.set(stockId, book);
   }
 
+  /**
+   * Matches and settles entirely in memory first, computing (but not yet
+   * committing) every entity change, then writes the order plus every trade
+   * it generated as ONE Postgres transaction. The in-memory book and ledger
+   * are only updated after that transaction succeeds — so a database
+   * failure midway through a multi-trade match leaves memory exactly as it
+   * was, instead of ahead of what's actually durable.
+   */
   async submitOrder(order: Order): Promise<SubmitOrderResult> {
     this.entities.validateOrder(order);
 
@@ -50,10 +61,10 @@ export class OrderService {
     }
 
     const result = matchIncomingOrder(book, order, Date.now());
-    this.books.set(order.stockId, result.book);
-    await orderRepo.create(result.order);
 
+    const workingEntities = new Map<string, Entity>();
     const settledTrades: SettledTrade[] = [];
+    const dbWrites: Prisma.PrismaPromise<unknown>[] = [orderRepo.buildCreate(result.order)];
 
     for (const [index, trade] of result.trades.entries()) {
       const counterpartId = trade.buyOrderId === order.id ? trade.sellOrderId : trade.buyOrderId;
@@ -69,20 +80,29 @@ export class OrderService {
       const buyerEntityId = order.side === "buy" ? order.entityId : counterpartPre.entityId;
       const sellerEntityId = order.side === "sell" ? order.entityId : counterpartPre.entityId;
 
-      const settlement = this.entities.settleTrade(trade, buyerEntityId, sellerEntityId);
+      const settlement = this.entities.planSettlement(trade, buyerEntityId, sellerEntityId, workingEntities);
+      workingEntities.set(buyerEntityId, settlement.buyer);
+      workingEntities.set(sellerEntityId, settlement.seller);
 
-      await recordSettledTrade({
-        trade,
-        buyerEntityId,
-        sellerEntityId,
-        buyOrder,
-        sellOrder,
-        buyer: settlement.buyer,
-        seller: settlement.seller,
-      });
+      dbWrites.push(
+        ...buildTradeSettlementWrites({
+          trade,
+          buyerEntityId,
+          sellerEntityId,
+          buyOrder,
+          sellOrder,
+          buyer: settlement.buyer,
+          seller: settlement.seller,
+        }),
+      );
 
       settledTrades.push({ trade, buyerEntityId, sellerEntityId });
     }
+
+    await prisma.$transaction(dbWrites);
+
+    this.books.set(order.stockId, result.book);
+    this.entities.commit(workingEntities.values());
 
     return { order: result.order, trades: settledTrades };
   }
@@ -90,10 +110,10 @@ export class OrderService {
   async cancelOrder(stockId: string, orderId: string): Promise<Order | undefined> {
     const book = this.getBook(stockId);
     const { book: updatedBook, order } = cancelOrderDomain(book, orderId);
-    this.books.set(stockId, updatedBook);
     if (order) {
       await orderRepo.updateFillState(order);
     }
+    this.books.set(stockId, updatedBook);
     return order;
   }
 }

@@ -1,3 +1,4 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../client.js";
 import type { Order } from "../../domain/engine/types.js";
 
@@ -27,8 +28,9 @@ function toDomainOrder(row: {
   };
 }
 
-export async function create(order: Order): Promise<void> {
-  await prisma.order.create({
+/** Unexecuted — batched into a caller's own `prisma.$transaction([...])`. */
+export function buildCreate(order: Order): Prisma.PrismaPromise<unknown> {
+  return prisma.order.create({
     data: {
       id: order.id,
       entityId: order.entityId,

@@ -1,13 +1,17 @@
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../client.js";
 import type { Trade, Order } from "../../domain/engine/types.js";
 import type { Entity } from "../../domain/entities/entity.js";
 
 /**
- * Persists one trade and its full settlement atomically: the trade row,
- * both orders' fill state, and both entities' cash + holdings. Mirrors the
- * domain layer's own all-or-nothing settlement at the database level.
+ * Builds (but does not execute) the writes for one trade's settlement: the
+ * trade row, both orders' fill state, and both entities' cash + holdings.
+ * Unexecuted — a caller batches these, across every trade one incoming
+ * order generated, into a single `prisma.$transaction([...])` alongside
+ * the order writes, so the whole order submission commits atomically or
+ * not at all.
  */
-export async function recordSettledTrade(params: {
+export function buildTradeSettlementWrites(params: {
   trade: Trade;
   buyerEntityId: string;
   sellerEntityId: string;
@@ -15,10 +19,10 @@ export async function recordSettledTrade(params: {
   sellOrder: Order;
   buyer: Entity;
   seller: Entity;
-}): Promise<void> {
+}): Prisma.PrismaPromise<unknown>[] {
   const { trade, buyerEntityId, sellerEntityId, buyOrder, sellOrder, buyer, seller } = params;
 
-  await prisma.$transaction([
+  return [
     prisma.trade.create({
       data: {
         id: trade.id,
@@ -40,8 +44,11 @@ export async function recordSettledTrade(params: {
       where: { id: sellOrder.id },
       data: { filledQuantity: sellOrder.filledQuantity, status: sellOrder.status },
     }),
-    prisma.entity.update({ where: { id: buyerEntityId }, data: { cash: buyer.cash } }),
-    prisma.entity.update({ where: { id: sellerEntityId }, data: { cash: seller.cash } }),
+    prisma.entity.update({ where: { id: buyerEntityId }, data: { cash: buyer.cash, debt: buyer.debt } }),
+    prisma.entity.update({
+      where: { id: sellerEntityId },
+      data: { cash: seller.cash, debt: seller.debt },
+    }),
     prisma.position.upsert({
       where: { entityId_stockId: { entityId: buyerEntityId, stockId: trade.stockId } },
       create: { entityId: buyerEntityId, stockId: trade.stockId, quantity: buyer.holdings[trade.stockId] ?? 0 },
@@ -56,5 +63,5 @@ export async function recordSettledTrade(params: {
       },
       update: { quantity: seller.holdings[trade.stockId] ?? 0 },
     }),
-  ]);
+  ];
 }

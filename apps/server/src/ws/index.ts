@@ -43,8 +43,14 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Server
       socket.join(entityRoom(entityId));
       try {
         socket.emit("portfolio:update", deps.entities.get(entityId));
-      } catch {
-        // Entity doesn't exist yet. Phase 4's real auth will prevent this case.
+      } catch (error) {
+        // Unknown entity. Phase 4's real auth will prevent this; until then,
+        // log it so a bad/stale entityId doesn't go unnoticed during a live
+        // event. The connection stays open — order:submit will reject it.
+        console.warn(
+          `Socket connected with unknown entityId "${entityId}":`,
+          error instanceof Error ? error.message : error,
+        );
       }
     }
 

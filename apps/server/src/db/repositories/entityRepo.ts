@@ -26,20 +26,3 @@ export async function loadAll(): Promise<Entity[]> {
   const rows = await prisma.entity.findMany({ include: { positions: true } });
   return rows.map(toDomainEntity);
 }
-
-/** Persists an entity's cash/debt and its per-stock holdings. */
-export async function save(entity: Entity): Promise<void> {
-  await prisma.$transaction([
-    prisma.entity.update({
-      where: { id: entity.id },
-      data: { cash: entity.cash, debt: entity.debt },
-    }),
-    ...Object.entries(entity.holdings).map(([stockId, quantity]) =>
-      prisma.position.upsert({
-        where: { entityId_stockId: { entityId: entity.id, stockId } },
-        create: { entityId: entity.id, stockId, quantity },
-        update: { quantity },
-      }),
-    ),
-  ]);
-}
