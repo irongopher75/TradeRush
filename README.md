@@ -12,6 +12,8 @@ pnpm workspaces + Turborepo monorepo. See `CLAUDE.md` section 1 for the locked s
 pnpm install
 cp apps/server/.env.example apps/server/.env
 cp apps/web/.env.example apps/web/.env
+docker compose up -d        # local Postgres, or point DATABASE_URL at Supabase instead
+pnpm --filter @trade-rush/server db:migrate
 pnpm dev
 ```
 

@@ -9,8 +9,10 @@ import {
 import type { Order, Trade } from "../domain/engine/types.js";
 
 /**
- * In-memory entity store. No persistence yet — Phase 3 adds the db/
- * repository behind this once Prisma is wired up.
+ * In-memory entity store, the hot path per CLAUDE.md. Callers in
+ * services/orderService.ts are responsible for writing changes through to
+ * Postgres (db/repositories/entityRepo.ts) and for rehydrating this store
+ * from the database on boot via `hydrate`.
  */
 export class EntityService {
   private entities = new Map<string, Entity>();
@@ -19,6 +21,11 @@ export class EntityService {
     const entity = createEntity(id, startingCash);
     this.entities.set(id, entity);
     return entity;
+  }
+
+  /** Loads an already-existing entity (e.g. from the database) into the in-memory store. */
+  hydrate(entity: Entity): void {
+    this.entities.set(entity.id, entity);
   }
 
   get(entityId: string): Entity {

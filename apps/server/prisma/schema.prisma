@@ -1,0 +1,150 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  participant
+  bank
+  regulator
+  bigscreen
+  admin
+}
+
+enum OrderSide {
+  buy
+  sell
+}
+
+enum OrderType {
+  market
+  limit
+}
+
+enum OrderStatus {
+  open
+  partial
+  filled
+  cancelled
+}
+
+enum RoundStatus {
+  pending
+  active
+  paused
+  ended
+}
+
+model User {
+  id        String   @id @default(uuid())
+  teamCode  String   @unique
+  pinHash   String
+  role      Role
+  entityId  String?  @unique
+  entity    Entity?  @relation(fields: [entityId], references: [id])
+  createdAt DateTime @default(now())
+}
+
+model Entity {
+  id        String   @id @default(uuid())
+  name      String
+  cash      Decimal  @db.Decimal(14, 2)
+  debt      Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt DateTime @default(now())
+
+  user       User?
+  positions  Position[]
+  orders     Order[]
+  buyTrades  Trade[]    @relation("BuyerEntity")
+  sellTrades Trade[]    @relation("SellerEntity")
+}
+
+model Stock {
+  id        String   @id @default(uuid())
+  symbol    String   @unique
+  name      String
+  createdAt DateTime @default(now())
+
+  positions Position[]
+  orders    Order[]
+  trades    Trade[]
+}
+
+model Position {
+  id       String  @id @default(uuid())
+  entityId String
+  stockId  String
+  quantity Int     @default(0)
+
+  entity Entity @relation(fields: [entityId], references: [id])
+  stock  Stock  @relation(fields: [stockId], references: [id])
+
+  @@unique([entityId, stockId])
+  @@index([stockId])
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  entityId        String
+  stockId         String
+  side            OrderSide
+  type            OrderType
+  price           Decimal?    @db.Decimal(14, 4)
+  quantity        Int
+  filledQuantity  Int         @default(0)
+  status          OrderStatus
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  entity    Entity  @relation(fields: [entityId], references: [id])
+  stock     Stock   @relation(fields: [stockId], references: [id])
+  buyTrades  Trade[] @relation("BuyOrder")
+  sellTrades Trade[] @relation("SellOrder")
+
+  @@index([entityId])
+  @@index([stockId, status])
+}
+
+model Trade {
+  id              String   @id @default(uuid())
+  stockId         String
+  buyOrderId      String
+  sellOrderId     String
+  buyerEntityId   String
+  sellerEntityId  String
+  price           Decimal  @db.Decimal(14, 4)
+  quantity        Int
+  executedAt      DateTime @default(now())
+
+  stock         Stock  @relation(fields: [stockId], references: [id])
+  buyOrder      Order  @relation("BuyOrder", fields: [buyOrderId], references: [id])
+  sellOrder     Order  @relation("SellOrder", fields: [sellOrderId], references: [id])
+  buyerEntity   Entity @relation("BuyerEntity", fields: [buyerEntityId], references: [id])
+  sellerEntity  Entity @relation("SellerEntity", fields: [sellerEntityId], references: [id])
+
+  @@index([stockId, executedAt])
+  @@index([buyerEntityId])
+  @@index([sellerEntityId])
+}
+
+model Round {
+  id        String      @id @default(uuid())
+  name      String
+  status    RoundStatus @default(pending)
+  startedAt DateTime?
+  endedAt   DateTime?
+  createdAt DateTime    @default(now())
+}
+
+model EventLog {
+  id        String   @id @default(uuid())
+  type      String
+  payload   Json
+  createdAt DateTime @default(now())
+
+  @@index([type, createdAt])
+}

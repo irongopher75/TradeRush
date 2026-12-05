@@ -30,6 +30,8 @@ describe("matchIncomingOrder", () => {
     expect(result.trades[0]).toMatchObject({ price: 100, quantity: 10 });
     expect(result.book.asks).toHaveLength(0);
     expect(result.book.bids).toHaveLength(0);
+    expect(result.restingUpdates).toHaveLength(1);
+    expect(result.restingUpdates[0]).toMatchObject({ id: "sell-1", filledQuantity: 10, status: "filled" });
   });
 
   it("partially fills when the incoming order is larger than the resting order", () => {
