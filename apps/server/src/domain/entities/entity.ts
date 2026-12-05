@@ -60,6 +60,11 @@ export function settleTrade(
   seller: Entity,
   params: { stockId: string; price: number; quantity: number },
 ): Settlement {
+  if (params.price <= 0 || params.quantity <= 0) {
+    throw new Error(
+      `Cannot settle trade with non-positive price/quantity: price ${params.price}, quantity ${params.quantity}`,
+    );
+  }
   const cost = params.price * params.quantity;
   if (!canAffordBuy(buyer, cost)) {
     throw new Error(`Entity ${buyer.id} cannot afford trade: cash ${buyer.cash} < cost ${cost}`);

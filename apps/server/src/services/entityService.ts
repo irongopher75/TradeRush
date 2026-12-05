@@ -59,6 +59,10 @@ export class EntityService {
 
   /** Settles a trade atomically: both entities update, or neither does. */
   settleTrade(trade: Trade, buyerEntityId: string, sellerEntityId: string): Settlement {
+    if (buyerEntityId === sellerEntityId) {
+      throw new Error(`Cannot settle a trade with the same entity on both sides: ${buyerEntityId}`);
+    }
+
     const buyer = this.get(buyerEntityId);
     const seller = this.get(sellerEntityId);
 

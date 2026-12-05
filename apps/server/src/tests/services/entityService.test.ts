@@ -28,6 +28,24 @@ describe("EntityService", () => {
     expect(() => service.validateOrder(overSell)).toThrow(/cannot sell/);
   });
 
+  it("settleTrade rejects settling a trade against the same entity on both sides", () => {
+    const service = new EntityService();
+    service.register("alice", 1000);
+    service.get("alice").holdings["STOCK"] = 10;
+
+    const trade = {
+      id: "t1",
+      stockId: "STOCK",
+      buyOrderId: "o1",
+      sellOrderId: "o2",
+      price: 100,
+      quantity: 1,
+      executedAt: 0,
+    };
+
+    expect(() => service.settleTrade(trade, "alice", "alice")).toThrow(/same entity/);
+  });
+
   it("validateOrder accepts a buy order within cash and a sell within holdings", () => {
     const service = new EntityService();
     service.register("buyer", 1000);

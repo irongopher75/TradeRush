@@ -66,6 +66,18 @@ describe("settleTrade", () => {
     );
   });
 
+  it("rejects a trade with non-positive price or quantity, regardless of caller validation", () => {
+    const buyer = createEntity("buyer", 1000);
+    const seller = { ...createEntity("seller", 0), holdings: { STOCK: 10 } };
+
+    expect(() => settleTrade(buyer, seller, { stockId: "STOCK", price: -100, quantity: 1 })).toThrow(
+      /non-positive/,
+    );
+    expect(() => settleTrade(buyer, seller, { stockId: "STOCK", price: 100, quantity: 0 })).toThrow(
+      /non-positive/,
+    );
+  });
+
   it("never leaves cash negative across a scripted sequence of trades", () => {
     let a: Entity = createEntity("a", 1000);
     let b: Entity = { ...createEntity("b", 1000), holdings: { STOCK: 5 } };
