@@ -9,3 +9,5 @@ dist/
 !.env.example
 *.tsbuildinfo
 Trade-Rush-Event-Proposal.pdf
+.agents/
+.mcp-coordinator/
