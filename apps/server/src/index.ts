@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import express from "express";
 import { env } from "./config/env.js";
-import { prisma } from "./db/client.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
+import * as stockRepo from "./db/repositories/stockRepo.js";
 import { EntityService } from "./services/entityService.js";
 import { OrderService } from "./services/orderService.js";
 import { createSocketServer } from "./ws/index.js";
@@ -14,8 +14,8 @@ async function bootstrap(): Promise<void> {
   for (const entity of await entityRepo.loadAll()) {
     entities.hydrate(entity);
   }
-  for (const stock of await prisma.stock.findMany()) {
-    await orders.rehydrate(stock.id);
+  for (const stockId of await stockRepo.findAllIds()) {
+    await orders.rehydrate(stockId);
   }
 
   const app = express();

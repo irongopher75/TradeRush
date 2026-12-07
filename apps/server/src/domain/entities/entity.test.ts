@@ -98,3 +98,15 @@ describe("settleTrade", () => {
     expect(b.cash).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe("money precision", () => {
+  it("keeps cash to whole paise across repeated trades, matching the database", () => {
+    let buyer = createEntity("buyer", 1000);
+    let seller: Entity = { ...createEntity("seller", 0), holdings: { STOCK: 3 } };
+    for (let i = 0; i < 3; i += 1) {
+      ({ buyer, seller } = settleTrade(buyer, seller, { stockId: "STOCK", price: 0.1, quantity: 1 }));
+    }
+    expect(buyer.cash).toBe(999.7);
+    expect(seller.cash).toBe(0.3);
+  });
+});

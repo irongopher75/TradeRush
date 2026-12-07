@@ -28,6 +28,7 @@ pnpm dev
 | server | `PORT` | HTTP + Socket.IO port, default 4000 |
 | server | `CORS_ORIGIN` | Allowed origin for the web app |
 | server | `DATABASE_URL` | Postgres connection string (used from Phase 3) |
+| server | `DIRECT_URL` | Direct connection Prisma migrations use; same value as `DATABASE_URL` |
 | server | `JWT_SECRET` | Signs team-code JWTs (used from Phase 4) |
 | web | `VITE_SERVER_URL` | Server origin the client connects to |
 

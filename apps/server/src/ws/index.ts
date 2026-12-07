@@ -1,9 +1,11 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
+import type { ClientToServerEvents, ServerToClientEvents } from "@trade-rush/shared";
 import type { OrderService } from "../services/orderService.js";
 import type { EntityService } from "../services/entityService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
+import type { MarketServer } from "./types.js";
 
 export interface SocketAuth {
   /**
@@ -20,13 +22,13 @@ export interface WsDeps {
   corsOrigin: string;
 }
 
-export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Server {
-  const io = new Server(httpServer, {
+export function createSocketServer(httpServer: HttpServer, deps: WsDeps): MarketServer {
+  const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
     cors: { origin: deps.corsOrigin },
   });
 
   io.use((socket, next) => {
-    const auth = socket.handshake.auth as SocketAuth;
+    const auth = (socket.handshake.auth ?? {}) as Partial<SocketAuth>;
     if (!auth.role) {
       next(new Error("Missing role in socket auth"));
       return;
@@ -43,6 +45,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Server
       socket.join(entityRoom(entityId));
       try {
         socket.emit("portfolio:update", deps.entities.get(entityId));
+        socket.emit("orders:open", deps.orders.openOrders(entityId));
       } catch (error) {
         // Unknown entity. Phase 4's real auth will prevent this; until then,
         // log it so a bad/stale entityId doesn't go unnoticed during a live
@@ -54,13 +57,16 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Server
       }
     }
 
-    socket.on("stock:subscribe", (stockId: string) => {
+    // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
+    // and these snapshots cover whatever it missed.
+    socket.on("stock:subscribe", (stockId) => {
+      if (typeof stockId !== "string") return;
       socket.join(stockRoom(stockId));
-      const book = deps.orders.getBook(stockId);
-      socket.emit("book:update", { stockId, bids: book.bids, asks: book.asks });
+      socket.emit("book:update", deps.orders.getBook(stockId));
+      socket.emit("trades:recent", { stockId, trades: deps.orders.recentTrades(stockId) });
     });
 
-    socket.on("stock:unsubscribe", (stockId: string) => {
+    socket.on("stock:unsubscribe", (stockId) => {
       socket.leave(stockRoom(stockId));
     });
 

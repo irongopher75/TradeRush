@@ -1,7 +1,9 @@
 import {
+  availableTo,
   canAffordBuy,
   canAffordSell,
   createEntity,
+  roundMoney,
   settleTrade as settleTradeDomain,
   type Entity,
   type Settlement,
@@ -43,30 +45,32 @@ export class EntityService {
   }
 
   /**
-   * Validates an order against the entity's buying power / holdings before
-   * it reaches the matching engine. A limit order's cash check uses its own
-   * price; a market buy order has no known price yet, so its cash isn't
-   * pre-checked here — that needs a reference price, which lands with
-   * margin in Phase 6.
+   * Validates an order against what the entity has not already committed to
+   * its resting orders. A market buy has no known price yet, so its cost is
+   * checked with `assertCanSpend` once it has been matched.
    */
-  validateOrder(order: Order): void {
-    const entity = this.get(order.entityId);
-
+  validateOrder(order: Order, resting: Order[] = []): void {
     if (order.side === "sell") {
-      if (!canAffordSell(entity, order.stockId, order.quantity)) {
-        const held = entity.holdings[order.stockId] ?? 0;
+      const available = availableTo(this.get(order.entityId), resting);
+      if (!canAffordSell(available, order.stockId, order.quantity)) {
+        const free = available.holdings[order.stockId] ?? 0;
         throw new Error(
-          `Entity ${entity.id} cannot sell ${order.quantity} of ${order.stockId}: holds ${held}`,
+          `Entity ${order.entityId} cannot sell ${order.quantity} of ${order.stockId}: ${free} available`,
         );
       }
       return;
     }
 
     if (order.type === "limit" && order.price !== undefined) {
-      const cost = order.price * order.quantity;
-      if (!canAffordBuy(entity, cost)) {
-        throw new Error(`Entity ${entity.id} cannot afford order: cash ${entity.cash} < cost ${cost}`);
-      }
+      this.assertCanSpend(order.entityId, order.price * order.quantity, resting);
+    }
+  }
+
+  assertCanSpend(entityId: string, amount: number, resting: Order[]): void {
+    const available = availableTo(this.get(entityId), resting);
+    const cost = roundMoney(amount);
+    if (!canAffordBuy(available, cost)) {
+      throw new Error(`Entity ${entityId} cannot afford order: available ${available.cash} < cost ${cost}`);
     }
   }
 

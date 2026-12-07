@@ -4,9 +4,11 @@ import { cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import type { Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
+import { RECENT_TRADES_LIMIT } from "../config/constants.js";
 import { prisma } from "../db/client.js";
+import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
-import { buildTradeSettlementWrites } from "../db/repositories/tradeRepo.js";
+import * as tradeRepo from "../db/repositories/tradeRepo.js";
 
 export interface SettledTrade {
   trade: Trade;
@@ -20,13 +22,19 @@ export interface SubmitOrderResult {
 }
 
 /**
- * Orchestrates one stock's order book: validates against the entity ledger,
- * matches via the pure engine, then writes every trade through to Postgres
+ * Orchestrates the order books: validates against the entity ledger, matches
+ * via the pure engine, then writes every trade through to Postgres
  * (CLAUDE.md's "in-memory hot path, written through on every trade"). The
  * only layer allowed to call both domain/ and db/.
+ *
+ * Submits and cancels run one at a time. Each reads memory, awaits the
+ * database, then writes memory, and an entity's cash spans every stock, so
+ * one queue for the whole market is what keeps that sequence consistent.
  */
 export class OrderService {
   private books = new Map<string, OrderBook>();
+  private trades = new Map<string, Trade[]>();
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(private entities: EntityService) {}
 
@@ -34,13 +42,48 @@ export class OrderService {
     return this.books.get(stockId) ?? createOrderBook(stockId);
   }
 
-  /** Rehydrates one stock's in-memory book from its resting orders in the database. */
+  recentTrades(stockId: string): Trade[] {
+    return this.trades.get(stockId) ?? [];
+  }
+
+  openOrders(entityId: string): Order[] {
+    return this.restingOrders().filter((order) => order.entityId === entityId);
+  }
+
+  /** Rehydrates one stock's book and recent trades from the database. */
   async rehydrate(stockId: string): Promise<void> {
     let book = createOrderBook(stockId);
     for (const order of await orderRepo.findResting(stockId)) {
       book = insertResting(book, order);
     }
     this.books.set(stockId, book);
+    this.trades.set(stockId, await tradeRepo.findRecent(stockId, RECENT_TRADES_LIMIT));
+  }
+
+  submitOrder(order: Order): Promise<SubmitOrderResult> {
+    return this.enqueue(() => this.execute(order));
+  }
+
+  cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
+    return this.enqueue(async () => {
+      const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
+      if (!order || order.entityId !== entityId) {
+        throw new Error(`No open order ${orderId} to cancel`);
+      }
+      await orderRepo.buildFillUpdate(order);
+      this.books.set(stockId, updatedBook);
+      return order;
+    });
+  }
+
+  private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(task);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  private restingOrders(): Order[] {
+    return [...this.books.values()].flatMap((book) => [...book.bids, ...book.asks]);
   }
 
   /**
@@ -51,69 +94,50 @@ export class OrderService {
    * failure midway through a multi-trade match leaves memory exactly as it
    * was, instead of ahead of what's actually durable.
    */
-  async submitOrder(order: Order): Promise<SubmitOrderResult> {
-    this.entities.validateOrder(order);
+  private async execute(order: Order): Promise<SubmitOrderResult> {
+    const resting = this.restingOrders();
+    this.entities.validateOrder(order, resting);
 
-    const book = this.getBook(order.stockId);
-    const restingSnapshot = new Map<string, Order>();
-    for (const resting of [...book.bids, ...book.asks]) {
-      restingSnapshot.set(resting.id, resting);
+    const result = matchIncomingOrder(this.getBook(order.stockId), order, Date.now());
+    if (order.side === "buy") {
+      const spent = result.trades.reduce((sum, trade) => sum + trade.price * trade.quantity, 0);
+      this.entities.assertCanSpend(order.entityId, spent, resting);
     }
-
-    const result = matchIncomingOrder(book, order, Date.now());
 
     const workingEntities = new Map<string, Entity>();
     const settledTrades: SettledTrade[] = [];
     const dbWrites: Prisma.PrismaPromise<unknown>[] = [orderRepo.buildCreate(result.order)];
 
     for (const [index, trade] of result.trades.entries()) {
-      const counterpartId = trade.buyOrderId === order.id ? trade.sellOrderId : trade.buyOrderId;
-      const counterpartPre = restingSnapshot.get(counterpartId);
-      if (!counterpartPre) {
-        throw new Error(`No resting-order snapshot found for counterpart order ${counterpartId}`);
-      }
       // The engine's restingUpdates array is index-aligned with trades.
-      const counterpartPost = result.restingUpdates[index]!;
-
-      const buyOrder = order.side === "buy" ? result.order : counterpartPost;
-      const sellOrder = order.side === "sell" ? result.order : counterpartPost;
-      const buyerEntityId = order.side === "buy" ? order.entityId : counterpartPre.entityId;
-      const sellerEntityId = order.side === "sell" ? order.entityId : counterpartPre.entityId;
+      const counterpart = result.restingUpdates[index]!;
+      const buyerEntityId = order.side === "buy" ? order.entityId : counterpart.entityId;
+      const sellerEntityId = order.side === "sell" ? order.entityId : counterpart.entityId;
 
       const settlement = this.entities.planSettlement(trade, buyerEntityId, sellerEntityId, workingEntities);
       workingEntities.set(buyerEntityId, settlement.buyer);
       workingEntities.set(sellerEntityId, settlement.seller);
 
       dbWrites.push(
-        ...buildTradeSettlementWrites({
-          trade,
-          buyerEntityId,
-          sellerEntityId,
-          buyOrder,
-          sellOrder,
-          buyer: settlement.buyer,
-          seller: settlement.seller,
-        }),
+        tradeRepo.buildCreate(trade, buyerEntityId, sellerEntityId),
+        orderRepo.buildFillUpdate(counterpart),
       );
-
       settledTrades.push({ trade, buyerEntityId, sellerEntityId });
+    }
+
+    for (const entity of workingEntities.values()) {
+      dbWrites.push(...entityRepo.buildSave(entity, order.stockId));
     }
 
     await prisma.$transaction(dbWrites);
 
     this.books.set(order.stockId, result.book);
     this.entities.commit(workingEntities.values());
+    this.trades.set(
+      order.stockId,
+      [...this.recentTrades(order.stockId), ...result.trades].slice(-RECENT_TRADES_LIMIT),
+    );
 
     return { order: result.order, trades: settledTrades };
-  }
-
-  async cancelOrder(stockId: string, orderId: string): Promise<Order | undefined> {
-    const book = this.getBook(stockId);
-    const { book: updatedBook, order } = cancelOrderDomain(book, orderId);
-    if (order) {
-      await orderRepo.updateFillState(order);
-    }
-    this.books.set(stockId, updatedBook);
-    return order;
   }
 }

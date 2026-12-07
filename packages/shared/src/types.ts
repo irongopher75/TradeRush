@@ -2,3 +2,75 @@ export interface EchoPayload {
   message: string;
   sentAt: number;
 }
+
+export type OrderSide = "buy" | "sell";
+export type OrderType = "market" | "limit";
+export type OrderStatus = "open" | "partial" | "filled" | "cancelled";
+
+export interface Order {
+  id: string;
+  entityId: string;
+  stockId: string;
+  side: OrderSide;
+  type: OrderType;
+  /** Required for limit orders, ignored for market orders. */
+  price?: number;
+  quantity: number;
+  filledQuantity: number;
+  status: OrderStatus;
+  createdAt: number;
+}
+
+export interface Trade {
+  id: string;
+  stockId: string;
+  buyOrderId: string;
+  sellOrderId: string;
+  price: number;
+  quantity: number;
+  executedAt: number;
+}
+
+export interface OrderBook {
+  stockId: string;
+  bids: Order[];
+  asks: Order[];
+}
+
+export interface Portfolio {
+  id: string;
+  cash: number;
+  holdings: Record<string, number>;
+  /** Margin loan balance. Always 0 until Phase 6 introduces margin. */
+  debt: number;
+}
+
+export interface SubmitOrderPayload {
+  stockId: string;
+  side: OrderSide;
+  type: OrderType;
+  price?: number;
+  quantity: number;
+}
+
+export interface CancelOrderPayload {
+  stockId: string;
+  orderId: string;
+}
+
+export type OrderAck = (response: { ok: true; order: Order } | { ok: false; error: string }) => void;
+
+export interface ClientToServerEvents {
+  "stock:subscribe": (stockId: string) => void;
+  "stock:unsubscribe": (stockId: string) => void;
+  "order:submit": (payload: SubmitOrderPayload, ack: OrderAck) => void;
+  "order:cancel": (payload: CancelOrderPayload, ack: OrderAck) => void;
+}
+
+export interface ServerToClientEvents {
+  "portfolio:update": (portfolio: Portfolio) => void;
+  "orders:open": (orders: Order[]) => void;
+  "book:update": (book: OrderBook) => void;
+  "trades:recent": (payload: { stockId: string; trades: Trade[] }) => void;
+  "trade:executed": (trade: Trade) => void;
+}

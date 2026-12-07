@@ -1,176 +1,118 @@
 import { createServer } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { Server as SocketIOServer } from "socket.io";
+import type { Server as SocketIOServer } from "socket.io";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import { prisma } from "../../db/client.js";
-import * as entityRepo from "../../db/repositories/entityRepo.js";
-import { EntityService } from "../../services/entityService.js";
-import { OrderService } from "../../services/orderService.js";
 import { createSocketServer } from "../../ws/index.js";
+import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
-// This suite does several serial round trips against a real, remote
-// Supabase instance (stock/entity/position creates, two socket connects,
-// two order submissions, a disconnect/reconnect). Vitest's 5s/10s defaults
-// are too tight for that over a network connection — raise them for this
-// file rather than loosening the fast domain-test defaults everywhere.
-const NETWORK_TIMEOUT_MS = 30000;
+type Ack = { ok: boolean; error?: string; order?: { id: string } };
 
-describe("realtime order flow", () => {
+describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let httpServer: HttpServer | undefined;
   let io: SocketIOServer | undefined;
   let port: number;
-  let stockId: string | undefined;
-  let aliceId: string | undefined;
-  let bobId: string | undefined;
+  let market: Awaited<ReturnType<typeof createMarket>> | undefined;
+  const sockets: ClientSocket[] = [];
 
   beforeAll(async () => {
-    const suffix = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-    const stock = await prisma.stock.create({
-      data: { symbol: `TEST-${suffix}`, name: "Phase 3 realtime test stock" },
-    });
-    stockId = stock.id;
-
-    const entities = new EntityService();
-    const orders = new OrderService(entities);
-
-    const alice = await entityRepo.create(`alice-${suffix}`, "Alice", 1000);
-    entities.hydrate(alice);
-    aliceId = alice.id;
-
-    const bob = await entityRepo.create(`bob-${suffix}`, "Bob", 1000);
-    bobId = bob.id;
-    await prisma.position.create({ data: { entityId: bobId, stockId, quantity: 10 } });
-    entities.hydrate({ ...bob, holdings: { [stockId]: 10 } });
-
+    market = await createMarket([
+      { name: "alice", cash: 1000, shares: 0 },
+      { name: "bob", cash: 1000, shares: 10 },
+    ]);
     httpServer = createServer();
-    io = createSocketServer(httpServer, { entities, orders, corsOrigin: "*" });
+    io = createSocketServer(httpServer, { ...market, corsOrigin: "*" });
     await new Promise<void>((resolve) => httpServer!.listen(0, resolve));
-    port = (httpServer!.address() as { port: number }).port;
+    port = (httpServer.address() as { port: number }).port;
   }, NETWORK_TIMEOUT_MS);
 
   afterAll(async () => {
-    // Guard every step so a beforeAll failure (which may leave some of
-    // these unset, or earlier cleanup steps throwing) can't skip the rest
-    // and orphan rows in the live Supabase project.
+    sockets.forEach((socket) => socket.disconnect());
     io?.close();
     httpServer?.close();
-
-    if (stockId) {
-      try {
-        await prisma.trade.deleteMany({ where: { stockId } });
-        await prisma.order.deleteMany({ where: { stockId } });
-        await prisma.position.deleteMany({ where: { stockId } });
-      } catch (error) {
-        console.warn("realtime.test cleanup: failed to delete trade/order/position rows", error);
-      }
-    }
-
-    const entityIds = [aliceId, bobId].filter((id): id is string => Boolean(id));
-    if (entityIds.length > 0) {
-      try {
-        await prisma.entity.deleteMany({ where: { id: { in: entityIds } } });
-      } catch (error) {
-        console.warn("realtime.test cleanup: failed to delete entity rows", error);
-      }
-    }
-
-    if (stockId) {
-      try {
-        await prisma.stock.delete({ where: { id: stockId } });
-      } catch (error) {
-        console.warn("realtime.test cleanup: failed to delete stock row", error);
-      }
-    }
-
+    await market?.cleanup();
     await prisma.$disconnect();
   }, NETWORK_TIMEOUT_MS);
 
-  function connect(entityId: string): Promise<ClientSocket> {
-    return new Promise((resolve, reject) => {
-      const socket = ioClient(`http://localhost:${port}`, {
-        auth: { entityId, role: "participant" },
-        forceNew: true,
-      });
-      socket.once("connect", () => resolve(socket));
-      socket.once("connect_error", reject);
-    });
+  function next<T>(socket: ClientSocket, event: string): Promise<T> {
+    return new Promise((resolve) => socket.once(event, resolve));
   }
 
-  it(
-    "keeps two clients consistent through an order, a fill, and a reconnect",
-    async () => {
-      // beforeAll always assigns these before this test runs; if it threw
-      // instead, vitest skips straight to afterAll and this body never runs.
-      const stock = stockId!;
-      const alice = aliceId!;
-      const bob = bobId!;
+  function send(socket: ClientSocket, event: string, payload: unknown): Promise<Ack> {
+    return socket.timeout(10000).emitWithAck(event, payload);
+  }
 
-      const aliceSocket = await connect(alice);
-      const bobSocket = await connect(bob);
+  /** Connects and returns the socket plus the snapshots a (re)connecting client resyncs from. */
+  async function join(name: string) {
+    const socket = ioClient(`http://localhost:${port}`, {
+      auth: { entityId: market!.ids[name], role: "participant" },
+      forceNew: true,
+    });
+    sockets.push(socket);
+    const portfolio = next<{ cash: number; holdings: Record<string, number> }>(socket, "portfolio:update");
+    const openOrders = next<{ id: string }[]>(socket, "orders:open");
+    const snapshots = await Promise.all([portfolio, openOrders]);
 
-      // Subscribing itself triggers an immediate book:update snapshot back
-      // to the subscriber. Consume that one first so the next listener
-      // below catches the update caused by bob's sell, not this empty one.
-      const aliceSubscribed = new Promise((resolve) => aliceSocket.once("book:update", resolve));
-      const bobSubscribed = new Promise((resolve) => bobSocket.once("book:update", resolve));
-      aliceSocket.emit("stock:subscribe", stock);
-      bobSocket.emit("stock:subscribe", stock);
-      await Promise.all([aliceSubscribed, bobSubscribed]);
+    const book = next<{ bids: unknown[]; asks: unknown[] }>(socket, "book:update");
+    const trades = next<{ trades: { quantity: number; price: number }[] }>(socket, "trades:recent");
+    socket.emit("stock:subscribe", market!.stockId);
 
-      const aliceSeesBobsSell = new Promise<{ asks: unknown[] }>((resolve) =>
-        aliceSocket.once("book:update", resolve),
-      );
-      const bobSellAck = await new Promise<{ ok: boolean }>((resolve) => {
-        bobSocket.emit(
-          "order:submit",
-          { stockId: stock, side: "sell", type: "limit", price: 100, quantity: 5 },
-          resolve,
-        );
-      });
-      expect(bobSellAck.ok).toBe(true);
-      expect((await aliceSeesBobsSell).asks).toHaveLength(1);
+    return { socket, portfolio: snapshots[0], openOrders: snapshots[1], book: await book, trades: await trades };
+  }
 
-      const aliceSeesTrade = new Promise<{ quantity: number; price: number }>((resolve) =>
-        aliceSocket.once("trade:executed", resolve),
-      );
-      const bobSeesPortfolioUpdate = new Promise<{ cash: number }>((resolve) =>
-        bobSocket.once("portfolio:update", resolve),
-      );
-      const aliceBuyAck = await new Promise<{ ok: boolean }>((resolve) => {
-        aliceSocket.emit(
-          "order:submit",
-          { stockId: stock, side: "buy", type: "limit", price: 100, quantity: 5 },
-          resolve,
-        );
-      });
-      expect(aliceBuyAck.ok).toBe(true);
+  it("resyncs a client with everything it missed while disconnected", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const bob = await join("bob");
 
-      const trade = await aliceSeesTrade;
-      expect(trade.quantity).toBe(5);
-      expect(trade.price).toBe(100);
+    const bid = await send(alice.socket, "order:submit", {
+      stockId, side: "buy", type: "limit", price: 100, quantity: 5,
+    });
+    expect(bid.ok).toBe(true);
+    alice.socket.disconnect();
 
-      const bobPortfolio = await bobSeesPortfolioUpdate;
-      expect(bobPortfolio.cash).toBe(1000 + 5 * 100);
+    // While alice is away: her bid fills, and bob rests a new ask.
+    for (const [quantity, price] of [[5, 100], [2, 130]]) {
+      const ack = await send(bob.socket, "order:submit", { stockId, side: "sell", type: "limit", price, quantity });
+      expect(ack.ok).toBe(true);
+    }
+    const bobBook = next(bob.socket, "book:update");
+    bob.socket.emit("stock:subscribe", stockId);
 
-      aliceSocket.disconnect();
+    const back = await join("alice");
 
-      const aliceReconnected = ioClient(`http://localhost:${port}`, {
-        auth: { entityId: alice, role: "participant" },
-        forceNew: true,
-      });
-      const resyncSnapshot = new Promise<{ cash: number; holdings: Record<string, number> }>((resolve) =>
-        aliceReconnected.once("portfolio:update", resolve),
-      );
-      await new Promise<void>((resolve) => aliceReconnected.once("connect", resolve));
+    expect(back.portfolio.cash).toBe(500);
+    expect(back.portfolio.holdings[stockId]).toBe(5);
+    expect(back.openOrders).toEqual([]);
+    expect(back.book).toEqual(await bobBook);
+    expect(back.book.asks).toHaveLength(1);
+    expect(back.trades.trades).toMatchObject([{ quantity: 5, price: 100 }]);
+  });
 
-      const snapshot = await resyncSnapshot;
-      expect(snapshot.cash).toBe(1000 - 5 * 100);
-      expect(snapshot.holdings[stock]).toBe(5);
+  it("rejects malformed orders and cancels of someone else's order", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const bob = await join("bob");
+    const valid = { stockId, side: "sell", type: "limit", price: 140, quantity: 1 };
 
-      aliceReconnected.disconnect();
-      bobSocket.disconnect();
-    },
-    NETWORK_TIMEOUT_MS,
-  );
+    for (const payload of [
+      null,
+      { ...valid, side: "hold" },
+      { ...valid, type: "stop" },
+      { ...valid, quantity: 1.5 },
+      { ...valid, quantity: "1" },
+      { ...valid, price: 100.005 },
+      { ...valid, stockId: 7 },
+    ]) {
+      expect(await send(bob.socket, "order:submit", payload)).toMatchObject({ ok: false });
+    }
+
+    const ask = await send(bob.socket, "order:submit", valid);
+    const foreign = await send(alice.socket, "order:cancel", { stockId, orderId: ask.order!.id });
+    expect(foreign).toMatchObject({ ok: false });
+    expect(await send(bob.socket, "order:cancel", { stockId, orderId: "missing" })).toMatchObject({ ok: false });
+    expect(await send(bob.socket, "order:cancel", null)).toMatchObject({ ok: false });
+    expect(await send(bob.socket, "order:cancel", { stockId, orderId: ask.order!.id })).toMatchObject({ ok: true });
+  });
 });

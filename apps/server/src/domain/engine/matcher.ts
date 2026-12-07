@@ -1,4 +1,5 @@
 import type { Order, OrderBook, Trade } from "./types.js";
+import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from "../../config/constants.js";
 import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook.js";
 
 export interface MatchResult {
@@ -17,11 +18,17 @@ function remaining(order: Order): number {
   return order.quantity - order.filledQuantity;
 }
 
+/** Positive, within range, and in whole paise so cash matches the database's 2 decimals. */
+function isValidPrice(price: number | undefined): boolean {
+  if (price === undefined || !(price > 0 && price <= MAX_ORDER_PRICE)) return false;
+  return Math.abs(price * 100 - Math.round(price * 100)) < 1e-6;
+}
+
 function assertValidOrder(order: Order): void {
-  if (order.quantity <= 0) {
+  if (!Number.isInteger(order.quantity) || order.quantity <= 0 || order.quantity > MAX_ORDER_QUANTITY) {
     throw new Error(`Order ${order.id} has invalid quantity: ${order.quantity}`);
   }
-  if (order.type === "limit" && (order.price === undefined || order.price <= 0)) {
+  if (order.type === "limit" && !isValidPrice(order.price)) {
     throw new Error(`Limit order ${order.id} has invalid price: ${order.price}`);
   }
 }
@@ -56,7 +63,8 @@ function statusFor(order: Order): "open" | "partial" | "filled" {
 /**
  * Matches an incoming order against the resting book, price-time priority.
  * Trades execute at the resting order's price. A limit order's unfilled
- * remainder rests in the book; a market order's unfilled remainder does not.
+ * remainder rests in the book; a market order's unfilled remainder is
+ * cancelled.
  */
 export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number): MatchResult {
   assertValidOrder(incoming);
@@ -103,8 +111,12 @@ export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number
 
   order.status = statusFor(order);
 
-  if (order.type === "limit" && order.status !== "filled") {
-    workingBook = insertResting(workingBook, order);
+  if (order.status !== "filled") {
+    if (order.type === "limit") {
+      workingBook = insertResting(workingBook, order);
+    } else {
+      order.status = "cancelled";
+    }
   }
 
   return { book: workingBook, trades, restingUpdates, order };
