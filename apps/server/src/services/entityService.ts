@@ -9,8 +9,9 @@ import {
 import type { Order, Trade } from "../domain/engine/types.js";
 
 /**
- * In-memory entity store. No persistence yet — Phase 3 adds the db/
- * repository behind this once Prisma is wired up.
+ * In-memory entity store, the hot path per CLAUDE.md. services/orderService.ts
+ * is responsible for writing changes through to Postgres and for rehydrating
+ * this store from the database on boot via `commit`/`hydrate`.
  */
 export class EntityService {
   private entities = new Map<string, Entity>();
@@ -19,6 +20,18 @@ export class EntityService {
     const entity = createEntity(id, startingCash);
     this.entities.set(id, entity);
     return entity;
+  }
+
+  /** Loads an already-existing entity (e.g. from the database) into the in-memory store. */
+  hydrate(entity: Entity): void {
+    this.commit([entity]);
+  }
+
+  /** Commits already-computed entity states into the live store. */
+  commit(updated: Iterable<Entity>): void {
+    for (const entity of updated) {
+      this.entities.set(entity.id, entity);
+    }
   }
 
   get(entityId: string): Entity {
@@ -57,23 +70,37 @@ export class EntityService {
     }
   }
 
-  /** Settles a trade atomically: both entities update, or neither does. */
-  settleTrade(trade: Trade, buyerEntityId: string, sellerEntityId: string): Settlement {
+  /**
+   * Computes a trade's settlement without touching the live store.
+   * `overrides` lets a caller chain several trades together (e.g. the same
+   * entity appearing twice across one incoming order's matches) before
+   * committing any of them — so if a later step (a database write) fails,
+   * the live store is untouched rather than partially updated.
+   */
+  planSettlement(
+    trade: Trade,
+    buyerEntityId: string,
+    sellerEntityId: string,
+    overrides?: ReadonlyMap<string, Entity>,
+  ): Settlement {
     if (buyerEntityId === sellerEntityId) {
       throw new Error(`Cannot settle a trade with the same entity on both sides: ${buyerEntityId}`);
     }
 
-    const buyer = this.get(buyerEntityId);
-    const seller = this.get(sellerEntityId);
+    const buyer = overrides?.get(buyerEntityId) ?? this.get(buyerEntityId);
+    const seller = overrides?.get(sellerEntityId) ?? this.get(sellerEntityId);
 
-    const settlement = settleTradeDomain(buyer, seller, {
+    return settleTradeDomain(buyer, seller, {
       stockId: trade.stockId,
       price: trade.price,
       quantity: trade.quantity,
     });
+  }
 
-    this.entities.set(buyerEntityId, settlement.buyer);
-    this.entities.set(sellerEntityId, settlement.seller);
+  /** Settles a trade immediately: both entities update, or neither does. */
+  settleTrade(trade: Trade, buyerEntityId: string, sellerEntityId: string): Settlement {
+    const settlement = this.planSettlement(trade, buyerEntityId, sellerEntityId);
+    this.commit([settlement.buyer, settlement.seller]);
     return settlement;
   }
 }

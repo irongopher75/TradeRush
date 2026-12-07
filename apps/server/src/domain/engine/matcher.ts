@@ -4,6 +4,12 @@ import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook
 export interface MatchResult {
   book: OrderBook;
   trades: Trade[];
+  /**
+   * The resting (counterpart) order's state immediately after each trade in
+   * `trades`, same index. Lets a caller persist/settle the other side of a
+   * trade without re-deriving its entityId or post-trade status itself.
+   */
+  restingUpdates: Order[];
   order: Order;
 }
 
@@ -58,6 +64,7 @@ export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number
   let workingBook = book;
   let order: Order = { ...incoming };
   const trades: Trade[] = [];
+  const restingUpdates: Order[] = [];
   let tradeIndex = 0;
 
   while (remaining(order) > 0) {
@@ -86,6 +93,7 @@ export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number
       filledQuantity: opposite.filledQuantity + tradeQuantity,
     };
     updatedOpposite.status = statusFor(updatedOpposite);
+    restingUpdates.push(updatedOpposite);
 
     workingBook =
       updatedOpposite.status === "filled"
@@ -99,7 +107,7 @@ export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number
     workingBook = insertResting(workingBook, order);
   }
 
-  return { book: workingBook, trades, order };
+  return { book: workingBook, trades, restingUpdates, order };
 }
 
 /** Cancels a resting order. Returns the unchanged book if the order isn't resting. */
