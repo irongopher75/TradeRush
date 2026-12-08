@@ -1,17 +1,27 @@
 import { createServer } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { Server as SocketIOServer } from "socket.io";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
+import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
+import { broadcastMarketStatus } from "../../realtime/broadcast.js";
+import { signToken, verifyToken } from "../../services/authService.js";
 import { createSocketServer } from "../../ws/index.js";
+import type { MarketServer } from "../../ws/types.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; order?: { id: string } };
+type Status = { tradingOpen: boolean };
+
+const SECRET = "test-secret";
+
+function tokenFor(entityId: string, secret = SECRET): string {
+  return signToken({ entityId, role: "participant", teamName: "Test team" }, secret);
+}
 
 describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let httpServer: HttpServer | undefined;
-  let io: SocketIOServer | undefined;
+  let io: MarketServer | undefined;
   let port: number;
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   const sockets: ClientSocket[] = [];
@@ -22,7 +32,12 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       { name: "bob", cash: 1000, shares: 10 },
     ]);
     httpServer = createServer();
-    io = createSocketServer(httpServer, { ...market, corsOrigin: "*" });
+    io = createSocketServer(httpServer, {
+      orders: market.orders,
+      market: { isOpen: false },
+      verifyToken: (token) => verifyToken(token, SECRET),
+      corsOrigin: "*",
+    });
     await new Promise<void>((resolve) => httpServer!.listen(0, resolve));
     port = (httpServer.address() as { port: number }).port;
   }, NETWORK_TIMEOUT_MS);
@@ -43,22 +58,29 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     return socket.timeout(10000).emitWithAck(event, payload);
   }
 
+  function connect(auth: Record<string, unknown>): ClientSocket {
+    const socket = ioClient(`http://localhost:${port}`, { auth, forceNew: true });
+    sockets.push(socket);
+    return socket;
+  }
+
   /** Connects and returns the socket plus the snapshots a (re)connecting client resyncs from. */
   async function join(name: string) {
-    const socket = ioClient(`http://localhost:${port}`, {
-      auth: { entityId: market!.ids[name], role: "participant" },
-      forceNew: true,
-    });
-    sockets.push(socket);
-    const portfolio = next<{ cash: number; holdings: Record<string, number> }>(socket, "portfolio:update");
-    const openOrders = next<{ id: string }[]>(socket, "orders:open");
-    const snapshots = await Promise.all([portfolio, openOrders]);
+    const socket = connect({ token: tokenFor(market!.ids[name]!) });
+    const received: unknown[] = [];
+    socket.onAny((...event) => received.push(event));
+    const [portfolio, openOrders, status] = await Promise.all([
+      next<PortfolioSnapshot>(socket, "portfolio:update"),
+      next<{ id: string }[]>(socket, "orders:open"),
+      next<Status>(socket, "market:status"),
+    ]);
 
-    const book = next<{ bids: unknown[]; asks: unknown[] }>(socket, "book:update");
+    const book = next<BookSnapshot>(socket, "book:update");
     const trades = next<{ trades: { quantity: number; price: number }[] }>(socket, "trades:recent");
     socket.emit("stock:subscribe", market!.stockId);
 
-    return { socket, portfolio: snapshots[0], openOrders: snapshots[1], book: await book, trades: await trades };
+    const snapshots = { portfolio, openOrders, status, book: await book, trades: await trades };
+    return { socket, received, ...snapshots };
   }
 
   it("resyncs a client with everything it missed while disconnected", async () => {
@@ -107,6 +129,15 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       error: "Your order could not be placed. Try again.",
     });
     expect(logged).toHaveBeenCalledTimes(1);
+
+    // A cancel must not read as a failed placement, or the participant may place it again.
+    vi.spyOn(market!.orders, "cancelOrder").mockRejectedValueOnce(new Error("database down"));
+    const cancel = { stockId: market!.stockId, orderId: "any" };
+    expect(await send(bob.socket, "order:cancel", cancel)).toEqual({
+      ok: false,
+      error: "Your order could not be cancelled. Try again.",
+    });
+    expect(logged).toHaveBeenCalledTimes(2);
     logged.mockRestore();
   });
 
@@ -134,5 +165,107 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await send(bob.socket, "order:cancel", { stockId, orderId: "missing" })).toMatchObject({ ok: false });
     expect(await send(bob.socket, "order:cancel", null)).toMatchObject({ ok: false });
     expect(await send(bob.socket, "order:cancel", { stockId, orderId: ask.order!.id })).toMatchObject({ ok: true });
+  });
+
+  it("refuses a connection without a valid token for a known entity", async () => {
+    const alice = market!.ids.alice!;
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const unknown = tokenFor("no-such-entity");
+
+    for (const auth of [
+      { entityId: alice, role: "participant" },
+      { token: 7 },
+      { token: tokenFor(alice, "another-secret") },
+      { token: unknown },
+    ]) {
+      expect((await next<Error>(connect(auth), "connect_error")).message).toBe("unauthorized");
+    }
+    // Only the unknown entity is worth a log line, and the token never appears in it.
+    expect(warned).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warned.mock.calls)).not.toContain(unknown);
+    warned.mockRestore();
+  });
+
+  it("takes identity from the token, not from anything claimed beside it", async () => {
+    const socket = connect({ token: tokenFor(market!.ids.bob!), entityId: market!.ids.alice });
+    expect((await next<PortfolioSnapshot>(socket, "portfolio:update")).id).toBe(market!.ids.bob);
+  });
+
+  it("tells each client whether the market is open, on connect and on opening", async () => {
+    const alice = await join("alice");
+    expect(alice.status).toEqual({ tradingOpen: false });
+
+    const opened = next<Status>(alice.socket, "market:status");
+    broadcastMarketStatus(io!, true);
+
+    expect(await opened).toEqual({ tradingOpen: true });
+  });
+
+  it("shows offers as price totals with no owner, and the shares still free to sell", async () => {
+    const stockId = market!.stockId;
+    const bob = await join("bob");
+    const offer = { stockId, side: "sell", type: "limit", price: 150, quantity: 1 };
+    const first = await send(bob.socket, "order:submit", offer);
+    const portfolio = next<PortfolioSnapshot>(bob.socket, "portfolio:update");
+    const second = await send(bob.socket, "order:submit", offer);
+    const { holdings, availableHoldings } = await portfolio;
+    const selling = market!.orders
+      .openOrders(market!.ids.bob!)
+      .reduce((sum, order) => sum + order.quantity - order.filledQuantity, 0);
+
+    const alice = await join("alice");
+
+    expect(alice.book.asks).toContainEqual({ price: 150, quantity: 2 });
+    expect(JSON.stringify(alice.book)).not.toContain(market!.ids.bob);
+    expect(availableHoldings[stockId]).toBe(holdings[stockId]! - selling);
+
+    for (const ack of [first, second]) {
+      await send(bob.socket, "order:cancel", { stockId, orderId: ack.order!.id });
+    }
+  });
+
+  it("reports cash not committed to open orders", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const portfolio = next<PortfolioSnapshot>(alice.socket, "portfolio:update");
+    const bid = await send(alice.socket, "order:submit", {
+      stockId, side: "buy", type: "limit", price: 10, quantity: 2,
+    });
+    const { cash, availableCash } = await portfolio;
+
+    expect(availableCash).toBe(cash - 20);
+
+    const after = next<PortfolioSnapshot>(alice.socket, "portfolio:update");
+    await send(alice.socket, "order:cancel", { stockId, orderId: bid.order!.id });
+    expect((await after).availableCash).toBe(cash);
+  });
+
+  it("never names the other side of a trade to either participant", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const bob = await join("bob");
+    const terms = { stockId, type: "limit", price: 100, quantity: 1 };
+    const offered = await send(bob.socket, "order:submit", { ...terms, side: "sell" });
+    // Open orders are the last thing sent after a trade.
+    const settled = [alice, bob].map(({ socket }) => next(socket, "orders:open"));
+    const bought = await send(alice.socket, "order:submit", { ...terms, side: "buy" });
+    await Promise.all(settled);
+
+    for (const [client, ack, other] of [
+      [alice, bought, "bob"],
+      [bob, offered, "alice"],
+    ] as const) {
+      const seen = JSON.stringify([client.received, ack]);
+      expect(seen).toContain("trade:executed");
+      expect(seen).not.toContain(market!.ids[other]);
+    }
+  });
+
+  it("ignores an unsubscribe that does not name a stock", async () => {
+    const bob = await join("bob");
+    // An object with no string form would throw if turned into a room name.
+    bob.socket.emit("stock:unsubscribe", { toString: null, valueOf: null });
+
+    expect(await send(bob.socket, "order:submit", null)).toMatchObject({ ok: false });
   });
 });

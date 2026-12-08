@@ -1,9 +1,10 @@
 import type { Prisma } from "@prisma/client";
-import { createOrderBook, insertResting } from "../domain/engine/orderBook.js";
+import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
+import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import { assertValidOrder, cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
-import type { Entity } from "../domain/entities/entity.js";
+import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
 import { RECENT_TRADES_LIMIT } from "../config/constants.js";
 import { prisma } from "../db/client.js";
@@ -44,6 +45,19 @@ export class OrderService {
 
   getBook(stockId: string): OrderBook {
     return this.books.get(stockId) ?? createOrderBook(stockId);
+  }
+
+  /** The book as participants may see it. */
+  snapshot(stockId: string): BookSnapshot {
+    const { bids, asks } = this.getBook(stockId);
+    return { stockId, bids: priceLevels(bids), asks: priceLevels(asks) };
+  }
+
+  /** Throws for an unknown entity. */
+  portfolio(entityId: string): PortfolioSnapshot {
+    const entity = this.entities.get(entityId);
+    const { cash, holdings } = availableTo(entity, this.restingOrders());
+    return { ...entity, availableCash: cash, availableHoldings: holdings };
   }
 
   recentTrades(stockId: string): Trade[] {

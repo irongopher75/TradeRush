@@ -1,3 +1,4 @@
+import type { PriceLevel } from "@trade-rush/shared";
 import type { Order, OrderBook } from "./types.js";
 
 export function createOrderBook(stockId: string): OrderBook {
@@ -51,4 +52,17 @@ export function bestAsk(book: OrderBook): Order | undefined {
 
 export function findOrder(book: OrderBook, orderId: string): Order | undefined {
   return book.bids.find((o) => o.id === orderId) ?? book.asks.find((o) => o.id === orderId);
+}
+
+/** Totals one side of a book by price. The side is already sorted, so equal prices are adjacent. */
+export function priceLevels(orders: Order[]): PriceLevel[] {
+  const levels: PriceLevel[] = [];
+  for (const order of orders) {
+    const price = order.price ?? 0;
+    const open = order.quantity - order.filledQuantity;
+    const last = levels.at(-1);
+    if (last?.price === price) last.quantity += open;
+    else levels.push({ price, quantity: open });
+  }
+  return levels;
 }

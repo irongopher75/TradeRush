@@ -55,4 +55,55 @@ describe("MarketService", () => {
 
     expect(read).toHaveBeenCalledTimes(2);
   });
+
+  it("counts a read with no answer after five seconds as failed, and retries", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(new Promise<boolean>(() => undefined))
+      .mockResolvedValue(true);
+    const onOpen = vi.fn();
+    new MarketService(read).watch(onOpen, 10);
+
+    await vi.advanceTimersByTimeAsync(5009);
+    expect(logged).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(logged).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open when an abandoned read answers late with closed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let answerLate: (open: boolean) => void = () => undefined;
+    const read = vi
+      .fn()
+      .mockReturnValueOnce(new Promise<boolean>((resolve) => (answerLate = resolve)))
+      .mockResolvedValue(true);
+    const market = new MarketService(read);
+    market.watch(vi.fn(), 10);
+    await vi.advanceTimersByTimeAsync(5020);
+    expect(market.isOpen).toBe(true);
+
+    answerLate(false);
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(market.isOpen).toBe(true);
+  });
+
+  it("logs an announcement that throws instead of crashing", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const failure = new Error("broadcast failed");
+    const onOpen = vi.fn(() => {
+      throw failure;
+    });
+    new MarketService(vi.fn().mockResolvedValue(true)).watch(onOpen, 10);
+
+    await vi.advanceTimersByTimeAsync(100);
+
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(expect.any(String), failure);
+  });
 });

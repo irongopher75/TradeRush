@@ -1,4 +1,4 @@
-import { MARKET_POLL_MS } from "../config/constants.js";
+import { MARKET_POLL_MS, MARKET_READ_TIMEOUT_MS } from "../config/constants.js";
 import * as stockRepo from "../db/repositories/stockRepo.js";
 import { COMPANIES } from "../domain/market/stocks.js";
 
@@ -9,6 +9,15 @@ export async function seedCompanies(
   if (await repo.anyExists(COMPANIES.map((company) => company.symbol))) return false;
   await repo.insert(COMPANIES);
   return true;
+}
+
+/** Rejects if `promise` has not settled within `ms`, so a hung read cannot stop the polling. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const expiry = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer within ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, expiry]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -26,7 +35,8 @@ export class MarketService {
   }
 
   async refresh(): Promise<boolean> {
-    if (!this.open) this.open = await this.read();
+    // Only ever sets it: a slow read answering late must not close the market again.
+    if (!this.open && (await this.read())) this.open = true;
     return this.open;
   }
 
@@ -41,13 +51,20 @@ export class MarketService {
     // Each poll is scheduled after the last one finishes, so slow reads never overlap.
     const poll = async (): Promise<void> => {
       try {
-        await this.refresh();
+        await withTimeout(this.refresh(), MARKET_READ_TIMEOUT_MS);
       } catch (error) {
         console.error("Failed to read the market state:", error);
       }
       if (stopped) return;
-      if (this.open) onOpen();
-      else timer = setTimeout(poll, intervalMs);
+      if (!this.open) {
+        timer = setTimeout(poll, intervalMs);
+        return;
+      }
+      try {
+        onOpen();
+      } catch (error) {
+        console.error("Failed to announce the market opening:", error);
+      }
     };
 
     if (!this.open) timer = setTimeout(poll, intervalMs);

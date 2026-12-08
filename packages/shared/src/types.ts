@@ -84,6 +84,25 @@ export interface Portfolio {
   debt: number;
 }
 
+export interface PriceLevel {
+  price: number;
+  /** Unfilled shares at this price, from every order there. */
+  quantity: number;
+}
+
+/** What participants see of a book: totals by price, best first, with no owners. */
+export interface BookSnapshot {
+  stockId: string;
+  bids: PriceLevel[];
+  asks: PriceLevel[];
+}
+
+/** A portfolio plus what its open orders have not already committed. */
+export interface PortfolioSnapshot extends Portfolio {
+  availableCash: number;
+  availableHoldings: Record<string, number>;
+}
+
 export interface SubmitOrderPayload {
   stockId: string;
   side: OrderSide;
@@ -107,9 +126,10 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  "portfolio:update": (portfolio: Portfolio) => void;
+  "market:status": (status: { tradingOpen: boolean }) => void;
+  "portfolio:update": (portfolio: PortfolioSnapshot) => void;
   "orders:open": (orders: Order[]) => void;
-  "book:update": (book: OrderBook) => void;
+  "book:update": (book: BookSnapshot) => void;
   "trades:recent": (payload: { stockId: string; trades: Trade[] }) => void;
   "trade:executed": (trade: Trade) => void;
 }

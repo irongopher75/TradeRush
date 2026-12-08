@@ -1,72 +1,54 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
-import type { ClientToServerEvents, ServerToClientEvents } from "@trade-rush/shared";
+import type { TokenClaims } from "@trade-rush/shared";
 import type { OrderService } from "../services/orderService.js";
-import type { EntityService } from "../services/entityService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
 import type { MarketServer } from "./types.js";
 
-export interface SocketAuth {
-  /**
-   * No real auth yet — Phase 4 replaces this with a verified JWT. For now
-   * the handshake's claimed entityId/role are trusted as-is.
-   */
-  entityId?: string;
-  role: string;
-}
-
 export interface WsDeps {
-  entities: EntityService;
   orders: OrderService;
+  /** Throws unless this server signed the token and it has not expired. */
+  verifyToken: (token: string) => TokenClaims;
+  market: { readonly isOpen: boolean };
   corsOrigin: string;
 }
 
 export function createSocketServer(httpServer: HttpServer, deps: WsDeps): MarketServer {
-  const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-    cors: { origin: deps.corsOrigin },
-  });
+  const io: MarketServer = new Server(httpServer, { cors: { origin: deps.corsOrigin } });
 
+  // Identity comes only from the signed token; anything else the client claims is ignored.
   io.use((socket, next) => {
-    const auth = (socket.handshake.auth ?? {}) as Partial<SocketAuth>;
-    if (!auth.role) {
-      next(new Error("Missing role in socket auth"));
-      return;
+    try {
+      socket.data = deps.verifyToken(socket.handshake.auth.token);
+      // A token for an entity this server does not hold is as good as none.
+      deps.orders.portfolio(socket.data.entityId);
+      next();
+    } catch {
+      // Set only once the token has verified, so this server's own records are what is missing.
+      if (socket.data.entityId) console.warn(`No entity ${socket.data.entityId} for a signed token.`);
+      next(new Error("unauthorized"));
     }
-    socket.data.role = auth.role;
-    socket.data.entityId = auth.entityId;
-    next();
   });
 
   io.on("connection", (socket) => {
-    const { role, entityId } = socket.data as SocketAuth;
-    socket.join(roleRoom(role));
-    if (entityId) {
-      socket.join(entityRoom(entityId));
-      try {
-        socket.emit("portfolio:update", deps.entities.get(entityId));
-        socket.emit("orders:open", deps.orders.openOrders(entityId));
-      } catch (error) {
-        // Unknown entity. Phase 4's real auth will prevent this; until then,
-        // log it so a bad/stale entityId doesn't go unnoticed during a live
-        // event. The connection stays open — order:submit will reject it.
-        console.warn(
-          `Socket connected with unknown entityId "${entityId}":`,
-          error instanceof Error ? error.message : error,
-        );
-      }
-    }
+    const { role, entityId } = socket.data;
+    socket.join([roleRoom(role), entityRoom(entityId)]);
+    socket.emit("market:status", { tradingOpen: deps.market.isOpen });
+    socket.emit("portfolio:update", deps.orders.portfolio(entityId));
+    socket.emit("orders:open", deps.orders.openOrders(entityId));
 
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.
     socket.on("stock:subscribe", (stockId) => {
       if (typeof stockId !== "string") return;
       socket.join(stockRoom(stockId));
-      socket.emit("book:update", deps.orders.getBook(stockId));
+      socket.emit("book:update", deps.orders.snapshot(stockId));
       socket.emit("trades:recent", { stockId, trades: deps.orders.recentTrades(stockId) });
     });
 
     socket.on("stock:unsubscribe", (stockId) => {
+      if (typeof stockId !== "string") return;
       socket.leave(stockRoom(stockId));
     });
 

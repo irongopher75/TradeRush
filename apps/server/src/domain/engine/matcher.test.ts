@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createOrderBook } from "./orderBook.js";
+import { createOrderBook, priceLevels } from "./orderBook.js";
 import { cancelOrder, matchIncomingOrder } from "./matcher.js";
 import type { Order } from "./types.js";
 import { OrderRejected } from "./rejection.js";
@@ -218,5 +218,20 @@ describe("matchIncomingOrder input and market remainder", () => {
   ])("rejects quantity $quantity at price $price", ({ quantity, price }) => {
     const order = makeOrder({ id: "buy-1", side: "buy", quantity, price });
     expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(OrderRejected);
+  });
+});
+
+describe("priceLevels", () => {
+  it("totals unfilled shares per price, keeping the book's order", () => {
+    const asks = [
+      makeOrder({ id: "a", side: "sell", price: 100, quantity: 5, filledQuantity: 3 }),
+      makeOrder({ id: "b", side: "sell", price: 100, quantity: 1, entityId: "entity-2" }),
+      makeOrder({ id: "c", side: "sell", price: 101, quantity: 4 }),
+    ];
+
+    expect(priceLevels(asks)).toEqual([
+      { price: 100, quantity: 3 },
+      { price: 101, quantity: 4 },
+    ]);
   });
 });

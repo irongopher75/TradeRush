@@ -1,9 +1,11 @@
 import { createServer } from "node:http";
-import express from "express";
+import { createApp } from "./api/app.js";
 import { env } from "./config/env.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
 import * as marketRepo from "./db/repositories/marketRepo.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
+import { broadcastMarketStatus } from "./realtime/broadcast.js";
+import { AuthService, verifyToken } from "./services/authService.js";
 import { EntityService } from "./services/entityService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
@@ -21,15 +23,25 @@ async function bootstrap(): Promise<void> {
     await orders.rehydrate(stockId);
   }
   await market.refresh();
-  market.watch(() => console.log("market open"));
 
-  const app = express();
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+  const auth = new AuthService({
+    entities,
+    secret: env.jwtSecret,
+    // Read from the database, so registration closes the moment the market is opened.
+    isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
+    listCompanies: stockRepo.findAll,
   });
+  const shared = {
+    verifyToken: (token: string) => verifyToken(token, env.jwtSecret),
+    corsOrigin: env.corsOrigin,
+  };
 
-  const httpServer = createServer(app);
-  createSocketServer(httpServer, { entities, orders, corsOrigin: env.corsOrigin });
+  const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
+  const io = createSocketServer(httpServer, { ...shared, orders, market });
+  market.watch(() => {
+    broadcastMarketStatus(io, true);
+    console.log("market open");
+  });
 
   httpServer.listen(env.port, () => {
     console.log(`server listening on :${env.port}`);
