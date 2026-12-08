@@ -15,11 +15,18 @@ export interface OrderWrite {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** What the write queue saves: a placed order, or a cancel. */
+export type Write = { placed: OrderWrite } | { cancelled: Order };
+
+export const save = (write: Write): Promise<void> =>
+  "placed" in write ? saveOrder(write.placed) : saveCancel(write.cancelled);
+
 /**
  * Saves a placed order as ONE statement, so all of it is saved or none of it: the order, its
  * trades, the counterpart orders, cash and debt, and positions in the order's stock. Each part
  * touches different rows. Missing counterpart orders or entities fail the statement, as
- * `prisma.update` would. Timestamps are UTC, as Prisma writes them.
+ * `prisma.update` would. Timestamps are UTC, as Prisma writes them. If the order is already saved
+ * (an earlier attempt committed, but its reply was lost), it writes nothing and succeeds.
  */
 export async function saveOrder({ order, fills, counterparts, entities }: OrderWrite): Promise<void> {
   const now = new Date().toISOString();
@@ -35,7 +42,11 @@ export async function saveOrder({ order, fills, counterparts, entities }: OrderW
   });
   // A timestamp(3) column reads an ISO string's wall time and ignores its Z, so these stay UTC.
   await prisma.$queryRaw`
-    WITH input AS (SELECT ${input}::jsonb AS j),
+    WITH input AS (
+      SELECT ${input}::jsonb AS j
+      -- Already saved: every part below reads from here, so then none of them writes.
+      WHERE NOT EXISTS (SELECT 1 FROM "Order" WHERE "id" = ${order.id})
+    ),
     new_order AS (
       INSERT INTO "Order" ("id", "entityId", "stockId", "side", "type", "price", "quantity",
         "filledQuantity", "status", "createdAt", "updatedAt")
@@ -88,7 +99,7 @@ export async function saveOrder({ order, fills, counterparts, entities }: OrderW
     FROM input`;
 }
 
-/** One statement. Fails if the order is missing. */
+/** One statement. Fails if the order is missing. Saving it twice leaves the same row. */
 export async function saveCancel(order: Order): Promise<void> {
   await prisma.order.update({
     where: { id: order.id },

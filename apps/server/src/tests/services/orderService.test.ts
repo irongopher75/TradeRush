@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
+import * as settlementRepo from "../../db/repositories/settlementRepo.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { OrderService } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -115,6 +116,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await orders.submitOrder(order("carol", "buy", 1, 100));
     const bookBefore = orders.getBook(stockId);
     const bobBefore = entities.get(ids.bob!);
+    await orders.flush();
     const write = vi.spyOn(prisma, "$queryRaw");
     const crossing = order("bob", "sell", 2, 95);
 
@@ -132,6 +134,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await orders.cancelOrder(stockId, own.id, ids.bob!);
     const accepted = await orders.submitOrder(crossing);
     expect(accepted.trades).toHaveLength(1);
+    await orders.flush();
     expect(await stored(crossing.id)).toBe(1);
   });
 
@@ -148,6 +151,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const { orders, order, ids, stockId } = await setup();
     await orders.submitOrder(order("bob", "sell", 2, 90));
     await orders.submitOrder(order("alice", "buy", 2, 90));
+    await orders.flush();
 
     const saved = await entityRepo.loadAll();
     const averageOf = (id: string) => saved.find((entity) => entity.id === id)?.averageCost[stockId];
@@ -166,18 +170,44 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(orders.getBook(stockId).asks).toHaveLength(0);
   });
 
-  it("leaves memory untouched when the database write fails, then keeps working", async () => {
+  it("answers before the order is saved", async () => {
+    let unblock!: () => void;
+    const blocked = new Promise<void>((resolve) => (unblock = resolve));
+    market = await createMarket([{ name: "bob", cash: 1000, shares: 10 }], undefined, async (write) => {
+      await blocked;
+      await settlementRepo.save(write);
+    });
+    const ask = market.order("bob", "sell", 5, 100);
+
+    const { order: placed } = await market.orders.submitOrder(ask);
+
+    expect(placed.status).toBe("open");
+    expect(market.orders.getBook(market.stockId).asks).toHaveLength(1);
+    expect(await stored(ask.id)).toBe(0);
+    unblock();
+    await market.orders.flush();
+    expect(await stored(ask.id)).toBe(1);
+  });
+
+  it("keeps taking orders while saving fails, and saves them in order once it works", async () => {
     const { orders, order, entities, ids, stockId } = await setup();
-    await orders.submitOrder(order("bob", "sell", 5, 100));
-    const bookBefore = orders.getBook(stockId);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("database down"));
 
-    await expect(orders.submitOrder(order("alice", "buy", 5, 100))).rejects.toThrow("database down");
-    expect(orders.getBook(stockId)).toEqual(bookBefore);
-    expect(entities.get(ids.alice!).cash).toBe(1000);
+    const ask = order("bob", "sell", 5, 100);
+    // Both accepted before the first save has failed.
+    const [, { trades }] = await Promise.all([
+      orders.submitOrder(ask),
+      orders.submitOrder(order("alice", "buy", 5, 100)),
+    ]);
+    expect(trades).toHaveLength(1);
+    expect(entities.get(ids.alice!).cash).toBe(500);
 
-    const retry = await orders.submitOrder(order("alice", "buy", 5, 100));
-    expect(retry.trades).toHaveLength(1);
+    await orders.flush();
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(String(logged.mock.calls[0])).toContain("2 writes waiting");
+    expect(await prisma.order.findUnique({ where: { id: ask.id } })).toMatchObject({ status: "filled" });
+    expect(await prisma.trade.count({ where: { stockId } })).toBe(1);
   });
 
   it("restores the same book and recent trades after a restart", async () => {
@@ -185,6 +215,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await orders.submitOrder(order("bob", "sell", 4, 100));
     await orders.submitOrder(order("alice", "buy", 6)); // market remainder of 2 must not rest
     await orders.submitOrder(order("bob", "sell", 3, 120));
+    await orders.flush();
 
     const restarted = new OrderService(entities, () => true);
     await restarted.rehydrate(stockId);
@@ -198,6 +229,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const { orders, order, entities, stockId } = await setup();
     for (const price of [100, 101, 102, 103]) await orders.submitOrder(order("bob", "sell", 1, price));
     await orders.submitOrder(order("alice", "buy", 4));
+    await orders.flush();
 
     const restarted = new OrderService(entities, () => true);
     await restarted.rehydrate(stockId);

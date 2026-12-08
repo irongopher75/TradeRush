@@ -123,8 +123,15 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     });
     expect(logged).not.toHaveBeenCalled();
 
-    // No such stock: the database refuses the write.
+    // Refused at once: its write could never be saved.
     expect(await send(bob.socket, "order:submit", { ...order, stockId: "no-such-stock" })).toEqual({
+      ok: false,
+      error: "No such company."
+    });
+    expect(logged).not.toHaveBeenCalled();
+
+    vi.spyOn(market!.orders, "submitOrder").mockRejectedValueOnce(new Error("bug"));
+    expect(await send(bob.socket, "order:submit", { ...order, stockId: market!.stockId })).toEqual({
       ok: false,
       error: "Your order could not be placed. Try again."
     });

@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { WriteQueue } from "../../services/writeQueue.js";
+
+/** A write that waits until released, recording the order writes start in. */
+function gated() {
+  const started: string[] = [];
+  const release: (() => void)[] = [];
+  const write = vi.fn((entry: string) => {
+    started.push(entry);
+    return new Promise<void>((resolve) => release.push(resolve));
+  });
+  return { write, started, releaseNext: () => release.shift()?.() };
+}
+
+describe("WriteQueue", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("writes one at a time, first in first out", async () => {
+    const { write, started, releaseNext } = gated();
+    const queue = new WriteQueue(write);
+    queue.push("a");
+    queue.push("b");
+    queue.push("c");
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started).toEqual(["a"]);
+    for (const next of [["a", "b"], ["a", "b", "c"]]) {
+      releaseNext();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(started).toEqual(next);
+    }
+    releaseNext();
+    await queue.flush();
+    expect(queue.size).toBe(0);
+  });
+
+  it("retries a failed write with growing waits, logging how many are waiting, and keeps order", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const attempts: [string, number][] = [];
+    let failures = 7;
+    const queue = new WriteQueue(async (entry: string) => {
+      attempts.push([entry, Date.now()]);
+      if (entry === "a" && failures-- > 0) throw new Error("database down");
+    });
+    queue.push("a");
+    queue.push("b");
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(attempts.map(([entry]) => entry)).toEqual([..."aaaaaaaa", "b"]);
+    const gaps = attempts.slice(1, 8).map(([, at], i) => at - attempts[i]![1]);
+    expect(gaps).toEqual([200, 400, 800, 1600, 3200, 5000, 5000]);
+    expect(logged).toHaveBeenCalledTimes(7);
+    expect(String(logged.mock.calls[0])).toContain("2 writes waiting");
+    expect(String(logged.mock.calls[0])).toContain("database down");
+    expect(queue.size).toBe(0);
+  });
+
+  it("takes new writes while one is failing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let down = true;
+    const saved: string[] = [];
+    const queue = new WriteQueue(async (entry: string) => {
+      if (down) throw new Error("database down");
+      saved.push(entry);
+    });
+    queue.push("a");
+    await vi.advanceTimersByTimeAsync(1000);
+    queue.push("b");
+    expect(queue.size).toBe(2);
+
+    down = false;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(saved).toEqual(["a", "b"]);
+  });
+
+  it("resolves a flush at once when nothing is waiting", async () => {
+    await expect(new WriteQueue(async () => undefined).flush()).resolves.toBeUndefined();
+  });
+
+  it("drains on shutdown, or says how many writes it could not save in time", async () => {
+    const { write, releaseNext } = gated();
+    const queue = new WriteQueue(write);
+    queue.push("a");
+    const drained = queue.drain(20_000);
+    await vi.advanceTimersByTimeAsync(100);
+    releaseNext();
+    expect(await drained).toBe(0);
+
+    queue.push("b");
+    queue.push("c");
+    const stuck = queue.drain(20_000);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(await stuck).toBe(2);
+  });
+});

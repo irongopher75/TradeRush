@@ -1,19 +1,37 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
+import * as settlementRepo from "../../db/repositories/settlementRepo.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let market: Awaited<ReturnType<typeof createMarket>>;
 
-  afterEach(() => market.cleanup(), NETWORK_TIMEOUT_MS);
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    await market.cleanup();
+  }, NETWORK_TIMEOUT_MS);
 
-  async function setup() {
-    market = await createMarket([
-      { name: "alice", cash: 10_000, shares: 0 },
-      { name: "bob", cash: 1000, shares: 10 },
-      { name: "carol", cash: 1000, shares: 10 },
-    ]);
+  async function setup(write?: (entry: settlementRepo.Write) => Promise<void>) {
+    market = await createMarket(
+      [
+        { name: "alice", cash: 10_000, shares: 0 },
+        { name: "bob", cash: 1000, shares: 10 },
+        { name: "carol", cash: 1000, shares: 10 },
+      ],
+      undefined,
+      write,
+    );
     return market;
+  }
+
+  /** Statements sent while `run` and the saving it causes take place. */
+  async function statements(run: () => Promise<unknown>): Promise<string[]> {
+    await market.orders.flush();
+    const queries: string[] = [];
+    prisma.$on("query", ({ query }) => queries.push(query));
+    await run();
+    await market.orders.flush();
+    return queries;
   }
 
   /** Every row the market's orders can touch. */
@@ -35,10 +53,7 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     }
     const sweep = order("alice", "buy", 6);
 
-    const queries: string[] = [];
-    prisma.$on("query", ({ query }) => queries.push(query));
-    await orders.submitOrder(sweep);
-    expect(queries).toHaveLength(1);
+    expect(await statements(() => orders.submitOrder(sweep))).toHaveLength(1);
 
     const [savedOrders, trades, positions, entities] = await rows();
     const byId = new Map(savedOrders.map((row) => [row.id, row]));
@@ -71,26 +86,51 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(held).toEqual({ [ids.alice!]: [6, 100.8333], [ids.bob!]: [7, 100], [ids.carol!]: [7, 100] });
   });
 
-  it("changes no row at all when a counterpart order is missing", async () => {
+  it("changes no row at all when a counterpart order is missing, and saves it all once it is back", async () => {
     const { orders, order } = await setup();
     const { order: ask } = await orders.submitOrder(order("bob", "sell", 2, 100));
-    await prisma.order.delete({ where: { id: ask.id } });
+    await orders.flush();
+    const row = await prisma.order.delete({ where: { id: ask.id } });
+    const before = await rows();
+    const failed = new Promise((resolve) => vi.spyOn(console, "error").mockImplementation(resolve));
+
+    await orders.submitOrder(order("alice", "buy", 2, 100));
+
+    expect(String(await failed)).toMatch(/matched 0 of 1 counterpart orders/);
+    expect(await rows()).toEqual(before);
+    await prisma.order.create({ data: row });
+    await orders.flush();
+    expect(await prisma.trade.count({ where: { stockId: market.stockId } })).toBe(1);
+  });
+
+  it("recognises an order already saved by an attempt whose reply was lost", async () => {
+    let loseReply = false;
+    const { orders, order, ids, stockId } = await setup(async (write) => {
+      await settlementRepo.save(write);
+      if (loseReply && !(loseReply = false)) throw new Error("connection reset");
+    });
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await orders.submitOrder(order("bob", "sell", 2, 100));
+    await orders.flush();
     const before = await rows();
 
-    await expect(orders.submitOrder(order("alice", "buy", 2, 100))).rejects.toThrow(/matched/);
+    loseReply = true;
+    const bought = await orders.submitOrder(order("alice", "buy", 2, 100));
+    await orders.flush();
 
-    expect(await rows()).toEqual(before);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    const [savedOrders, trades, , entities] = await rows();
+    expect(savedOrders).toHaveLength(before[0].length + 1);
+    expect(trades.map((trade) => trade.buyOrderId)).toEqual([bought.order.id]);
+    expect(entities.find((row) => row.id === ids.alice)!.cash.toNumber()).toBe(9800);
+    expect(await prisma.position.count({ where: { stockId, entityId: ids.alice } })).toBe(1);
   });
 
   it("saves a cancel in one statement", async () => {
     const { orders, order, ids, stockId } = await setup();
     const { order: ask } = await orders.submitOrder(order("bob", "sell", 2, 100));
 
-    const queries: string[] = [];
-    prisma.$on("query", ({ query }) => queries.push(query));
-    await orders.cancelOrder(stockId, ask.id, ids.bob!);
-
-    expect(queries).toHaveLength(1);
+    expect(await statements(() => orders.cancelOrder(stockId, ask.id, ids.bob!))).toHaveLength(1);
     expect(await prisma.order.findUnique({ where: { id: ask.id } })).toMatchObject({ status: "cancelled" });
   });
 });

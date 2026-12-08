@@ -45,8 +45,10 @@ pnpm --filter @trade-rush/server team:reset-pin "<team name>" <new 6-digit PIN>
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
 - Logins last 4 hours. Anyone who registered earlier than that has to log in again.
-- Run the server in the same region as the database. Orders run one at a time and each waits for
-  one database round trip. No order is refused for waiting.
+- Run the server in the same region as the database. Orders are confirmed at once and saved just
+  after, in order. No order is refused for waiting.
+- Stop the server normally (Ctrl-C, or the host's stop, which sends SIGTERM), never `kill -9`. It
+  takes no more orders and saves what is still waiting first, for up to 20 seconds.
 
 To retry a dry run, on a **test database only**, delete the `MarketState` row
 (`DELETE FROM "MarketState";`) and restart the server. The market is then closed and registration

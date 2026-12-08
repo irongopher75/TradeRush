@@ -14,6 +14,7 @@ import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
 import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
+import { WriteQueue } from "./writeQueue.js";
 
 export interface SettledTrade {
   trade: Trade;
@@ -28,22 +29,23 @@ export interface SubmitOrderResult {
 
 /**
  * Orchestrates the order books: validates against the entity ledger, matches
- * via the pure engine, then writes every trade through to Postgres
- * (CLAUDE.md's "in-memory hot path, written through on every trade"). The
- * only layer allowed to call both domain/ and db/.
+ * via the pure engine and settles, all in memory, then hands one write per
+ * order to the write queue and answers without waiting for it. Memory is the
+ * truth while the server runs; the queue saves it in order just after
+ * (owner's decision, replacing CLAUDE.md's write-through). The only layer
+ * allowed to call both domain/ and db/.
  *
- * Submits and cancels run one at a time. Each reads memory, awaits the
- * database, then writes memory, and an entity's cash spans every stock, so
- * one queue for the whole market is what keeps that sequence consistent.
+ * Submits and cancels never wait on anything, so each runs whole before the
+ * next starts.
  */
 export class OrderService {
   private books = new Map<string, OrderBook>();
   private trades = new Map<string, Trade[]>();
-  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private entities: EntityService,
     private isTradingOpen: () => boolean,
+    private writes = new WriteQueue<settlementRepo.Write>(settlementRepo.save),
   ) {}
 
   getBook(stockId: string): OrderBook {
@@ -81,27 +83,24 @@ export class OrderService {
     this.trades.set(stockId, await tradeRepo.findRecent(stockId, RECENT_TRADES_LIMIT));
   }
 
-  /** Executed in turn however long it waits, even if its sender has gone. */
-  submitOrder(order: Order): Promise<SubmitOrderResult> {
-    return this.enqueue(() => this.execute(order));
+  /** Resolves once every accepted order and cancel so far is saved. */
+  flush(): Promise<void> {
+    return this.writes.flush();
   }
 
-  cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
-    return this.enqueue(async () => {
-      const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
-      if (!order || order.entityId !== entityId) {
-        throw new OrderRejected(ORDER_NOT_OPEN);
-      }
-      await settlementRepo.saveCancel(order);
-      this.books.set(stockId, updatedBook);
-      return order;
-    });
+  /** Executed in turn however long it waited, even if its sender has gone. */
+  async submitOrder(order: Order): Promise<SubmitOrderResult> {
+    return this.execute(order);
   }
 
-  private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(task);
-    this.queue = result.catch(() => undefined);
-    return result;
+  async cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
+    const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
+    if (!order || order.entityId !== entityId) {
+      throw new OrderRejected(ORDER_NOT_OPEN);
+    }
+    this.books.set(stockId, updatedBook);
+    this.writes.push({ cancelled: order });
+    return order;
   }
 
   private restingOrders(): Order[] {
@@ -109,15 +108,14 @@ export class OrderService {
   }
 
   /**
-   * Matches and settles entirely in memory first, computing (but not yet
-   * committing) every entity change, then writes the order plus every trade
-   * it generated as ONE Postgres statement. The in-memory book and ledger
-   * are only updated after that statement succeeds — so a database
-   * failure midway through a multi-trade match leaves memory exactly as it
-   * was, instead of ahead of what's actually durable.
+   * Matches and settles entirely in memory, computing every entity change
+   * before committing any, so a refusal part way leaves memory as it was.
+   * Then commits memory and queues the order and its trades as one write.
    */
-  private async execute(order: Order): Promise<SubmitOrderResult> {
+  private execute(order: Order): SubmitOrderResult {
     if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
+    // Its write could never be saved, and would hold up every write behind it.
+    if (!this.books.has(order.stockId)) throw new OrderRejected("No such company.");
     // Ahead of the funds check, so bad input is reported as bad input.
     assertValidOrder(order);
     const resting = this.restingOrders();
@@ -146,20 +144,21 @@ export class OrderService {
       settledTrades.push({ trade, buyerEntityId, sellerEntityId });
     }
 
-    await settlementRepo.saveOrder({
-      order: result.order,
-      fills: settledTrades,
-      // Distinct: a resting order is only left part filled once the incoming one is used up.
-      counterparts: result.restingUpdates,
-      entities: [...workingEntities.values()],
-    });
-
     this.books.set(order.stockId, result.book);
     this.entities.commit(workingEntities.values());
     this.trades.set(
       order.stockId,
       [...this.recentTrades(order.stockId), ...result.trades].slice(-RECENT_TRADES_LIMIT),
     );
+    this.writes.push({
+      placed: {
+        order: result.order,
+        fills: settledTrades,
+        // Distinct: a resting order is only left part filled once the incoming one is used up.
+        counterparts: result.restingUpdates,
+        entities: [...workingEntities.values()],
+      },
+    });
 
     return { order: result.order, trades: settledTrades };
   }
