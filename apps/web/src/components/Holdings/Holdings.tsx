@@ -1,0 +1,84 @@
+import { Card } from "@trade-rush/ui";
+import { useFlash } from "../../hooks/useFlash";
+import { trendOf, type HoldingRow } from "../../lib/calc";
+import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
+import ledger from "../../styles/ledger.module.css";
+import styles from "./Holdings.module.css";
+
+export type { HoldingRow };
+
+export interface HoldingsProps {
+  /** Null while loading. */
+  rows: HoldingRow[] | null;
+}
+
+const FIGURES = ["Shares", "Average paid", "Value now", "Gain or loss"];
+const WAITING_ROWS = 3;
+const loading = <span data-placeholder>Loading</span>;
+
+function Row({ row }: { row: HoldingRow }) {
+  const flash = useFlash(row.value);
+  return (
+    <tr role="row">
+      <th role="rowheader" scope="row" className={styles.name}>
+        {row.name}
+      </th>
+      <td role="cell" data-label="Shares">
+        <span data-figure>{formatShares(row.quantity)}</span>
+      </td>
+      <td role="cell" data-label="Average paid">
+        <span data-figure>{formatMoney(row.averageCost)}</span>
+      </td>
+      <td role="cell" data-label="Value now">
+        <span key={flash.count} data-figure data-flash={flash.direction}>
+          {formatMoney(row.value)}
+        </span>
+      </td>
+      <td role="cell" data-label="Gain or loss">
+        <span data-trend={trendOf(row.gain)}>{formatSignedMoney(row.gain)}</span>
+      </td>
+    </tr>
+  );
+}
+
+function Table({ rows }: HoldingsProps) {
+  if (rows?.length === 0) return <p className={ledger.empty}>You hold no shares.</p>;
+
+  return (
+    <table role="table" aria-label="My shares" aria-busy={!rows} className={ledger.table}>
+      <thead role="rowgroup">
+        <tr role="row">
+          {["Company", ...FIGURES].map((title) => (
+            <th key={title} role="columnheader" scope="col">
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows
+          ? rows.map((row) => <Row key={row.stockId} row={row} />)
+          : Array.from({ length: WAITING_ROWS }, (_, index) => (
+              <tr key={index} role="row">
+                <th role="rowheader" scope="row">
+                  {loading}
+                </th>
+                {FIGURES.map((title) => (
+                  <td key={title} role="cell" data-label={title}>
+                    {loading}
+                  </td>
+                ))}
+              </tr>
+            ))}
+      </tbody>
+    </table>
+  );
+}
+
+export function Holdings(props: HoldingsProps) {
+  return (
+    <Card title="My shares">
+      <Table {...props} />
+    </Card>
+  );
+}

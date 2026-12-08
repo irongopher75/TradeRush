@@ -13,6 +13,8 @@ export interface CompanyListProps {
   error: string | null;
   selectedId: string | null;
   onSelect: (id: string) => void;
+  /** Loads the companies again after a failure. */
+  onRetry: () => void;
 }
 
 const COMPANY_COUNT = 6;
@@ -54,12 +56,17 @@ function Row({ company, selected, onSelect }: RowProps) {
   );
 }
 
-function Rows({ rows, error, selectedId, onSelect }: CompanyListProps) {
+function Rows({ rows, error, selectedId, onSelect, onRetry }: CompanyListProps) {
   if (error) {
     return (
-      <p className={styles.error} role="alert">
-        {error}
-      </p>
+      <>
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+        <Button variant="secondary" onClick={onRetry}>
+          Try again
+        </Button>
+      </>
     );
   }
   if (rows?.length === 0) return <p className={styles.empty}>No companies yet.</p>;

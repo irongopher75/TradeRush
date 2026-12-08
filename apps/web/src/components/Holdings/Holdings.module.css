@@ -1,0 +1,4 @@
+/* The table itself comes from styles/ledger.module.css. */
+.name {
+  font-weight: var(--weight-strong);
+}

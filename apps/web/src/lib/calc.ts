@@ -1,4 +1,4 @@
-import type { Order, OrderSide, Portfolio, PriceLevel } from "@trade-rush/shared";
+import type { Company, Order, OrderSide, Portfolio, PriceLevel } from "@trade-rush/shared";
 
 /**
  * Money to the nearest paisa, never -0. Use it on every money sum or difference before comparing
@@ -13,6 +13,31 @@ export function portfolioValue(portfolio: Portfolio, prices: Record<string, numb
     portfolio.cash,
   );
   return toPaise(value);
+}
+
+export interface HoldingRow {
+  stockId: string;
+  name: string;
+  quantity: number;
+  averageCost: number;
+  value: number;
+  gain: number;
+}
+
+/** What is held, in the companies' order. `prices` must cover every company. */
+export function holdingRows(
+  portfolio: Portfolio,
+  companies: Company[],
+  prices: Record<string, number>,
+): HoldingRow[] {
+  return companies.flatMap(({ id, name }) => {
+    const quantity = portfolio.holdings[id] ?? 0;
+    if (!quantity) return [];
+    const averageCost = portfolio.averageCost[id] ?? 0;
+    const value = toPaise(quantity * prices[id]!);
+    const gain = toPaise(value - quantity * averageCost);
+    return [{ stockId: id, name, quantity, averageCost, value, gain }];
+  });
 }
 
 /** The change from `before` to `now`, as a fraction of `before`. */

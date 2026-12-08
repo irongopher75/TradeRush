@@ -1,11 +1,13 @@
-import type { CSSProperties } from "react";
-import type { BookSnapshot, PriceLevel } from "@trade-rush/shared";
+import type { CSSProperties, Ref } from "react";
+import type { BookSnapshot, Company, PriceLevel } from "@trade-rush/shared";
 import { Badge, Card } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
 import { formatMoney, formatShares } from "../../lib/format";
 import styles from "./PriceLadder.module.css";
 
 export interface PriceLadderProps {
+  company: Company;
+  headingRef?: Ref<HTMLHeadingElement>;
   /** Null while loading. */
   book: BookSnapshot | null;
   lastPrice: number;
@@ -65,7 +67,7 @@ function Side({ title, empty, levels, largest }: SideProps) {
   );
 }
 
-export function PriceLadder({ book, lastPrice, live }: PriceLadderProps) {
+export function PriceLadder({ company, headingRef, book, lastPrice, live }: PriceLadderProps) {
   const flash = useFlash(lastPrice, book?.stockId);
   // Levels arrive best first. Sell offers are turned over so the best sits by the last price.
   const asks = book?.asks.slice(0, MAX_LEVELS).reverse() ?? null;
@@ -73,7 +75,10 @@ export function PriceLadder({ book, lastPrice, live }: PriceLadderProps) {
   const largest = Math.max(...[...(asks ?? []), ...(bids ?? [])].map((level) => level.quantity));
 
   return (
-    <Card title="Offers">
+    <Card title={company.name} titleRef={headingRef}>
+      <p>
+        {company.sector}, {company.risk} risk. {company.profile}
+      </p>
       <p className={styles.explain}>
         Sell offers are prices people will sell at. Buy offers are prices people will pay.
       </p>

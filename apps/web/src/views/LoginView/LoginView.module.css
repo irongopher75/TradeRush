@@ -1,5 +1,5 @@
 .page {
-  padding: var(--space-4) var(--space-2);
+  composes: page from "../../styles/page.module.css";
 }
 
 /* Anchored left at every width, not floated in the middle. */
@@ -21,10 +21,4 @@
   margin: 0;
   color: var(--warn);
   font-size: var(--size-caption);
-}
-
-@media (min-width: 900px) {
-  .page {
-    padding: var(--space-5);
-  }
 }

@@ -26,6 +26,12 @@
   gap: var(--space-2);
 }
 
+/* Inset like what is inside the panels below, so their words line up. */
+.top,
+.figures > div {
+  padding: 0 var(--space-2);
+}
+
 /* Spaced so that the loading bars do not run together. */
 .figures > div {
   display: flex;
@@ -64,6 +70,6 @@
 @media (min-width: 900px) {
   /* Fixed columns, so cash does not move when the value arrives. */
   .figures {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: var(--columns-floor);
   }
 }

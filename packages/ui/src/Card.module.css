@@ -10,3 +10,8 @@
   font-weight: var(--weight-strong);
   line-height: var(--line-tight);
 }
+
+.title:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}

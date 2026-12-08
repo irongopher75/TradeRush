@@ -1,0 +1,117 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import type { Company, Order } from "@trade-rush/shared";
+import type { OrderResult } from "../../lib/socketClient";
+import { OpenOrders, type OpenOrdersProps } from "./OpenOrders";
+
+const companies = [{ id: "nexo", name: "Nexora" }] as Company[];
+const order: Order = {
+  id: "o1",
+  entityId: "me",
+  stockId: "nexo",
+  side: "buy",
+  type: "limit",
+  price: 1200.5,
+  quantity: 10,
+  filledQuantity: 3,
+  status: "partial",
+  createdAt: 0,
+};
+const sale: Order = { ...order, id: "o2", side: "sell", filledQuantity: 0 };
+const never = () => new Promise<OrderResult>(() => {});
+
+function setup(props: Partial<OpenOrdersProps> = {}) {
+  const onCancel = vi.fn<OpenOrdersProps["onCancel"]>(props.onCancel ?? never);
+  const all: OpenOrdersProps = {
+    orders: [order, sale],
+    companies,
+    connected: true,
+    ...props,
+    onCancel,
+  };
+  const view = render(<OpenOrders {...all} />);
+  return {
+    onCancel,
+    rerender: (next: Partial<OpenOrdersProps>) => view.rerender(<OpenOrders {...all} {...next} />),
+  };
+}
+const cancelBuy = () =>
+  screen.getByRole("button", { name: "Cancel buy order for Nexora at ₹1,200.50" });
+const rows = () => screen.getAllByRole("row").slice(1);
+
+describe("OpenOrders", () => {
+  it("shows each order's company, side, price and filled shares", () => {
+    setup();
+
+    expect(screen.getByRole("region", { name: "Open orders" })).toBeInTheDocument();
+    expect(within(rows()[0]!).getByRole("rowheader")).toHaveTextContent("Nexora");
+    expect(
+      within(rows()[0]!)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual(["Buy", "₹1,200.50", "3 of 10", "Cancel"]);
+    expect(rows()[1]).toHaveTextContent("Sell");
+  });
+
+  it("cancels once however often it is pressed, and shows it is pending", async () => {
+    const { onCancel } = setup();
+
+    await userEvent.click(cancelBuy());
+    await userEvent.click(cancelBuy());
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onCancel).toHaveBeenCalledWith(order);
+    expect(cancelBuy()).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("stays pending after the server agrees, until the order leaves the list", async () => {
+    setup({ onCancel: () => Promise.resolve({ ok: true, order }) });
+
+    await userEvent.click(cancelBuy());
+
+    expect(cancelBuy()).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("shows why a cancel failed in its own row, and clears it on another try", async () => {
+    let answer!: (result: OrderResult) => void;
+    const { onCancel } = setup({
+      onCancel: () => new Promise<OrderResult>((resolve) => (answer = resolve)),
+    });
+
+    await userEvent.click(cancelBuy());
+    await act(async () => answer({ ok: false, error: "No open order to cancel." }));
+
+    expect(within(rows()[0]!).getByRole("alert")).toHaveTextContent("No open order to cancel.");
+    expect(within(rows()[1]!).queryByRole("alert")).not.toBeInTheDocument();
+    expect(cancelBuy()).toBeEnabled();
+
+    await userEvent.click(cancelBuy());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("cannot cancel while offline", () => {
+    setup({ connected: false });
+    expect(cancelBuy()).toBeDisabled();
+  });
+
+  it("holds the company's place until the companies load", () => {
+    setup({ orders: [order], companies: [] });
+    expect(within(rows()[0]!).getByRole("rowheader")).toHaveTextContent("Loading");
+  });
+
+  it("holds its place while loading, without claiming there is nothing", () => {
+    setup({ orders: null });
+
+    expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText("No open orders.")).not.toBeInTheDocument();
+  });
+
+  it("says when there are no open orders", () => {
+    setup({ orders: [] });
+
+    expect(screen.getByText("No open orders.")).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+});

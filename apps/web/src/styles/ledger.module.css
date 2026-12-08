@@ -1,0 +1,111 @@
+/*
+ * The tables under the trading floor: equal columns from 900px, so both line up, and a labelled
+ * block for each row below it.
+ */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  overflow-wrap: anywhere;
+}
+
+.table :is(th, td) {
+  padding: var(--space-1) var(--space-1) 0;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.table :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.table :is(th, td):last-child {
+  padding-right: 0;
+}
+
+.table thead th {
+  padding-top: 0;
+  padding-bottom: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-regular);
+}
+
+.table tbody tr {
+  border-top: var(--stroke) solid var(--border-subtle);
+}
+
+.table tbody :is(th, td) {
+  padding-bottom: var(--space-1);
+}
+
+/* A column of words, not figures. */
+.table .words {
+  text-align: left;
+}
+
+.empty {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* Read out, not shown. A speck, so it cannot widen the page. */
+.hidden {
+  position: absolute;
+  width: var(--stroke);
+  height: var(--stroke);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 899.98px) {
+  /* The cells name themselves here, so the headings are only read out. */
+  .table thead {
+    position: absolute;
+    display: block;
+    width: var(--stroke);
+    height: var(--stroke);
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .table,
+  .table tbody {
+    display: block;
+  }
+
+  .table tbody tr {
+    display: block;
+    padding: var(--space-1) 0;
+  }
+
+  .table tbody :is(th, td) {
+    display: block;
+    padding: 0;
+  }
+
+  /* One figure to a line: its name on the left, the figure against the right edge. */
+  .table tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
+  /* A cell with no name, like a button's, still keeps to the right. */
+  .table tbody td > * {
+    margin-left: auto;
+  }
+
+  .table td[data-label]::before {
+    content: attr(data-label);
+    /* Where supported, not read out twice: the column heading already says it. */
+    content: attr(data-label) / "";
+    color: var(--text-muted);
+    font-size: var(--size-caption);
+  }
+}

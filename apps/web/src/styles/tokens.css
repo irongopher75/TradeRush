@@ -46,6 +46,10 @@
 
   /* A single column of form fields. */
   --width-form: 400px;
+  /* The widest the trading screen grows. */
+  --width-page: 1440px;
+  /* Companies, the selected company and the order ticket. The header's figures share them. */
+  --columns-floor: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
 
   --radius-control: 4px;
   --radius-panel: 8px;

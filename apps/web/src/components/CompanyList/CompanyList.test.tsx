@@ -25,6 +25,7 @@ const props: CompanyListProps = {
   error: null,
   selectedId: "apex",
   onSelect: () => {},
+  onRetry: () => {},
 };
 const list = (changes: Partial<CompanyListProps> = {}) => <CompanyList {...props} {...changes} />;
 const row = (name: string) => screen.getByRole("button", { name: new RegExp(name) });
@@ -88,6 +89,15 @@ describe("CompanyList", () => {
 
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the server.");
     expect(screen.queryByRole("list")).not.toBeInTheDocument();
+  });
+
+  it("offers another try with the reason", async () => {
+    const onRetry = vi.fn();
+    render(list({ rows: null, error: "Cannot reach the server.", onRetry }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 
   it("says when there are no companies", () => {

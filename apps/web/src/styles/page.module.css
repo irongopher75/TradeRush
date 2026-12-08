@@ -1,0 +1,10 @@
+/* The outer padding every view shares. Views compose it. */
+.page {
+  padding: var(--space-4) var(--space-2);
+}
+
+@media (min-width: 900px) {
+  .page {
+    padding: var(--space-5);
+  }
+}

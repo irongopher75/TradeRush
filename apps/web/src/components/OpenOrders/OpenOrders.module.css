@@ -1,0 +1,24 @@
+/* The table itself comes from styles/ledger.module.css. */
+.name {
+  font-weight: var(--weight-strong);
+}
+
+/* Lets the reason drop under the button when the row is a block. */
+.action {
+  flex-wrap: wrap;
+}
+
+.error {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+  text-align: right;
+}
+
+/* Clear of the figure above it when the row is a block. */
+@media (max-width: 899.98px) {
+  .action > button {
+    margin-top: var(--space-1);
+  }
+}
