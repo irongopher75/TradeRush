@@ -96,7 +96,7 @@ describe("HTTP API", () => {
       status: 200,
       body: { taken: true, registrationOpen: false },
     });
-    const error = "Use a name of 2 to 24 characters and a 6-digit PIN.";
+    const error = "Use 2 to 24 letters or numbers, with single spaces and . - _ ' & if you like.";
     for (const query of ["", "?teamName=a", "?teamName=ab&teamName=cd"]) {
       await expect(call(`/api/auth/name-status${query}`)).resolves.toMatchObject({ status: 400, body: { error } });
     }

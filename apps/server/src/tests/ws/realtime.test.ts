@@ -11,7 +11,7 @@ import type { MarketServer } from "../../ws/types.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; order?: { id: string } };
-type Status = { tradingOpen: boolean };
+type Status = { tradingOpen: boolean; serverTime: number };
 
 const SECRET = "test-secret";
 
@@ -120,6 +120,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await send(bob.socket, "order:submit", null)).toEqual({
       ok: false,
       error: "Malformed order request.",
+      serverTime: expect.any(Number),
     });
     expect(logged).not.toHaveBeenCalled();
 
@@ -127,6 +128,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await send(bob.socket, "order:submit", { ...order, stockId: "no-such-stock" })).toEqual({
       ok: false,
       error: "Your order could not be placed. Try again.",
+      serverTime: expect.any(Number),
     });
     expect(logged).toHaveBeenCalledTimes(1);
 
@@ -136,6 +138,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await send(bob.socket, "order:cancel", cancel)).toEqual({
       ok: false,
       error: "Your order could not be cancelled. Try again.",
+      serverTime: expect.any(Number),
     });
     expect(logged).toHaveBeenCalledTimes(2);
     logged.mockRestore();
@@ -193,12 +196,38 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
   it("tells each client whether the market is open, on connect and on opening", async () => {
     const alice = await join("alice");
-    expect(alice.status).toEqual({ tradingOpen: false });
+    expect(alice.status).toEqual({ tradingOpen: false, serverTime: expect.any(Number) });
 
     const opened = next<Status>(alice.socket, "market:status");
     broadcastMarketStatus(io!, true);
 
-    expect(await opened).toEqual({ tradingOpen: true });
+    expect(await opened).toEqual({ tradingOpen: true, serverTime: expect.any(Number) });
+  });
+
+  it("refuses an order that arrives past its deadline, and times every answer", async () => {
+    const stockId = market!.stockId;
+    const bob = await join("bob");
+    const offer = { stockId, side: "sell", type: "limit", price: 160, quantity: 1 };
+    const before = Date.now();
+
+    expect(await send(bob.socket, "order:submit", { ...offer, expiresAt: before - 1 })).toEqual({
+      ok: false,
+      error: "Your order took too long to reach the market, so it was not placed. Try again.",
+      serverTime: expect.any(Number),
+    });
+    expect(market!.orders.openOrders(market!.ids.bob!)).not.toContainEqual(
+      expect.objectContaining({ price: 160 }),
+    );
+
+    // Anything but a finite number is no deadline of the client's.
+    const placed = await send(bob.socket, "order:submit", { ...offer, expiresAt: "0" });
+    expect(placed).toMatchObject({ ok: true, serverTime: expect.any(Number) });
+    expect((placed as unknown as Status).serverTime).toBeGreaterThanOrEqual(before);
+    await send(bob.socket, "order:cancel", { stockId, orderId: placed.order!.id });
+  });
+
+  it("notices a dead connection within seconds", () => {
+    expect(io!.engine).toMatchObject({ opts: { pingInterval: 5000, pingTimeout: 8000 } });
   });
 
   it("shows offers as price totals with no owner, and the shares still free to sell", async () => {

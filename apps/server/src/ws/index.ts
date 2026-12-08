@@ -1,6 +1,7 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import type { TokenClaims } from "@trade-rush/shared";
+import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { OrderService } from "../services/orderService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
@@ -15,7 +16,11 @@ export interface WsDeps {
 }
 
 export function createSocketServer(httpServer: HttpServer, deps: WsDeps): MarketServer {
-  const io: MarketServer = new Server(httpServer, { cors: { origin: deps.corsOrigin } });
+  const io: MarketServer = new Server(httpServer, {
+    cors: { origin: deps.corsOrigin },
+    pingInterval: SOCKET_PING_INTERVAL_MS,
+    pingTimeout: SOCKET_PING_TIMEOUT_MS,
+  });
 
   // Identity comes only from the signed token; anything else the client claims is ignored.
   io.use((socket, next) => {
@@ -34,7 +39,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
     socket.join([roleRoom(role), entityRoom(entityId)]);
-    socket.emit("market:status", { tradingOpen: deps.market.isOpen });
+    socket.emit("market:status", { tradingOpen: deps.market.isOpen, serverTime: Date.now() });
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));
     socket.emit("orders:open", deps.orders.openOrders(entityId));
 

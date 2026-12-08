@@ -2,6 +2,7 @@ import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import {
+  NAME_TAKEN,
   PIN_LENGTH,
   STARTER_SHARES,
   STARTING_CASH,
@@ -21,7 +22,8 @@ const SALT_BYTES = 16;
 const KEY_BYTES = 64;
 
 export const BAD_SHAPE = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters and a ${PIN_LENGTH}-digit PIN.`;
-const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";
+/** For the name check, which is asked before there is a PIN to speak of. */
+const BAD_NAME = `Use ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} letters or numbers, with single spaces and . - _ ' & if you like.`;
 const WRONG_LOGIN = "Wrong team name or PIN.";
 
 /** Letters, marks, digits and . - _ ' & in words separated by single spaces. */
@@ -63,7 +65,10 @@ async function pinMatches(pin: string, stored: string): Promise<boolean> {
 }
 
 /** Input comes straight from a request, so its types are checked here. */
-function parseName(teamName: unknown): { name: string; teamCode: string } {
+function parseName(
+  teamName: unknown,
+  refusal = BAD_SHAPE,
+): { name: string; teamCode: string } {
   // One spelling per visible name. Phone keyboards type a curly apostrophe for a plain one.
   const name = typeof teamName === "string" ? teamName.normalize("NFKC").replace(/\u2019/g, "'").trim() : "";
   if (
@@ -74,7 +79,7 @@ function parseName(teamName: unknown): { name: string; teamCode: string } {
     /\p{Default_Ignorable_Code_Point}/u.test(name) ||
     !/[\p{L}\p{Nd}]/u.test(name)
   ) {
-    throw new AuthError(400, BAD_SHAPE);
+    throw new AuthError(400, refusal);
   }
   return { name, teamCode: name.toLowerCase() };
 }
@@ -132,7 +137,7 @@ export class AuthService {
   }
 
   async nameStatus(teamName: string): Promise<NameStatus> {
-    const { teamCode } = parseName(teamName);
+    const { teamCode } = parseName(teamName, BAD_NAME);
     const [user, registrationOpen] = await Promise.all([
       userRepo.findByTeamCode(teamCode),
       this.deps.isRegistrationOpen(),

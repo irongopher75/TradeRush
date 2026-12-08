@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import type { CancelOrderPayload, OrderAck, SubmitOrderPayload } from "@trade-rush/shared";
+import type {
+  CancelOrderPayload,
+  OrderAck,
+  OrderResult,
+  SubmitOrderPayload,
+} from "@trade-rush/shared";
 import type { OrderService } from "../../services/orderService.js";
 import type { Order } from "../../domain/engine/types.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
@@ -43,9 +48,11 @@ export function registerOrderHandlers(
     isValid: (value: unknown) => value is T,
     ack: OrderAck,
     fallback: string,
-    run: (payload: T, entityId: string, reply: OrderAck) => Promise<void>,
+    run: (payload: T, entityId: string, reply: (result: OrderResult) => void) => Promise<void>,
   ): Promise<void> {
-    const reply: OrderAck = typeof ack === "function" ? ack : () => undefined;
+    const reply = (result: OrderResult) => {
+      if (typeof ack === "function") ack({ ...result, serverTime: Date.now() });
+    };
     try {
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
       await run(payload, socket.data.entityId, reply);
@@ -57,7 +64,7 @@ export function registerOrderHandlers(
   }
 
   socket.on("order:submit", (payload, ack) =>
-    handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity }, entityId, reply) => {
+    handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity, expiresAt }, entityId, reply) => {
       const order: Order = {
         id: randomUUID(),
         entityId,
@@ -70,7 +77,7 @@ export function registerOrderHandlers(
         status: "open",
         createdAt: Date.now(),
       };
-      const result = await deps.orders.submitOrder(order);
+      const result = await deps.orders.submitOrder(order, expiresAt);
       reply({ ok: true, order: result.order });
 
       broadcastBookUpdate(io, deps.orders, stockId);

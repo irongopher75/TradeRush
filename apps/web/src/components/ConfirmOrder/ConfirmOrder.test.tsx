@@ -371,7 +371,7 @@ describe("ConfirmOrder", () => {
   });
 
   it("shows why an order was refused and offers no second send", async () => {
-    const error = "No reply from the server. Check your open orders before trying again.";
+    const error = "No reply from the server. Check My shares and Open orders before trying again.";
     setup({ onSubmit: async () => ({ ok: false, error }) });
 
     await send();

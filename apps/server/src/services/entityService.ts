@@ -61,8 +61,9 @@ export class EntityService {
       if (!canAffordSell(available, order.stockId, order.quantity)) {
         const free = available.holdings[order.stockId] ?? 0;
         const wanted = order.quantity.toLocaleString("en-IN");
+        const noun = order.quantity === 1 ? "share" : "shares";
         throw new OrderRejected(
-          `You cannot sell ${wanted} shares: you have ${free.toLocaleString("en-IN")} free.`,
+          `You cannot sell ${wanted} ${noun}: you have ${free.toLocaleString("en-IN")} free.`,
         );
       }
       return;

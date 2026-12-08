@@ -42,6 +42,9 @@ describe("EntityService", () => {
     expect(() => service.validateOrder(sell)).toThrow(
       new OrderRejected("You cannot sell 1,500 shares: you have 0 free."),
     );
+    expect(() => service.validateOrder({ ...sell, quantity: 1 })).toThrow(
+      new OrderRejected("You cannot sell 1 share: you have 0 free."),
+    );
   });
 
   it("settleTrade rejects settling a trade against the same entity on both sides", () => {
