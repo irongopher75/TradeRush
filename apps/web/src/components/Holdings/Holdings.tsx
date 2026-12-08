@@ -10,6 +10,8 @@ export type { HoldingRow };
 export interface HoldingsProps {
   /** Null while loading. */
   rows: HoldingRow[] | null;
+  /** The companies could not be loaded, so there will be no rows until they are. */
+  failed?: boolean;
 }
 
 const FIGURES = ["Shares", "Average paid", "Value now", "Gain or loss"];
@@ -21,7 +23,7 @@ function Row({ row }: { row: HoldingRow }) {
   const flash = useFlash(row.value, String(row.quantity));
   return (
     <tr role="row">
-      <th role="rowheader" scope="row" className={styles.name}>
+      <th role="rowheader" scope="row">
         {row.name}
       </th>
       <td role="cell" data-label="Shares">
@@ -42,7 +44,16 @@ function Row({ row }: { row: HoldingRow }) {
   );
 }
 
-function Table({ rows }: HoldingsProps) {
+function Table({ rows, failed }: HoldingsProps) {
+  // Not an alert: the company list has announced the failure already.
+  if (!rows && failed) {
+    return (
+      <p className={styles.error}>
+        Your shares cannot be shown because the companies did not load. Use Try again under
+        Companies.
+      </p>
+    );
+  }
   if (rows?.length === 0) return <p className={ledger.empty}>You hold no shares.</p>;
 
   return (

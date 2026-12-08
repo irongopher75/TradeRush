@@ -80,10 +80,18 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
   const average = portfolio.averageCost[order.stockId] ?? 0;
   const profit = toPaise(total - average * shares);
   const bound = market ? "about" : profit < 0 ? "at most" : "at least";
+  // "At most -₹20.00" reads backwards, so a limit order's loss goes without its sign.
+  const amount = !market && profit < 0 ? formatMoney(-profit) : formatSignedMoney(profit);
+  // A limit order may sell only some of them, or none.
+  const received = market
+    ? "Money received"
+    : order.quantity === 1
+      ? "If the share sells"
+      : `If all ${formatShares(order.quantity)} shares sell`;
   return (
     <dl className={styles.figures}>
       <div>
-        <dt>Money received</dt>
+        <dt>{received}</dt>
         <dd className={styles.total}>
           {market ? "about" : "at least"} <span data-figure>{formatMoney(total)}</span>
         </dd>
@@ -97,7 +105,7 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
       <div>
         <dt>{profit > 0 ? "Profit" : profit < 0 ? "Loss" : "Profit or loss"}</dt>
         <dd>
-          {bound} <span data-trend={trendOf(profit)}>{formatSignedMoney(profit)}</span>
+          {bound} <span data-trend={trendOf(profit)}>{amount}</span>
         </dd>
       </div>
     </dl>

@@ -59,7 +59,7 @@ function Row({ order, name, connected, error, onCancel }: RowProps) {
 
   return (
     <tr role="row">
-      <th role="rowheader" scope="row" className={styles.name}>
+      <th role="rowheader" scope="row">
         {name ?? loading}
       </th>
       <td role="cell" data-label="Side" className={ledger.words}>

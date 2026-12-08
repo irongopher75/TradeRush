@@ -51,7 +51,7 @@ describe("LoginView", () => {
     render(<LoginView />);
 
     expect(screen.getByRole("heading", { level: 1, name: "Trade Rush" })).toBeInTheDocument();
-    expect(screen.getByText(/start with ₹1,00,000 in cash and shares/)).toBeInTheDocument();
+    expect(screen.getByText(/start with ₹1,00,000\.00 in cash and shares/)).toBeInTheDocument();
     expect(field("Team name")).toHaveAccessibleDescription(
       "2 to 24 characters: letters, numbers, spaces and . - _ ' &",
     );

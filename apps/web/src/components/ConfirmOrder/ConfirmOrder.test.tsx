@@ -155,18 +155,25 @@ describe("ConfirmOrder", () => {
   it("shows profit against average price on a sell", () => {
     setup({ draft: limitSell });
 
-    expect(figure("Money received")).toBe("at least ₹200.00");
+    // A limit order may sell only some, or none, so the money is conditional.
+    expect(screen.queryByText("Money received")).not.toBeInTheDocument();
+    expect(figure("If all 2 shares sell")).toBe("at least ₹200.00");
     expect(figure("Average price paid")).toBe("₹90.00");
     expect(figure("Profit")).toBe("at least +₹20.00");
     expect(screen.getByText("+₹20.00")).toHaveAttribute("data-trend", "up");
     expect(confirm()).toHaveAccessibleName("Sell 2 shares");
   });
 
-  it("shows a loss with its sign", () => {
+  it("shows the most a limit sell can lose, named and colored as a loss", () => {
     setup({ draft: { ...limitSell, price: 80 } });
 
-    expect(figure("Loss")).toBe("at most -₹20.00");
-    expect(screen.getByText("-₹20.00")).toHaveAttribute("data-trend", "down");
+    expect(figure("Loss")).toBe("at most ₹20.00");
+    expect(screen.getByText("₹20.00")).toHaveAttribute("data-trend", "down");
+  });
+
+  it("words the condition for a single share", () => {
+    setup({ draft: { ...limitSell, quantity: 1 } });
+    expect(figure("If the share sells")).toBe("at least ₹100.00");
   });
 
   it("estimates a market sell from the buy offers", () => {

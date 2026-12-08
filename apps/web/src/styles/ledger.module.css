@@ -40,6 +40,11 @@
   padding-bottom: var(--space-1);
 }
 
+/* The company a row is about. */
+.table tbody th {
+  font-weight: var(--weight-strong);
+}
+
 /* A column of words, not figures. */
 .table .words {
   text-align: left;

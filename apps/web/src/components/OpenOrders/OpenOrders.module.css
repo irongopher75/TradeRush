@@ -1,8 +1,4 @@
 /* The table itself comes from styles/ledger.module.css. */
-.name {
-  font-weight: var(--weight-strong);
-}
-
 /* Lets the reason drop under the button when the row is a block. */
 .action {
   flex-wrap: wrap;

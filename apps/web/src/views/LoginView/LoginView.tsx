@@ -1,14 +1,19 @@
 import { useState, type FormEvent } from "react";
-import { PIN_LENGTH, STARTING_VALUE, TEAM_NAME_MAX, TEAM_NAME_MIN } from "@trade-rush/shared";
+import {
+  NAME_TAKEN,
+  PIN_LENGTH,
+  STARTING_VALUE,
+  TEAM_NAME_MAX,
+  TEAM_NAME_MIN,
+} from "@trade-rush/shared";
 import { Button, Card, TextField } from "@trade-rush/ui";
 import { useNameStatus } from "../../hooks/useNameStatus";
 import { apiClient, type ApiError } from "../../lib/apiClient";
+import { formatMoney } from "../../lib/format";
 import { sessionStore } from "../../store/sessionStore";
 import styles from "./LoginView.module.css";
 
 const NAME_RULES = `${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters: letters, numbers, spaces and . - _ ' &`;
-// The server's own words for a 409, shown as soon as the name check finds the same thing.
-const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";
 const MAYBE_CREATED =
   "Your first try may have created this team. Press Log in to use the same PIN.";
 
@@ -87,8 +92,7 @@ export function LoginView() {
       <div className={styles.column}>
         <h1>Trade Rush</h1>
         <p className={styles.intro}>
-          Create a team, start with ₹{STARTING_VALUE.toLocaleString("en-IN")} in cash and shares,
-          and trade.
+          Create a team, start with {formatMoney(STARTING_VALUE)} in cash and shares, and trade.
         </p>
         <Card>
           <form className={styles.form} onSubmit={submit} noValidate>

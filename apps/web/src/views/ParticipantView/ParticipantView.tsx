@@ -140,6 +140,7 @@ export function ParticipantView({ session }: { session: Session }) {
         <div data-live={connected}>
           <Holdings
             rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
+            failed={error !== null}
           />
         </div>
         <div data-live={connected}>

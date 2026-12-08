@@ -307,6 +307,10 @@ describe("ParticipantView", () => {
     setup({ error: "Cannot reach the server. Check your connection." });
     const list = screen.getByRole("region", { name: "Companies" });
 
+    expect(screen.getByRole("region", { name: "My shares" })).toHaveTextContent(
+      "the companies did not load",
+    );
+
     await userEvent.click(within(list).getByRole("button", { name: "Try again" }));
 
     expect(actions.reloadCompanies).toHaveBeenCalledTimes(1);

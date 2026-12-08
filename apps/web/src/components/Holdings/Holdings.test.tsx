@@ -58,6 +58,17 @@ describe("Holdings", () => {
     expect(screen.queryByText("You hold no shares.")).not.toBeInTheDocument();
   });
 
+  it("says why there is nothing to show when the companies fail to load", () => {
+    render(<Holdings rows={null} failed />);
+
+    expect(
+      screen.getByText(
+        "Your shares cannot be shown because the companies did not load. Use Try again under Companies.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  });
+
   it("says when you hold nothing", () => {
     render(<Holdings rows={[]} />);
 
