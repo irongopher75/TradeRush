@@ -25,6 +25,8 @@
   --border-subtle: #2e3745;
   /* Depth bars and loading placeholders. */
   --surface-fill: var(--border-subtle);
+  /* Dims the page behind a dialog. */
+  --backdrop: rgb(8 10 13 / 75%);
 
   --font-sans: "IBM Plex Sans", system-ui, sans-serif;
   --size-display: 32px;
