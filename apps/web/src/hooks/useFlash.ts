@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { prefersReducedMotion } from "../lib/motion";
+import { useEffect, useState } from "react";
+import { FLASH_MS, prefersReducedMotion } from "../lib/motion";
 
 /**
  * Which way `value` last moved, to be put on an element as `data-flash`. Give that element
@@ -22,6 +22,14 @@ export function useFlash(value: number, subject?: string) {
       count: last.count + 1,
     });
   }
+
+  // A timer, not `animationend`: a hidden element runs no animation, yet starts one when it is
+  // shown again, which would pass an old move off as new.
+  useEffect(() => {
+    if (!last.direction) return;
+    const timer = setTimeout(() => setLast({ ...last, direction: undefined }), FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [last]);
 
   return {
     direction: prefersReducedMotion() ? undefined : last.direction,

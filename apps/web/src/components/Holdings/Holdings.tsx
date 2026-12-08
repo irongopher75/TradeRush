@@ -17,7 +17,8 @@ const WAITING_ROWS = 3;
 const loading = <span data-placeholder>Loading</span>;
 
 function Row({ row }: { row: HoldingRow }) {
-  const flash = useFlash(row.value);
+  // A trade changes the shares, which is no gain or loss, so only a price move flashes.
+  const flash = useFlash(row.value, String(row.quantity));
   return (
     <tr role="row">
       <th role="rowheader" scope="row" className={styles.name}>

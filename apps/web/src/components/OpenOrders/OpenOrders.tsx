@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Company, Order } from "@trade-rush/shared";
+import { ORDER_NOT_OPEN, type Company, type Order } from "@trade-rush/shared";
 import { Button, Card } from "@trade-rush/ui";
 import { formatMoney, formatShares } from "../../lib/format";
 import type { OrderResult } from "../../lib/socketClient";
@@ -18,25 +18,43 @@ export interface OpenOrdersProps {
 const SIDES = { buy: "Buy", sell: "Sell" } as const;
 const loading = <span data-placeholder>Loading</span>;
 
-type RowProps = Pick<OpenOrdersProps, "connected" | "onCancel"> & {
+/** A cancel that did not go through. */
+interface Failure {
+  order: Order;
+  error: string;
+}
+
+const nameOf = (companies: Company[], order: Order) =>
+  companies.find(({ id }) => id === order.stockId)?.name;
+
+// Only limit orders wait in the market, so there is always a price.
+const priceOf = (order: Order) => formatMoney(order.price!);
+
+/** For an order whose row has gone, taking its place to say what happened with it. */
+function explain({ order, error }: Failure, name = "this company") {
+  const which = `${order.side} order for ${name} at ${priceOf(order)}`;
+  return error === ORDER_NOT_OPEN
+    ? `Your ${which} was not cancelled: it is no longer open. Check My shares.`
+    : `Cancelling your ${which}: ${error}`;
+}
+
+interface RowProps {
   order: Order;
   name: string | undefined;
-};
+  connected: boolean;
+  error: string | undefined;
+  /** Resolves to whether the server agreed. */
+  onCancel: (order: Order) => Promise<boolean>;
+}
 
-function Row({ order, name, connected, onCancel }: RowProps) {
+function Row({ order, name, connected, error, onCancel }: RowProps) {
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Only limit orders wait in the market, so there is always a price.
-  const price = formatMoney(order.price!);
+  const price = priceOf(order);
 
   async function cancel() {
     setPending(true);
-    setError(null);
-    const result = await onCancel(order);
     // On success it stays pending until the server's next list drops the row.
-    if (result.ok) return;
-    setError(result.error);
-    setPending(false);
+    if (!(await onCancel(order))) setPending(false);
   }
 
   return (
@@ -75,7 +93,12 @@ function Row({ order, name, connected, onCancel }: RowProps) {
   );
 }
 
-function Table({ orders, companies, connected, onCancel }: OpenOrdersProps) {
+type TableProps = Pick<OpenOrdersProps, "orders" | "companies" | "connected"> & {
+  failures: Record<string, Failure>;
+  onCancel: RowProps["onCancel"];
+};
+
+function Table({ orders, companies, connected, failures, onCancel }: TableProps) {
   if (orders?.length === 0) return <p className={ledger.empty}>No open orders.</p>;
 
   return (
@@ -105,8 +128,9 @@ function Table({ orders, companies, connected, onCancel }: OpenOrdersProps) {
             <Row
               key={order.id}
               order={order}
-              name={companies.find(({ id }) => id === order.stockId)?.name}
+              name={nameOf(companies, order)}
               connected={connected}
+              error={failures[order.id]?.error}
               onCancel={onCancel}
             />
           ))
@@ -133,10 +157,43 @@ function Table({ orders, companies, connected, onCancel }: OpenOrdersProps) {
   );
 }
 
-export function OpenOrders(props: OpenOrdersProps) {
+export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrdersProps) {
+  // By order id, and kept here rather than in the row: an order can fill and leave the list before
+  // the answer to its cancel arrives, and a vanished row would read as cancelled.
+  const [failures, setFailures] = useState<Record<string, Failure>>({});
+  const gone = Object.values(failures).filter(
+    (failure) => !orders?.some(({ id }) => id === failure.order.id),
+  );
+
+  const forget = (orderId: string) =>
+    setFailures((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== orderId)));
+
+  async function cancel(order: Order) {
+    forget(order.id);
+    const result = await onCancel(order);
+    if (!result.ok) {
+      setFailures((all) => ({ ...all, [order.id]: { order, error: result.error } }));
+    }
+    return result.ok;
+  }
+
   return (
     <Card title="Open orders">
-      <Table {...props} />
+      {gone.map((failure) => (
+        <div key={failure.order.id} className={styles.notice}>
+          <p role="alert">{explain(failure, nameOf(companies, failure.order))}</p>
+          <Button variant="secondary" onClick={() => forget(failure.order.id)}>
+            Dismiss
+          </Button>
+        </div>
+      ))}
+      <Table
+        orders={orders}
+        companies={companies}
+        connected={connected}
+        failures={failures}
+        onCancel={cancel}
+      />
     </Card>
   );
 }

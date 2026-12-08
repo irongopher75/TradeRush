@@ -6,7 +6,7 @@ import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
-import { RECENT_TRADES_LIMIT } from "../config/constants.js";
+import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
 import { prisma } from "../db/client.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
@@ -86,7 +86,7 @@ export class OrderService {
     return this.enqueue(async () => {
       const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
       if (!order || order.entityId !== entityId) {
-        throw new OrderRejected("No open order to cancel.");
+        throw new OrderRejected(ORDER_NOT_OPEN);
       }
       await orderRepo.buildFillUpdate(order);
       this.books.set(stockId, updatedBook);

@@ -1,7 +1,7 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { Company, Order } from "@trade-rush/shared";
+import { ORDER_NOT_OPEN, type Company, type Order } from "@trade-rush/shared";
 import type { OrderResult } from "../../lib/socketClient";
 import { OpenOrders, type OpenOrdersProps } from "./OpenOrders";
 
@@ -89,6 +89,62 @@ describe("OpenOrders", () => {
     await userEvent.click(cancelBuy());
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  /** Presses Cancel on the buy, drops it from the list, then lets the server's answer arrive. */
+  async function failAfterRowLeaves(error: string, left: Order[] = [sale]) {
+    let answer!: (result: OrderResult) => void;
+    const view = setup({
+      onCancel: () => new Promise<OrderResult>((resolve) => (answer = resolve)),
+    });
+    await userEvent.click(cancelBuy());
+    view.rerender({ orders: left });
+    await act(async () => answer({ ok: false, error }));
+    return view;
+  }
+
+  it("still says a cancel failed when the order has already left the list", async () => {
+    await failAfterRowLeaves(ORDER_NOT_OPEN);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Your buy order for Nexora at ₹1,200.50 was not cancelled: it is no longer open. Check My shares.",
+    );
+    expect(within(screen.getByRole("table")).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("says so above the empty list too, until dismissed", async () => {
+    await failAfterRowLeaves(ORDER_NOT_OPEN, []);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("it is no longer open");
+    expect(screen.getByText("No open orders.")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("No open orders.")).toBeInTheDocument();
+  });
+
+  it("does not claim the order is gone when the failure was something else", async () => {
+    await failAfterRowLeaves(
+      "No reply from the server. Check your open orders before trying again.",
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Cancelling your buy order for Nexora at ₹1,200.50: No reply from the server. Check your open orders before trying again.",
+    );
+    expect(screen.getByRole("alert")).not.toHaveTextContent("no longer open");
+  });
+
+  it("moves a failure out of the row if the order leaves afterwards", async () => {
+    const { rerender } = setup({
+      onCancel: () => Promise.resolve({ ok: false, error: ORDER_NOT_OPEN }),
+    });
+    await userEvent.click(cancelBuy());
+    expect(within(rows()[0]!).getByRole("alert")).toHaveTextContent(ORDER_NOT_OPEN);
+
+    rerender({ orders: [sale] });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("was not cancelled");
   });
 
   it("cannot cancel while offline", () => {

@@ -41,6 +41,16 @@ describe("Holdings", () => {
     expect(screen.getByText("₹3,500.00")).toHaveAttribute("data-flash", "up");
   });
 
+  it("does not flash when a trade changes the shares rather than the price", () => {
+    const { rerender } = render(<Holdings rows={[rows[1]!]} />);
+
+    rerender(<Holdings rows={[{ ...rows[1]!, quantity: 10, value: 1710 }]} />);
+    expect(screen.getByText("₹1,710.00")).not.toHaveAttribute("data-flash");
+
+    rerender(<Holdings rows={[{ ...rows[1]!, quantity: 30, value: 5130 }]} />);
+    expect(screen.getByText("₹5,130.00")).not.toHaveAttribute("data-flash");
+  });
+
   it("holds its place while loading, without claiming there is nothing", () => {
     render(<Holdings rows={null} />);
 
