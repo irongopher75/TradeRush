@@ -12,7 +12,8 @@
     "test": "vitest run",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "market:open": "tsx src/scripts/openMarket.ts"
   },
   "dependencies": {
     "@trade-rush/shared": "workspace:*",

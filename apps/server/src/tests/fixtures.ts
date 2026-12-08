@@ -9,7 +9,10 @@ import { OrderService } from "../services/orderService.js";
 export const NETWORK_TIMEOUT_MS = 60000;
 
 /** One throwaway stock plus entities in the real database, with cleanup. */
-export async function createMarket(traders: { name: string; cash: number; shares: number }[]) {
+export async function createMarket(
+  traders: { name: string; cash: number; shares: number }[],
+  isTradingOpen: () => boolean = () => true,
+) {
   const suffix = randomUUID();
   const stock = await prisma.stock.create({
     data: {
@@ -22,7 +25,7 @@ export async function createMarket(traders: { name: string; cash: number; shares
     },
   });
   const entities = new EntityService();
-  const orders = new OrderService(entities);
+  const orders = new OrderService(entities, isTradingOpen);
   const ids: Record<string, string> = {};
 
   for (const { name, cash, shares } of traders) {

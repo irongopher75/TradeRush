@@ -25,7 +25,7 @@ function isValidPrice(price: number | undefined): boolean {
   return Math.abs(price * 100 - Math.round(price * 100)) < 1e-6;
 }
 
-function assertValidOrder(order: Order): void {
+export function assertValidOrder(order: Order): void {
   if (!Number.isInteger(order.quantity) || order.quantity <= 0 || order.quantity > MAX_ORDER_QUANTITY) {
     const max = MAX_ORDER_QUANTITY.toLocaleString("en-IN");
     throw new OrderRejected(`Enter a whole number of shares from 1 to ${max}.`);

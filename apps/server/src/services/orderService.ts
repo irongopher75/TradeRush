@@ -1,6 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { createOrderBook, insertResting } from "../domain/engine/orderBook.js";
-import { cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
+import { assertValidOrder, cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Entity } from "../domain/entities/entity.js";
@@ -37,7 +37,10 @@ export class OrderService {
   private trades = new Map<string, Trade[]>();
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private entities: EntityService) {}
+  constructor(
+    private entities: EntityService,
+    private isTradingOpen: () => boolean,
+  ) {}
 
   getBook(stockId: string): OrderBook {
     return this.books.get(stockId) ?? createOrderBook(stockId);
@@ -96,6 +99,9 @@ export class OrderService {
    * was, instead of ahead of what's actually durable.
    */
   private async execute(order: Order): Promise<SubmitOrderResult> {
+    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
+    // Ahead of the funds check, so bad input is reported as bad input.
+    assertValidOrder(order);
     const resting = this.restingOrders();
     this.entities.validateOrder(order, resting);
 

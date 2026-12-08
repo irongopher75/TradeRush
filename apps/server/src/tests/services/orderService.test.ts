@@ -8,12 +8,15 @@ import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let market: Awaited<ReturnType<typeof createMarket>>;
 
-  async function setup() {
-    market = await createMarket([
-      { name: "alice", cash: 1000, shares: 0 },
-      { name: "bob", cash: 1000, shares: 10 },
-      { name: "carol", cash: 1000, shares: 0 },
-    ]);
+  async function setup(isTradingOpen?: () => boolean) {
+    market = await createMarket(
+      [
+        { name: "alice", cash: 1000, shares: 0 },
+        { name: "bob", cash: 1000, shares: 10 },
+        { name: "carol", cash: 1000, shares: 0 },
+      ],
+      isTradingOpen,
+    );
     return market;
   }
 
@@ -21,6 +24,27 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     vi.restoreAllMocks();
     await market.cleanup();
   }, NETWORK_TIMEOUT_MS);
+
+  it("refuses orders until the market opens", async () => {
+    let open = false;
+    const { orders, order, stockId } = await setup(() => open);
+
+    await expect(orders.submitOrder(order("bob", "sell", 1, 100))).rejects.toThrow(
+      new OrderRejected("Trading has not started yet."),
+    );
+    expect(orders.getBook(stockId).asks).toHaveLength(0);
+
+    open = true;
+    await orders.submitOrder(order("bob", "sell", 1, 100));
+    expect(orders.getBook(stockId).asks).toHaveLength(1);
+  });
+
+  it("reports bad input before checking funds or holdings", async () => {
+    const { orders, order } = await setup();
+
+    await expect(orders.submitOrder(order("alice", "sell", 1.5, 100))).rejects.toThrow(/whole number of shares/);
+    await expect(orders.submitOrder(order("alice", "buy", 1e9, 100))).rejects.toThrow(/whole number of shares/);
+  });
 
   it("fills a resting order only once when two buyers arrive together", async () => {
     const { orders, entities, order, ids, stockId } = await setup();
@@ -110,7 +134,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await orders.submitOrder(order("alice", "buy", 6)); // market remainder of 2 must not rest
     await orders.submitOrder(order("bob", "sell", 3, 120));
 
-    const restarted = new OrderService(entities);
+    const restarted = new OrderService(entities, () => true);
     await restarted.rehydrate(stockId);
 
     expect(restarted.getBook(stockId)).toEqual(orders.getBook(stockId));
@@ -123,7 +147,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     for (const price of [100, 101, 102, 103]) await orders.submitOrder(order("bob", "sell", 1, price));
     await orders.submitOrder(order("alice", "buy", 4));
 
-    const restarted = new OrderService(entities);
+    const restarted = new OrderService(entities, () => true);
     await restarted.rehydrate(stockId);
 
     expect(restarted.recentTrades(stockId).map((trade) => trade.price)).toEqual([100, 101, 102, 103]);
