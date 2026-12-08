@@ -95,4 +95,15 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(restarted.recentTrades(stockId)).toEqual(orders.recentTrades(stockId));
     expect(restarted.recentTrades(stockId)).toHaveLength(1);
   });
+
+  it("restores the fills of one sweeping order in match order", async () => {
+    const { orders, order, entities, stockId } = await setup();
+    for (const price of [100, 101, 102, 103]) await orders.submitOrder(order("bob", "sell", 1, price));
+    await orders.submitOrder(order("alice", "buy", 4));
+
+    const restarted = new OrderService(entities);
+    await restarted.rehydrate(stockId);
+
+    expect(restarted.recentTrades(stockId).map((trade) => trade.price)).toEqual([100, 101, 102, 103]);
+  });
 });

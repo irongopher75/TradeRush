@@ -11,7 +11,16 @@ export const NETWORK_TIMEOUT_MS = 60000;
 /** One throwaway stock plus entities in the real database, with cleanup. */
 export async function createMarket(traders: { name: string; cash: number; shares: number }[]) {
   const suffix = randomUUID();
-  const stock = await prisma.stock.create({ data: { symbol: `TEST-${suffix}`, name: "Test stock" } });
+  const stock = await prisma.stock.create({
+    data: {
+      symbol: `TEST-${suffix}`,
+      name: "Test stock",
+      sector: "Test",
+      risk: "low",
+      profile: "Test stock",
+      openingPrice: 100,
+    },
+  });
   const entities = new EntityService();
   const orders = new OrderService(entities);
   const ids: Record<string, string> = {};

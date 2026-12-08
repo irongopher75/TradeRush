@@ -17,7 +17,7 @@ export function buildCreate(
 export async function findRecent(stockId: string, limit: number): Promise<Trade[]> {
   const rows = await prisma.trade.findMany({
     where: { stockId },
-    orderBy: [{ executedAt: "desc" }, { id: "desc" }],
+    orderBy: { seq: "desc" },
     take: limit,
   });
   return rows.reverse().map((row) => ({

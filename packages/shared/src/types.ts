@@ -7,6 +7,18 @@ export type OrderSide = "buy" | "sell";
 export type OrderType = "market" | "limit";
 export type OrderStatus = "open" | "partial" | "filled" | "cancelled";
 
+export type Risk = "low" | "medium" | "high";
+
+export interface Company {
+  id: string;
+  symbol: string;
+  name: string;
+  sector: string;
+  risk: Risk;
+  profile: string;
+  openingPrice: number;
+}
+
 export interface Order {
   id: string;
   entityId: string;
