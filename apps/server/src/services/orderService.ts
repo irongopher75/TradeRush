@@ -1,7 +1,12 @@
 import type { Prisma } from "@prisma/client";
 import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
-import { assertValidOrder, cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
+import {
+  assertNoSelfCross,
+  assertValidOrder,
+  cancelOrder as cancelOrderDomain,
+  matchIncomingOrder,
+} from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
@@ -133,6 +138,8 @@ export class OrderService {
     assertValidOrder(order);
     const resting = this.restingOrders();
     this.entities.validateOrder(order, resting);
+    // After the funds check: cancelling the named order frees nothing this one needs.
+    assertNoSelfCross(this.getBook(order.stockId), order);
 
     const result = matchIncomingOrder(this.getBook(order.stockId), order, Date.now());
     if (order.side === "buy") {

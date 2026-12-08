@@ -1,7 +1,7 @@
 import type { Order, OrderBook, Trade } from "./types.js";
 import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from "../../config/constants.js";
 import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook.js";
-import { OrderRejected } from "./rejection.js";
+import { money, OrderRejected } from "./rejection.js";
 
 export interface MatchResult {
   book: OrderBook;
@@ -40,6 +40,22 @@ function crosses(incoming: Order, opposite: Order): boolean {
   const incomingPrice = incoming.price ?? 0;
   const oppositePrice = opposite.price ?? 0;
   return incoming.side === "buy" ? incomingPrice >= oppositePrice : incomingPrice <= oppositePrice;
+}
+
+/**
+ * Refuses a limit order that would reach one of its sender's own resting orders in this book,
+ * naming the one it would reach first. Left in, it would rest crossed against that order.
+ */
+export function assertNoSelfCross(book: OrderBook, incoming: Order): void {
+  if (incoming.type === "market") return;
+  // Each side is sorted best first, so the first own order is the first it would hit.
+  const opposite = incoming.side === "buy" ? book.asks : book.bids;
+  const own = opposite.find((order) => order.entityId === incoming.entityId);
+  if (own && crosses(incoming, own)) {
+    throw new OrderRejected(
+      `This would cross your own order at ₹${money(own.price ?? 0)} — cancel that one first.`,
+    );
+  }
 }
 
 /**

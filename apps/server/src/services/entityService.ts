@@ -9,12 +9,7 @@ import {
   type Settlement,
 } from "../domain/entities/entity.js";
 import type { Order, Trade } from "../domain/engine/types.js";
-import { OrderRejected } from "../domain/engine/rejection.js";
-
-/** Indian grouping with paise, e.g. 1,00,000.00. */
-function money(amount: number): string {
-  return amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
+import { money, OrderRejected } from "../domain/engine/rejection.js";
 
 /**
  * In-memory entity store, the hot path per CLAUDE.md. services/orderService.ts

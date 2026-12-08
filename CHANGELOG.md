@@ -28,3 +28,4 @@ Self-service registration and login with signed tokens, one trading screen for l
 (market and limit orders with a confirm step, cancelling, live offers and portfolio), the design
 tokens and shared controls, and a one-way market opening switch. Orders that cannot be executed
 within 7 seconds are refused, so none is placed after its sender has given up on it.
+A limit order that would cross its sender's own resting order is refused.

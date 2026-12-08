@@ -148,6 +148,41 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     );
   });
 
+  it("refuses an order that would cross the sender's own, changing nothing until it is cancelled", async () => {
+    const { orders, order, entities, ids, stockId } = await setup();
+    const { order: own } = await orders.submitOrder(order("bob", "buy", 5, 95));
+    await orders.submitOrder(order("carol", "buy", 1, 100));
+    const bookBefore = orders.getBook(stockId);
+    const bobBefore = entities.get(ids.bob!);
+    const write = vi.spyOn(prisma, "$transaction");
+    const crossing = order("bob", "sell", 2, 95);
+
+    // The whole order, though part of it could first have traded with carol.
+    await expect(orders.submitOrder(crossing)).rejects.toThrow(
+      new OrderRejected("This would cross your own order at ₹95.00 — cancel that one first."),
+    );
+
+    expect(write).not.toHaveBeenCalled();
+    expect(await stored(crossing.id)).toBe(0);
+    expect(orders.getBook(stockId)).toEqual(bookBefore);
+    expect(entities.get(ids.bob!)).toEqual(bobBefore);
+    expect(orders.recentTrades(stockId)).toHaveLength(0);
+
+    await orders.cancelOrder(stockId, own.id, ids.bob!);
+    const accepted = await orders.submitOrder(crossing);
+    expect(accepted.trades).toHaveLength(1);
+    expect(await stored(crossing.id)).toBe(1);
+  });
+
+  it("still accepts a market order from someone with a resting order on the other side", async () => {
+    const { orders, order } = await setup();
+    await orders.submitOrder(order("bob", "sell", 5, 95));
+
+    const { order: placed } = await orders.submitOrder(order("bob", "buy", 1));
+
+    expect(placed.status).toBe("cancelled");
+  });
+
   it("persists the average price paid for both sides of a trade", async () => {
     const { orders, order, ids, stockId } = await setup();
     await orders.submitOrder(order("bob", "sell", 2, 90));
