@@ -1,13 +1,16 @@
 # Phase 4 design: core participant frontend
 
-Status: awaiting approval. Items marked **(builder's call)** were not discussed and can be changed.
+Status: reviewed by the project owner, changes applied. Items marked **(builder's call)** were not discussed and can be changed.
 
 ## Intent
 
 Participants register themselves with a team name and a PIN they choose, see their money and the six
 companies at a glance, and trade against the live engine. The event runs once, so every screen must
-handle its loading, empty, error and disconnected states. One registration is one trading entity,
-which starts as one person **(builder's call)**.
+handle its loading, empty, error and disconnected states.
+
+One registration is one person. Participants start solo, each with their own entity and cash
+balance. The "team name" is the display name a participant picks for their entity, not a group
+sharing a login. Merging into entities of up to 4 or 5 people happens mid-game, in a later phase.
 
 The phase is done when a real person trades against the live engine.
 
@@ -24,8 +27,8 @@ The phase is done when a real person trades against the live engine.
 ## Not in this phase
 
 Tutorial mode, news, rumours, dividends, charts, margin, short selling, circuit breakers, mergers,
-organizer panels, big screen, round control (trading is always open), login rate limiting, and
-deployment.
+organizer panels, big screen, round control, login rate limiting, and deployment. Round control means
+rounds, breaks, pausing and the closing bell. The single market opening switch below is in scope.
 
 ## Anti-goals
 
@@ -62,10 +65,23 @@ A seed command creates only the six companies, once, before the event, and does 
 already exist. Turnout is not a fixed number (30 to 50, known only as people walk in), so each team
 registers itself on arrival. Only PIN hashes are stored.
 
-Registration is accepted only while the round state is `lobby`, so no one can join after the market
-is live. **(builder's call)** `lobby` means no round has started: no `Round` row exists, or all are
-`pending`. Round control arrives in Phase 9. Until then an organizer command starts the first round,
-which closes registration. Trading is not blocked during the lobby until Phase 9.
+### Market opening
+
+One stored boolean, `tradingOpen`, false by default, controls both registration and trading:
+
+| `tradingOpen` | Registration | Placing orders |
+| --- | --- | --- |
+| false | accepted | refused |
+| true | refused | accepted |
+
+This stops an early arrival from trading before everyone has joined. It is not a round state
+machine: Phase 9 replaces the boolean with real round states. The existing `Round` table is not used.
+
+- An organizer command sets it to true. The command only opens: there is no command to set it back,
+  because that would reopen registration on a live market **(builder's call)**.
+- It is stored in the database, so a server restart does not close the market.
+- The server enforces it where orders are accepted, not only on screen. It notices the command
+  within a few seconds, without a restart, and tells connected clients.
 
 ## Screens
 
@@ -124,6 +140,8 @@ offers and order ticket, with a back button.
 
 ### Other states
 
+- Market not open yet: the screen shows prices and holdings, the order ticket is disabled and says
+  "Trading has not started yet." It enables itself when the market opens.
 - Loading: placeholders in the final layout.
 - Empty: "No sell offers yet. Place a limit order to be first." and equivalents.
 - Disconnected: a visible banner, ordering disabled, prices marked as not live. On reconnect the
@@ -157,10 +175,11 @@ The look follows `CLAUDE.md` section 5: a live trading floor, explained in plain
 ## Server changes
 
 1. **Registration and login.** `POST /api/auth/register` takes a team name and PIN, rejects a name
-   already in use (also when two arrive together) or a closed registration, creates the entity with
+   already in use (also when two arrive together) or any registration once `tradingOpen` is true, creates the entity with
    its cash and starter shares, and returns a token. The new entity is usable at once, with no
    restart. `POST /api/auth/login` takes the same pair and returns a token, the team name and the
-   role. A third endpoint says whether a name is taken and whether registration is open. PINs are
+   role. A third endpoint says whether a name is taken and whether registration is open.
+   Orders are refused while `tradingOpen` is false. PINs are
    hashed with Node's `scrypt`. Tokens last 4 hours **(builder's call)**. The server refuses to
    start without `JWT_SECRET`.
 2. **Socket identity.** The handshake sends the token. Entity and role come only from it.
@@ -191,14 +210,15 @@ Follows `CLAUDE.md` section 2. Additions: `views/LoginView/` and `store/marketSt
 
 ## Testing and verify
 
-- Server tests: registration (duplicate name, closed after `lobby`), login, rejected tokens, average
-  price paid, offers without ids, trade order after a restart.
+- Server tests: registration (duplicate name, closed once trading opens), orders refused before
+  opening, login, rejected tokens, average price paid, offers without ids, trade order after a
+  restart.
 - Web tests (new: Vitest and Testing Library): value and estimate calculations, formatting, stores,
   and each component's states.
 - Accessibility check at the end: contrast, keyboard reach, focus order.
-- Verify: seed the companies; two teams register on separate devices; one offers shares and the
-  other buys them; both screens update; one drops its connection and recovers. Then the project
-  owner places trades.
+- Verify: seed the companies; two people register on separate devices; an order before opening is
+  refused; the organizer opens the market; one offers shares and the other buys them; both screens
+  update; one drops its connection and recovers. Then the project owner places trades.
 
 ## Constraints and risks
 
