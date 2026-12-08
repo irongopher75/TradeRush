@@ -208,10 +208,10 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await opened).toEqual({ tradingOpen: true });
   });
 
-  it("places an order whatever deadline the client claims", async () => {
+  it("answers an order with the order alone", async () => {
     const stockId = market!.stockId;
     const bob = await join("bob");
-    const offer = { stockId, side: "sell", type: "limit", price: 160, quantity: 1, expiresAt: 0 };
+    const offer = { stockId, side: "sell", type: "limit", price: 160, quantity: 1 };
 
     const placed = await send(bob.socket, "order:submit", offer);
 

@@ -12,9 +12,9 @@ import type { Order, Trade } from "../domain/engine/types.js";
 import { money, OrderRejected } from "../domain/engine/rejection.js";
 
 /**
- * In-memory entity store, the hot path per CLAUDE.md. services/orderService.ts
- * is responsible for writing changes through to Postgres and for rehydrating
- * this store from the database on boot via `commit`/`hydrate`.
+ * In-memory entity store, the truth while the server runs. services/orderService.ts
+ * commits settled changes here and queues them to be saved; the server fills this
+ * store from the database on boot via `hydrate`.
  */
 export class EntityService {
   private entities = new Map<string, Entity>();
@@ -83,8 +83,8 @@ export class EntityService {
    * Computes a trade's settlement without touching the live store.
    * `overrides` lets a caller chain several trades together (e.g. the same
    * entity appearing twice across one incoming order's matches) before
-   * committing any of them — so if a later step (a database write) fails,
-   * the live store is untouched rather than partially updated.
+   * committing any of them — so if a later step refuses the order, the live
+   * store is untouched rather than partially updated.
    */
   planSettlement(
     trade: Trade,

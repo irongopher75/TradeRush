@@ -133,3 +133,46 @@ describe("WriteQueue keys", () => {
     expect(queue.waitMs("me:x")).toBe(0);
   });
 });
+
+describe("WriteQueue when a write hangs or fails oddly", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("gives up on an attempt with no answer after 10s, warns of it from 5s, and tries again", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let attempts = 0;
+    const queue = new WriteQueue(() => (++attempts === 1 ? new Promise<void>(() => {}) : Promise.resolve()));
+    queue.push("a");
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(String(warned.mock.calls[0])).toContain("1 writes waiting");
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(attempts).toBe(1);
+    await vi.advanceTimersByTimeAsync(1 + 200);
+
+    expect(attempts).toBe(2);
+    expect(String(logged.mock.calls[0])).toMatch(/No answer within 10000ms/);
+    await queue.flush();
+    expect(queue.size).toBe(0);
+  });
+
+  it("survives a write that fails with something other than an Error", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let attempts = 0;
+    const queue = new WriteQueue(async () => {
+      attempts += 1;
+      if (attempts === 1) throw undefined;
+      if (attempts === 2) throw Object.create(null);
+    });
+    queue.push("a");
+
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(attempts).toBe(3);
+    expect(logged).toHaveBeenCalledTimes(2);
+    expect(queue.size).toBe(0);
+  });
+});
