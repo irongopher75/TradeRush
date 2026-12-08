@@ -18,7 +18,6 @@
 .row {
   width: 100%;
   text-align: left;
-  --control-border: var(--border-subtle);
 }
 
 .row[aria-current="true"] {

@@ -77,26 +77,29 @@ export function PriceLadder({ book, lastPrice, live }: PriceLadderProps) {
       <p className={styles.explain}>
         Sell offers are prices people will sell at. Buy offers are prices people will pay.
       </p>
-      {!live && (
-        <p className={styles.stale}>
-          <Badge tone="warn">Not live</Badge>
-        </p>
-      )}
-      <div role="table" aria-label="Offers" aria-busy={!book} data-live={live}>
-        <div role="row" className={`${styles.row} ${styles.columns}`}>
-          <span role="columnheader">Price</span>
-          <span role="columnheader">Shares</span>
-        </div>
-        <Side title="Sell offers" empty="No sell offers yet." levels={asks} largest={largest} />
-        <div role="row" className={`${styles.row} ${styles.last}`}>
-          <span role="cell" aria-colspan={2} className={styles.lastPrice}>
-            <span className={styles.lastLabel}>Last price</span>
-            <span key={flash.count} data-figure data-flash={flash.direction}>
-              {formatMoney(lastPrice)}
-            </span>
+      <div className={styles.ladder}>
+        {/* Laid over the empty left of the column headings, so nothing moves when it shows. */}
+        {!live && book && (
+          <span className={styles.stale}>
+            <Badge tone="warn">Not live</Badge>
           </span>
+        )}
+        <div role="table" aria-label="Offers" aria-busy={!book} data-live={live}>
+          <div role="row" className={`${styles.row} ${styles.columns}`}>
+            <span role="columnheader">Price</span>
+            <span role="columnheader">Shares</span>
+          </div>
+          <Side title="Sell offers" empty="No sell offers yet." levels={asks} largest={largest} />
+          <div role="row" className={`${styles.row} ${styles.last}`}>
+            <span role="cell" aria-colspan={2} className={styles.lastPrice}>
+              <span className={styles.lastLabel}>Last price</span>
+              <span key={flash.count} data-figure data-flash={flash.direction}>
+                {formatMoney(lastPrice)}
+              </span>
+            </span>
+          </div>
+          <Side title="Buy offers" empty="No buy offers yet." levels={bids} largest={largest} />
         </div>
-        <Side title="Buy offers" empty="No buy offers yet." levels={bids} largest={largest} />
       </div>
     </Card>
   );

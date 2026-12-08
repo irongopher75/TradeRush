@@ -89,6 +89,12 @@ describe("PriceLadder", () => {
     expect(screen.getByRole("table")).toHaveAttribute("data-live", "false");
   });
 
+  it("does not call offers stale before there are any to show", () => {
+    render(<PriceLadder book={null} lastPrice={200} live={false} />);
+
+    expect(screen.queryByText("Not live")).not.toBeInTheDocument();
+  });
+
   it("flashes a new last price, but not another company's price", () => {
     const ladder = (stockId: string, lastPrice: number) => (
       <PriceLadder book={book([], [], stockId)} lastPrice={lastPrice} live />

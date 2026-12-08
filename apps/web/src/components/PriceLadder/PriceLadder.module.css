@@ -3,8 +3,16 @@
   font-size: var(--size-caption);
 }
 
+.ladder {
+  position: relative;
+}
+
+/* Flex, so the badge's words sit level with the column headings. */
 .stale {
-  margin: 0 0 var(--space-1);
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: var(--space-1);
 }
 
 /* Every row shares these two columns, so the figures line up down the whole ladder. */
