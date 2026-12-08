@@ -24,6 +24,9 @@ export const BAD_SHAPE = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} cha
 const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";
 const WRONG_LOGIN = "Wrong team name or PIN.";
 
+/** Letters, marks, digits and . - _ ' & in words separated by single spaces. */
+const NAME_SHAPE = /^[\p{L}\p{M}\p{Nd}._'&-]+( [\p{L}\p{M}\p{Nd}._'&-]+)*$/u;
+
 /** A refusal whose message is safe to show the caller. */
 export class AuthError extends Error {
   constructor(
@@ -61,9 +64,16 @@ async function pinMatches(pin: string, stored: string): Promise<boolean> {
 
 /** Input comes straight from a request, so its types are checked here. */
 function parseName(teamName: unknown): { name: string; teamCode: string } {
-  const name = typeof teamName === "string" ? teamName.trim() : "";
-  // Control characters are invisible, and Postgres cannot store a NUL.
-  if (name.length < TEAM_NAME_MIN || name.length > TEAM_NAME_MAX || /\p{Cc}/u.test(name)) {
+  // One spelling per visible name. Phone keyboards type a curly apostrophe for a plain one.
+  const name = typeof teamName === "string" ? teamName.normalize("NFKC").replace(/\u2019/g, "'").trim() : "";
+  if (
+    name.length < TEAM_NAME_MIN ||
+    name.length > TEAM_NAME_MAX ||
+    !NAME_SHAPE.test(name) ||
+    // Some letters and marks display as nothing.
+    /\p{Default_Ignorable_Code_Point}/u.test(name) ||
+    !/[\p{L}\p{Nd}]/u.test(name)
+  ) {
     throw new AuthError(400, BAD_SHAPE);
   }
   return { name, teamCode: name.toLowerCase() };

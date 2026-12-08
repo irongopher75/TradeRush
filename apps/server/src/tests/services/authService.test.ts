@@ -152,6 +152,59 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     }
   });
 
+  it("rejects names that would display as blank, reversed or as another team", async () => {
+    const names = [
+      "​​", // zero-width spaces
+      "Alpha​",
+      "Al‍pha",
+      "‮ahplA", // right-to-left override
+      "Alpha⁦x⁩",
+      "ㅤㅤ", // Hangul filler, a "letter" that shows nothing
+      "Alpha️", // variation selector, an invisible "mark"
+      "Al͏pha",
+      "Al  pha",
+      "..",
+      "́́",
+      "Al<pha>",
+    ];
+    companies = []; // So that a name wrongly let through still writes nothing.
+    for (const teamName of names) {
+      const request = { teamName, pin: "123456" };
+      await expect(auth.register(request), JSON.stringify(teamName)).rejects.toMatchObject({ status: 400 });
+      await expect(auth.login(request)).rejects.toMatchObject({ status: 400 });
+      await expect(auth.nameStatus(teamName)).rejects.toMatchObject({ status: 400 });
+      await expect(auth.resetPin(teamName, "123456")).rejects.toMatchObject({ status: 400 });
+    }
+  });
+
+  it("accepts Indian scripts and the allowed punctuation", async () => {
+    for (const teamName of ["टीम रॉकेट", "தமிழ் அணி", "ಕನ್ನಡ ತಂಡ", "മലയാളം", "বাংলা ১২", "A.B-C_D'E & F"]) {
+      await expect(auth.nameStatus(teamName), teamName).resolves.toMatchObject({ registrationOpen: true });
+    }
+  });
+
+  it("treats composed, decomposed and full-width spellings as one team", async () => {
+    const composed = `${name} José`;
+    const decomposed = `${name} José`;
+    await expect(auth.register({ teamName: decomposed, pin: "123456" })).resolves.toMatchObject({
+      teamName: composed,
+    });
+    await expect(auth.register({ teamName: composed, pin: "123456" })).rejects.toMatchObject({ status: 409 });
+    await expect(auth.nameStatus(composed.replace(" ", " "))).resolves.toMatchObject({ taken: true });
+    await expect(auth.nameStatus(composed.replace("T", "Ｔ"))).resolves.toMatchObject({ taken: true });
+    await auth.resetPin(composed, "222222");
+    await expect(auth.login({ teamName: decomposed, pin: "222222" })).resolves.toMatchObject({
+      teamName: composed,
+    });
+  });
+
+  it("reads a phone's curly apostrophe as a plain one", async () => {
+    await auth.register({ teamName: `${name} D'x`, pin: "123456" });
+    await expect(auth.login({ teamName: `${name} D’x`, pin: "123456" })).resolves.toMatchObject({
+      teamName: `${name} D'x`,
+    });
+  });
+
   it("refuses to register before the companies are seeded", async () => {
     companies = [];
     await expect(auth.register({ teamName: name, pin: "123456" })).rejects.toMatchObject({
