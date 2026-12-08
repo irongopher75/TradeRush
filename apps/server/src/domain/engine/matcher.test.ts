@@ -132,7 +132,7 @@ describe("matchIncomingOrder", () => {
     const result = matchIncomingOrder(book, marketBuy, 1);
 
     expect(result.trades).toHaveLength(0);
-    expect(result.order.status).toBe("open");
+    expect(result.order.status).toBe("cancelled");
     expect(result.book.bids).toHaveLength(0);
   });
 
@@ -194,5 +194,28 @@ describe("cancelOrder", () => {
     const result = cancelOrder(book, "does-not-exist");
     expect(result.order).toBeUndefined();
     expect(result.book).toBe(book);
+  });
+});
+
+describe("matchIncomingOrder input and market remainder", () => {
+  it.each([1, 4])("cancels the unfilled remainder of a market order (filled up to %i)", (liquidity) => {
+    const ask = makeOrder({ id: "sell-1", side: "sell", price: 100, quantity: liquidity, entityId: "entity-2" });
+    const { book } = matchIncomingOrder(createOrderBook("STOCK"), ask, 1);
+
+    const result = matchIncomingOrder(book, makeOrder({ id: "buy-1", side: "buy", type: "market", quantity: 5 }), 2);
+
+    expect(result.order.status).toBe("cancelled");
+    expect(result.order.filledQuantity).toBe(liquidity);
+  });
+
+  it.each([
+    { quantity: Number.NaN, price: 100 },
+    { quantity: 1.5, price: 100 },
+    { quantity: 1, price: Number.NaN },
+    { quantity: 1, price: Number.POSITIVE_INFINITY },
+    { quantity: 1, price: 100.005 },
+  ])("rejects quantity $quantity at price $price", ({ quantity, price }) => {
+    const order = makeOrder({ id: "buy-1", side: "buy", quantity, price });
+    expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(/invalid/);
   });
 });

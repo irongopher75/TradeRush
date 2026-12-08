@@ -46,18 +46,19 @@ export function buildCreate(order: Order): Prisma.PrismaPromise<unknown> {
   });
 }
 
-export async function updateFillState(order: Order): Promise<void> {
-  await prisma.order.update({
+/** Unexecuted when batched; awaiting it directly runs it on its own. */
+export function buildFillUpdate(order: Order): Prisma.PrismaPromise<unknown> {
+  return prisma.order.update({
     where: { id: order.id },
     data: { filledQuantity: order.filledQuantity, status: order.status },
   });
 }
 
-/** Resting (open or partially filled) orders, used to rehydrate the in-memory book on boot. */
+/** Resting (open or partially filled limit) orders, used to rehydrate the in-memory book on boot. */
 export async function findResting(stockId: string): Promise<Order[]> {
   const rows = await prisma.order.findMany({
-    where: { stockId, status: { in: ["open", "partial"] } },
-    orderBy: { createdAt: "asc" },
+    where: { stockId, type: "limit", status: { in: ["open", "partial"] } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   return rows.map(toDomainOrder);
 }

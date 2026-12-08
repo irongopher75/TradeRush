@@ -1,9 +1,26 @@
-export interface Entity {
-  id: string;
-  cash: number;
-  holdings: Record<string, number>;
-  /** Margin loan balance. Always 0 until Phase 6 introduces margin. */
-  debt: number;
+import type { Order, Portfolio } from "@trade-rush/shared";
+
+export type Entity = Portfolio;
+
+/** Rounds to whole paise, the precision the database stores. */
+export function roundMoney(amount: number): number {
+  return Math.round(amount * 100) / 100;
+}
+
+/** The entity minus the cash and shares its own resting orders have already committed. */
+export function availableTo(entity: Entity, resting: Order[]): Entity {
+  let cash = entity.cash;
+  const holdings = { ...entity.holdings };
+  for (const order of resting) {
+    if (order.entityId !== entity.id) continue;
+    const open = order.quantity - order.filledQuantity;
+    if (order.side === "buy") {
+      cash -= (order.price ?? 0) * open;
+    } else {
+      holdings[order.stockId] = (holdings[order.stockId] ?? 0) - open;
+    }
+  }
+  return { ...entity, cash: roundMoney(cash), holdings };
 }
 
 export function createEntity(id: string, startingCash: number): Entity {
@@ -37,7 +54,7 @@ function applyFill(
   const signedCash = params.side === "buy" ? -notional : notional;
   return {
     ...entity,
-    cash: entity.cash + signedCash,
+    cash: roundMoney(entity.cash + signedCash),
     holdings: {
       ...entity.holdings,
       [params.stockId]: holdingOf(entity, params.stockId) + signedQuantity,
@@ -65,7 +82,7 @@ export function settleTrade(
       `Cannot settle trade with non-positive price/quantity: price ${params.price}, quantity ${params.quantity}`,
     );
   }
-  const cost = params.price * params.quantity;
+  const cost = roundMoney(params.price * params.quantity);
   if (!canAffordBuy(buyer, cost)) {
     throw new Error(`Entity ${buyer.id} cannot afford trade: cash ${buyer.cash} < cost ${cost}`);
   }

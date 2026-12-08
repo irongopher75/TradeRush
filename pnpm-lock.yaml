@@ -221,9 +221,6 @@ importers:
       socket.io:
         specifier: 4.8.1
         version: 4.8.1(supports-color@7.2.0)
-      socket.io-client:
-        specifier: 4.8.1
-        version: 4.8.1(supports-color@7.2.0)
     devDependencies:
       '@types/express':
         specifier: 4.17.21
@@ -234,6 +231,9 @@ importers:
       prisma:
         specifier: 6.1.0
         version: 6.1.0
+      socket.io-client:
+        specifier: 4.8.1
+        version: 4.8.1(supports-color@7.2.0)
       tsx:
         specifier: 4.19.2
         version: 4.19.2

@@ -1,0 +1,53 @@
+import { randomUUID } from "node:crypto";
+import { prisma } from "../db/client.js";
+import * as entityRepo from "../db/repositories/entityRepo.js";
+import type { Order } from "../domain/engine/types.js";
+import { EntityService } from "../services/entityService.js";
+import { OrderService } from "../services/orderService.js";
+
+/** Several serial round trips to a remote database need more than vitest's 5s default. */
+export const NETWORK_TIMEOUT_MS = 60000;
+
+/** One throwaway stock plus entities in the real database, with cleanup. */
+export async function createMarket(traders: { name: string; cash: number; shares: number }[]) {
+  const suffix = randomUUID();
+  const stock = await prisma.stock.create({ data: { symbol: `TEST-${suffix}`, name: "Test stock" } });
+  const entities = new EntityService();
+  const orders = new OrderService(entities);
+  const ids: Record<string, string> = {};
+
+  for (const { name, cash, shares } of traders) {
+    const entity = await entityRepo.create(`${name}-${suffix}`, name, cash);
+    if (shares > 0) {
+      await prisma.position.create({ data: { entityId: entity.id, stockId: stock.id, quantity: shares } });
+    }
+    entities.hydrate({ ...entity, holdings: shares > 0 ? { [stock.id]: shares } : {} });
+    ids[name] = entity.id;
+  }
+
+  function order(name: string, side: Order["side"], quantity: number, price?: number): Order {
+    return {
+      id: randomUUID(),
+      entityId: ids[name]!,
+      stockId: stock.id,
+      side,
+      type: price === undefined ? "market" : "limit",
+      price,
+      quantity,
+      filledQuantity: 0,
+      status: "open",
+      createdAt: Date.now(),
+    };
+  }
+
+  async function cleanup(): Promise<void> {
+    const where = { stockId: stock.id };
+    await prisma.trade.deleteMany({ where });
+    await prisma.order.deleteMany({ where });
+    await prisma.position.deleteMany({ where });
+    await prisma.entity.deleteMany({ where: { id: { in: Object.values(ids) } } });
+    await prisma.stock.delete({ where: { id: stock.id } });
+  }
+
+  return { stockId: stock.id, entities, orders, ids, order, cleanup };
+}

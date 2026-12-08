@@ -1,74 +1,86 @@
 import { randomUUID } from "node:crypto";
-import type { Server, Socket } from "socket.io";
+import type { CancelOrderPayload, OrderAck, SubmitOrderPayload } from "@trade-rush/shared";
 import type { OrderService } from "../../services/orderService.js";
 import type { EntityService } from "../../services/entityService.js";
-import type { Order, OrderSide, OrderType } from "../../domain/engine/types.js";
-import { broadcastBookUpdate, broadcastPortfolioUpdate, broadcastTrade } from "../../realtime/broadcast.js";
+import type { Order } from "../../domain/engine/types.js";
+import { broadcastBookUpdate, broadcastEntityUpdate, broadcastTrade } from "../../realtime/broadcast.js";
+import type { MarketServer, MarketSocket } from "../types.js";
 
-interface SubmitOrderPayload {
-  stockId: string;
-  side: OrderSide;
-  type: OrderType;
-  price?: number;
-  quantity: number;
+// Payloads come from the network, so their declared types are not guaranteed.
+// These check shape; the engine checks quantity and price ranges.
+function isSubmitPayload(value: unknown): value is SubmitOrderPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const { stockId, side, type, price, quantity } = value as Record<string, unknown>;
+  return (
+    typeof stockId === "string" &&
+    (side === "buy" || side === "sell") &&
+    (type === "market" || (type === "limit" && typeof price === "number")) &&
+    typeof quantity === "number"
+  );
 }
 
-interface CancelOrderPayload {
-  stockId: string;
-  orderId: string;
+function isCancelPayload(value: unknown): value is CancelOrderPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const { stockId, orderId } = value as Record<string, unknown>;
+  return typeof stockId === "string" && typeof orderId === "string";
 }
-
-type Ack = (response: { ok: true; order?: Order } | { ok: false; error: string }) => void;
 
 export function registerOrderHandlers(
-  io: Server,
-  socket: Socket,
+  io: MarketServer,
+  socket: MarketSocket,
   deps: { orders: OrderService; entities: EntityService },
 ): void {
-  socket.on("order:submit", async (payload: SubmitOrderPayload, ack?: Ack) => {
+  /** Rejects bad input and unbound connections, and turns thrown errors into a failed ack. */
+  async function handle<T>(
+    payload: unknown,
+    isValid: (value: unknown) => value is T,
+    ack: OrderAck,
+    run: (payload: T, entityId: string, reply: OrderAck) => Promise<void>,
+  ): Promise<void> {
+    const reply: OrderAck = typeof ack === "function" ? ack : () => undefined;
     const entityId = socket.data.entityId as string | undefined;
-    if (!entityId) {
-      ack?.({ ok: false, error: "This connection isn't bound to an entity." });
-      return;
-    }
-
-    const order: Order = {
-      id: randomUUID(),
-      entityId,
-      stockId: payload.stockId,
-      side: payload.side,
-      type: payload.type,
-      price: payload.price,
-      quantity: payload.quantity,
-      filledQuantity: 0,
-      status: "open",
-      createdAt: Date.now(),
-    };
-
     try {
-      const result = await deps.orders.submitOrder(order);
-      ack?.({ ok: true, order: result.order });
+      if (!entityId) throw new Error("This connection isn't bound to an entity.");
+      if (!isValid(payload)) throw new Error("Malformed order request.");
+      await run(payload, entityId, reply);
+    } catch (error) {
+      reply({ ok: false, error: error instanceof Error ? error.message : "Order rejected." });
+    }
+  }
 
-      broadcastBookUpdate(io, deps.orders, order.stockId);
+  socket.on("order:submit", (payload, ack) =>
+    handle(payload, isSubmitPayload, ack, async ({ stockId, side, type, price, quantity }, entityId, reply) => {
+      const order: Order = {
+        id: randomUUID(),
+        entityId,
+        stockId,
+        side,
+        type,
+        price: type === "limit" ? price : undefined,
+        quantity,
+        filledQuantity: 0,
+        status: "open",
+        createdAt: Date.now(),
+      };
+      const result = await deps.orders.submitOrder(order);
+      reply({ ok: true, order: result.order });
+
+      broadcastBookUpdate(io, deps.orders, stockId);
+      const affected = new Set([entityId]);
       for (const { trade, buyerEntityId, sellerEntityId } of result.trades) {
         broadcastTrade(io, trade);
-        broadcastPortfolioUpdate(io, deps.entities, buyerEntityId);
-        broadcastPortfolioUpdate(io, deps.entities, sellerEntityId);
+        affected.add(buyerEntityId).add(sellerEntityId);
       }
-    } catch (error) {
-      ack?.({ ok: false, error: error instanceof Error ? error.message : "Order rejected." });
-    }
-  });
+      affected.forEach((id) => broadcastEntityUpdate(io, deps, id));
+    }),
+  );
 
-  socket.on("order:cancel", async (payload: CancelOrderPayload, ack?: Ack) => {
-    try {
-      const cancelled = await deps.orders.cancelOrder(payload.stockId, payload.orderId);
-      ack?.({ ok: true, order: cancelled });
-      if (cancelled) {
-        broadcastBookUpdate(io, deps.orders, payload.stockId);
-      }
-    } catch (error) {
-      ack?.({ ok: false, error: error instanceof Error ? error.message : "Cancel failed." });
-    }
-  });
+  socket.on("order:cancel", (payload, ack) =>
+    handle(payload, isCancelPayload, ack, async ({ stockId, orderId }, entityId, reply) => {
+      const cancelled = await deps.orders.cancelOrder(stockId, orderId, entityId);
+      reply({ ok: true, order: cancelled });
+      broadcastBookUpdate(io, deps.orders, stockId);
+      broadcastEntityUpdate(io, deps, entityId);
+    }),
+  );
 }
