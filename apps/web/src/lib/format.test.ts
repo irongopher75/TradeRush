@@ -6,6 +6,10 @@ describe("formatMoney", () => {
     expect(formatMoney(100000)).toBe("₹1,00,000.00");
     expect(formatMoney(12345678.9)).toBe("₹1,23,45,678.90");
   });
+
+  it("never shows a minus on nothing", () => {
+    expect(formatMoney(-4e-16)).toBe("₹0.00");
+  });
 });
 
 describe("formatSignedMoney", () => {

@@ -1,6 +1,6 @@
 import type { Order, OrderSide } from "@trade-rush/shared";
 import { describe, expect, it } from "vitest";
-import { changeFrom, estimateFill, portfolioValue, withoutOwn } from "./calc";
+import { changeFrom, estimateFill, portfolioValue, toPaise, withoutOwn } from "./calc";
 
 function own(side: OrderSide, price: number, quantity: number, filledQuantity = 0): Order {
   return {
@@ -16,6 +16,14 @@ function own(side: OrderSide, price: number, quantity: number, filledQuantity = 
     createdAt: 0,
   };
 }
+
+describe("toPaise", () => {
+  it("drops the residue of floating point arithmetic", () => {
+    expect(toPaise(3.3 - 1.1 * 3)).toBe(0);
+    expect(toPaise(0.1 + 0.2)).toBe(0.3);
+    expect(toPaise(-200.004)).toBe(-200);
+  });
+});
 
 describe("portfolioValue", () => {
   const portfolio = {
@@ -34,6 +42,10 @@ describe("portfolioValue", () => {
     const two = { ...portfolio, holdings: { a: 20, b: 5 } };
     expect(portfolioValue(two, { a: 210, b: 100 })).toBe(84700);
   });
+
+  it("is exact to the paisa", () => {
+    expect(portfolioValue({ ...portfolio, cash: 0, holdings: { a: 3 } }, { a: 1.1 })).toBe(3.3);
+  });
 });
 
 describe("changeFrom", () => {
@@ -51,6 +63,10 @@ describe("estimateFill", () => {
 
   it("takes the best price first, then the next", () => {
     expect(estimateFill(levels, 4)).toEqual({ filled: 4, total: 420 });
+  });
+
+  it("totals exactly to the paisa, so a balance that just covers it is enough", () => {
+    expect(estimateFill([{ price: 1.1, quantity: 3 }], 3).total).toBe(3.3);
   });
 
   it("stops at what is on offer", () => {

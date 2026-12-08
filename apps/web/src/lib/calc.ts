@@ -1,11 +1,18 @@
 import type { Order, OrderSide, Portfolio, PriceLevel } from "@trade-rush/shared";
 
+/**
+ * Money to the nearest paisa, never -0. Use it on every money sum or difference before comparing
+ * or showing it.
+ */
+export const toPaise = (amount: number): number => Math.round(amount * 100) / 100 || 0;
+
 /** Cash plus every share at its current price. `prices` must cover every company held. */
 export function portfolioValue(portfolio: Portfolio, prices: Record<string, number>): number {
-  return Object.entries(portfolio.holdings).reduce(
+  const value = Object.entries(portfolio.holdings).reduce(
     (total, [stockId, quantity]) => total + quantity * (prices[stockId] ?? 0),
     portfolio.cash,
   );
+  return toPaise(value);
 }
 
 /** The change from `before` to `now`, as a fraction of `before`. */
@@ -41,5 +48,5 @@ export function estimateFill(
     filled += taken;
     total += taken * level.price;
   }
-  return { filled, total };
+  return { filled, total: toPaise(total) };
 }

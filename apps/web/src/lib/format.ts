@@ -1,3 +1,5 @@
+import { toPaise } from "./calc";
+
 const rupees = { style: "currency", currency: "INR" } as const;
 const money = new Intl.NumberFormat("en-IN", rupees);
 const signedMoney = new Intl.NumberFormat("en-IN", { ...rupees, signDisplay: "exceptZero" });
@@ -9,7 +11,7 @@ const signedPercent = new Intl.NumberFormat("en-IN", {
 });
 const shares = new Intl.NumberFormat("en-IN");
 
-export const formatMoney = (amount: number): string => money.format(amount);
+export const formatMoney = (amount: number): string => money.format(toPaise(amount));
 
 /** For changes: +₹20.00, -₹20.00, ₹0.00. */
 export const formatSignedMoney = (amount: number): string => signedMoney.format(amount);
