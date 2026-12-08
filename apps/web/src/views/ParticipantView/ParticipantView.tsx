@@ -13,6 +13,7 @@ import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
 import { useSocket } from "../../hooks/useSocket";
 import { holdingRows } from "../../lib/calc";
+import { countShares } from "../../lib/order";
 import { useStore } from "../../store/createStore";
 import { marketStore } from "../../store/marketStore";
 import { logout } from "../../store/sessionStore";
@@ -41,6 +42,23 @@ export function ParticipantView({ session }: { session: Session }) {
   });
   const [draft, setDraft] = useState<SubmitOrderPayload | null>(null);
   const closeDraft = useCallback(() => setDraft(null), []);
+  // The order the confirm step on screen sent, if any, so an answer it can no longer show is kept.
+  const shown = useRef<SubmitOrderPayload | null>(null);
+  useEffect(() => {
+    shown.current = draft;
+  }, [draft]);
+  const [late, setLate] = useState<string | null>(null);
+  const submitDraft = useCallback(
+    async (payload: SubmitOrderPayload) => {
+      const result = await submit(payload);
+      if (!result.ok && shown.current !== payload) {
+        const name = marketStore.get().companies?.find(({ id }) => id === payload.stockId)?.name;
+        setLate(`Your order to ${payload.side} ${countShares(payload.quantity)} of ${name}: ${result.error}`);
+      }
+      return result;
+    },
+    [submit],
+  );
 
   const find = (id: string | null | undefined) => companies?.find((company) => company.id === id);
   const selected = find(pickedId) ?? companies?.[0];
@@ -177,6 +195,14 @@ export function ParticipantView({ session }: { session: Session }) {
           {warning}
         </p>
       )}
+      {late && (
+        <div className={styles.late}>
+          <p role="alert">{late}</p>
+          <Button variant="secondary" onClick={() => setLate(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
       {/* Outside both arrangements, so a change of width cannot remount it mid-send. */}
       {draft && drafted && (
         <ConfirmOrder
@@ -186,7 +212,7 @@ export function ParticipantView({ session }: { session: Session }) {
           ownOrders={openOrders ?? []}
           portfolio={portfolio}
           connected={connected}
-          onSubmit={submit}
+          onSubmit={submitDraft}
           onClose={closeDraft}
         />
       )}

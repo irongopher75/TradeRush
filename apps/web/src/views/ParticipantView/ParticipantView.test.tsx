@@ -353,6 +353,48 @@ describe("ParticipantView", () => {
     expect(container.querySelector("dialog")).toBe(dialog);
   });
 
+  it("keeps a refusal that arrives after the confirm step was closed, until dismissed", async () => {
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    let answer!: (result: { ok: false; error: string }) => void;
+    actions.submit.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    setup();
+    await userEvent.click(companyRow("Crest"));
+    await userEvent.type(screen.getByLabelText("Shares"), "2");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    await userEvent.click(review());
+    clock += 500;
+    const dialog = screen.getByRole("dialog", { name: "Buy Crest" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Buy 2 shares" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+    await act(async () => answer({ ok: false, error: "You cannot afford this order." }));
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Your order to buy 2 shares of Crest: You cannot afford this order.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("leaves a refusal to the confirm step while it is still open", async () => {
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    actions.submit.mockResolvedValue({ ok: false, error: "You cannot afford this order." });
+    setup();
+    await userEvent.type(screen.getByLabelText("Shares"), "2");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    await userEvent.click(review());
+    clock += 500;
+    await userEvent.click(screen.getByRole("button", { name: "Buy 2 shares" }));
+
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
+      "You cannot afford this order.",
+    );
+  });
+
   it("estimates a market order from the company's offers, without your own", async () => {
     setup({ ...live, openOrders: [{ ...resting, side: "sell", price: 91, quantity: 4 }] });
     act(() =>

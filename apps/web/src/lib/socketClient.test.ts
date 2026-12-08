@@ -1,90 +1,81 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORDER_TTL_MS, type SubmitOrderPayload } from "@trade-rush/shared";
-import { cancelOrder, createMarketSocket, submitOrder } from "./socketClient";
+import type { SubmitOrderPayload } from "@trade-rush/shared";
+import { CANCEL_LOST, SUBMIT_LOST, cancelOrder, createMarketSocket, submitOrder } from "./socketClient";
 
 const payload: SubmitOrderPayload = { stockId: "a", side: "buy", type: "market", quantity: 1 };
 const OFFLINE = { ok: false, error: "You are offline. Nothing was sent." };
-const NO_REPLY = {
-  ok: false,
-  error: "No reply from the server. Check My shares and Open orders before trying again.",
+
+/** A private part of socket.io's client, driven here as the network would. */
+type Internals = {
+  packet: (packet: { id?: number }) => void;
+  onack(packet: { id: number; data: unknown[] }): void;
+  onclose(reason: string): void;
+  onconnect(id: string): void;
 };
 
+/** A real client socket that believes it is connected, with what it puts on the wire recorded. */
+function wired() {
+  const socket = createMarketSocket("t1");
+  const internals = socket as unknown as Internals;
+  socket.connected = true;
+  socket.io.engine = { _hasPingExpired: () => false } as never;
+  const sent = vi.fn<(packet: { id?: number }) => void>();
+  internals.packet = sent;
+  return { socket, internals, sent };
+}
+
 describe("submitOrder and cancelOrder", () => {
+  afterEach(() => vi.useRealTimers());
+
   it("refuses an order while offline instead of queueing it", async () => {
-    const emit = vi.fn();
-    const socket = { connected: false, timeout: () => ({ emitWithAck: emit }) } as never;
+    const emitWithAck = vi.fn();
+    const socket = { connected: false, emitWithAck } as never;
     expect(await submitOrder(socket, payload)).toEqual(OFFLINE);
     expect(await cancelOrder(socket, { stockId: "a", orderId: "o1" })).toEqual(OFFLINE);
-    expect(emit).not.toHaveBeenCalled();
+    expect(emitWithAck).not.toHaveBeenCalled();
   });
 
-  it("warns to check shares and open orders when no reply arrives", async () => {
-    const socket = {
-      connected: true,
-      timeout: () => ({ emitWithAck: () => Promise.reject(new Error("timeout")) }),
-    };
-    expect(await submitOrder(socket as never, payload)).toEqual(NO_REPLY);
-  });
-
-  it("passes the server's answer through, allowing ten seconds for it", async () => {
+  it("passes the server's answer through", async () => {
     const answer = { ok: false, error: "Not enough cash." };
     const emitWithAck = vi.fn(() => Promise.resolve(answer));
-    const timeout = vi.fn(() => ({ emitWithAck }));
-    expect(await submitOrder({ connected: true, timeout } as never, payload)).toEqual(answer);
-    expect(timeout).toHaveBeenCalledWith(10_000);
+    expect(await submitOrder({ connected: true, emitWithAck } as never, payload)).toEqual(answer);
     expect(emitWithAck).toHaveBeenCalledWith("order:submit", payload);
   });
-});
 
-describe("order deadline", () => {
-  const SENT_AT = 5_000_000;
-  afterEach(() => vi.restoreAllMocks());
+  it("keeps waiting for a slow answer, well past ten seconds", async () => {
+    vi.useFakeTimers();
+    const { socket, internals, sent } = wired();
+    const settled = vi.fn();
+    const result = submitOrder(socket, payload).then((answer) => {
+      settled();
+      return answer;
+    });
 
-  /** A socket whose clock reads `now`, and the payloads it sends. */
-  function connected(ack: object = { ok: false, error: "No." }) {
-    const now = vi.spyOn(Date, "now").mockReturnValue(SENT_AT);
-    const socket = createMarketSocket("t1");
-    socket.connected = true;
-    const emitWithAck = vi.fn((..._sent: unknown[]) => Promise.resolve(ack));
-    vi.spyOn(socket, "timeout").mockReturnValue({ emitWithAck } as never);
-    const status = (serverTime: number) =>
-      socket.listeners("market:status").forEach((hear) => hear({ tradingOpen: true, serverTime }));
-    const sent = async () => {
-      await submitOrder(socket, payload);
-      return emitWithAck.mock.lastCall![1];
-    };
-    return { socket, status, sent, emitWithAck, now };
-  }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
 
-  it("sends none until the server's clock has been heard", async () => {
-    const { sent } = connected();
-    expect(await sent()).toStrictEqual(payload);
+    const answer = { ok: true, order: { id: "o1" } };
+    internals.onack({ id: sent.mock.lastCall![0].id!, data: [answer] });
+    expect(await result).toEqual(answer);
   });
 
-  it("is on the server's clock, by the sample that was least delayed", async () => {
-    const { status, sent } = connected();
-    status(SENT_AT + 60_000);
-    status(SENT_AT + 59_000);
+  it("says the order may still go through when the connection drops while waiting, and never sends it again", async () => {
+    const { socket, internals, sent } = wired();
+    const result = submitOrder(socket, payload);
 
-    expect(await sent()).toEqual({ ...payload, expiresAt: SENT_AT + 60_000 + ORDER_TTL_MS });
+    internals.onclose("transport close");
+    expect(await result).toEqual({ ok: false, error: SUBMIT_LOST });
+
+    internals.onconnect("again");
+    expect(sent).toHaveBeenCalledTimes(1);
   });
 
-  it("learns the server's clock from an answer to an order too", async () => {
-    const { sent, emitWithAck } = connected({ ok: false, error: "No.", serverTime: SENT_AT - 200 });
+  it("says to check open orders when the connection drops during a cancel", async () => {
+    const { socket, internals } = wired();
+    const result = cancelOrder(socket, { stockId: "a", orderId: "o1" });
 
-    await sent();
-    expect(emitWithAck.mock.lastCall![1]).toStrictEqual(payload);
-
-    expect(await sent()).toEqual({ ...payload, expiresAt: SENT_AT - 200 + ORDER_TTL_MS });
-  });
-
-  it("adds no deadline to a cancel", async () => {
-    const { socket, status, emitWithAck } = connected();
-    status(SENT_AT);
-
-    await cancelOrder(socket, { stockId: "a", orderId: "o1" });
-
-    expect(emitWithAck.mock.lastCall![1]).toStrictEqual({ stockId: "a", orderId: "o1" });
+    internals.onclose("transport close");
+    expect(await result).toEqual({ ok: false, error: CANCEL_LOST });
   });
 });
 
@@ -104,9 +95,9 @@ describe("createMarketSocket", () => {
 
     const result = submitOrder(socket, payload);
     expect(socket.sendBuffer).toHaveLength(1);
-    (socket as unknown as { onclose(reason: string): void }).onclose("ping timeout");
+    (socket as unknown as Internals).onclose("ping timeout");
 
     expect(socket.sendBuffer).toHaveLength(0);
-    expect(await result).toEqual(NO_REPLY);
+    expect(await result).toEqual({ ok: false, error: SUBMIT_LOST });
   });
 });

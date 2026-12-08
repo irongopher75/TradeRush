@@ -258,7 +258,7 @@ describe("ConfirmOrder", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith(marketBuy);
     expect(confirm()).toHaveAttribute("aria-busy", "true");
-    expect(screen.getByRole("button", { name: "Go back" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Close" })).toBeEnabled();
   });
 
   it("sends one order for two clicks that land before the screen updates", () => {
@@ -332,26 +332,22 @@ describe("ConfirmOrder", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("ignores Escape while sending", async () => {
+  it("stays pending until the answer comes, and can still be closed", async () => {
+    setup();
+    await send();
+
+    expect(confirm()).toHaveAttribute("aria-busy", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes on Escape while sending", async () => {
     setup();
     await send();
 
     await pressEscape();
 
-    expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toHaveAttribute("open");
-    expect(confirm()).toHaveFocus();
-  });
-
-  it("reopens if the browser closes it anyway while sending", async () => {
-    setup();
-    await send();
-    const dialog = screen.getByRole<HTMLDialogElement>("dialog");
-
-    await act(async () => dialog.close());
-
-    expect(dialog).toHaveAttribute("open");
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("closes the dialog when it goes away", () => {
@@ -404,7 +400,7 @@ describe("ConfirmOrder", () => {
   });
 
   it("shows why an order was refused and offers no second send", async () => {
-    const error = "No reply from the server. Check My shares and Open orders before trying again.";
+    const error = "Connection lost. Your order may still go through. Check My shares and Open orders before trying again.";
     setup({ onSubmit: async () => ({ ok: false, error }) });
 
     await send();

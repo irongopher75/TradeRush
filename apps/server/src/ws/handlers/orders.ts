@@ -51,7 +51,7 @@ export function registerOrderHandlers(
     run: (payload: T, entityId: string, reply: (result: OrderResult) => void) => Promise<void>,
   ): Promise<void> {
     const reply = (result: OrderResult) => {
-      if (typeof ack === "function") ack({ ...result, serverTime: Date.now() });
+      if (typeof ack === "function") ack(result);
     };
     try {
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
@@ -64,7 +64,7 @@ export function registerOrderHandlers(
   }
 
   socket.on("order:submit", (payload, ack) =>
-    handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity, expiresAt }, entityId, reply) => {
+    handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity }, entityId, reply) => {
       const order: Order = {
         id: randomUUID(),
         entityId,
@@ -77,7 +77,7 @@ export function registerOrderHandlers(
         status: "open",
         createdAt: Date.now(),
       };
-      const result = await deps.orders.submitOrder(order, expiresAt);
+      const result = await deps.orders.submitOrder(order);
       reply({ ok: true, order: result.order });
 
       broadcastBookUpdate(io, deps.orders, stockId);

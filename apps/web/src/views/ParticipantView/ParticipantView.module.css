@@ -45,6 +45,20 @@
   color: var(--warn);
 }
 
+/* An answer that came after its confirm step was closed, on the same footing as the banner. */
+.late {
+  composes: banner;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.late p {
+  margin: 0;
+}
+
 @media (min-width: 900px) {
   .floor {
     display: grid;

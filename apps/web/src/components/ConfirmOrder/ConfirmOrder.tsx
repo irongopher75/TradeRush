@@ -176,7 +176,6 @@ export function ConfirmOrder({
   const blockId = useId();
   const figuresId = useId();
   const resultId = useId();
-  const inFlight = sending && !result;
 
   // A layout effect, so it closes while still on the page and focus goes back where it was.
   useLayoutEffect(() => {
@@ -208,19 +207,21 @@ export function ConfirmOrder({
     // click may place an order nobody has read.
     if (sent.current || event.detail > 1 || Date.now() - openedAt < SETTLE_MS) return;
     sent.current = true;
-    // `Go back` is about to be disabled, and not every browser focuses a clicked button.
+    // Not every browser focuses a clicked button.
     event.currentTarget.focus();
     setSending(true);
     setResult(await onSubmit(order));
   }
 
-  /** The browser has closed the dialog, by Escape or a back gesture. */
+  /**
+   * The browser has closed the dialog, by Escape or a back gesture. Allowed while sending: the
+   * order still goes, and the page reports a refusal that comes after.
+   */
   function closed() {
     const element = dialog.current;
     // Heard late after a close that has since been undone.
     if (!element || element.open) return;
-    if (inFlight) element.showModal();
-    else onClose();
+    onClose();
   }
 
   return (
@@ -229,12 +230,6 @@ export function ConfirmOrder({
       className={styles.dialog}
       aria-labelledby={titleId}
       tabIndex={-1}
-      onKeyDown={(event) => {
-        if (inFlight && event.key === "Escape") event.preventDefault();
-      }}
-      onCancel={(event) => {
-        if (inFlight) event.preventDefault();
-      }}
       onClose={closed}
     >
       <h2 id={titleId}>
@@ -288,9 +283,10 @@ export function ConfirmOrder({
             </p>
           )}
           <div className={styles.actions}>
-            {/* First, so the browser focuses it on opening: Enter held down cannot spend. */}
-            <Button variant="secondary" onClick={onClose} disabled={sending}>
-              Go back
+            {/* First, so the browser focuses it on opening: Enter held down cannot spend. While
+                sending, closing leaves the order to go on, so it no longer says it goes back. */}
+            <Button variant="secondary" onClick={onClose}>
+              {sending ? "Close" : "Go back"}
             </Button>
             <Button
               variant="primary"

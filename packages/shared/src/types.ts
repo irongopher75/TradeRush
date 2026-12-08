@@ -104,8 +104,6 @@ export interface SubmitOrderPayload {
   type: OrderType;
   price?: number;
   quantity: number;
-  /** The latest moment, on the server's clock in ms, at which it may still be executed. */
-  expiresAt?: number;
 }
 
 export interface CancelOrderPayload {
@@ -115,8 +113,7 @@ export interface CancelOrderPayload {
 
 export type OrderResult = { ok: true; order: Order } | { ok: false; error: string };
 
-/** `serverTime` is the server's clock in ms, from which a client judges `expiresAt`. */
-export type OrderAck = (response: OrderResult & { serverTime: number }) => void;
+export type OrderAck = (response: OrderResult) => void;
 
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
@@ -126,7 +123,7 @@ export interface ClientToServerEvents {
 }
 
 export interface ServerToClientEvents {
-  "market:status": (status: { tradingOpen: boolean; serverTime: number }) => void;
+  "market:status": (status: { tradingOpen: boolean }) => void;
   "portfolio:update": (portfolio: PortfolioSnapshot) => void;
   "orders:open": (orders: Order[]) => void;
   "book:update": (book: BookSnapshot) => void;

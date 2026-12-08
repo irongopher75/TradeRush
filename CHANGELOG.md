@@ -26,6 +26,7 @@ payloads are validated, and prices are whole paise. Socket identity is not yet a
 
 Self-service registration and login with signed tokens, one trading screen for laptop and phone
 (market and limit orders with a confirm step, cancelling, live offers and portfolio), the design
-tokens and shared controls, and a one-way market opening switch. Orders that cannot be executed
-within 7 seconds are refused, so none is placed after its sender has given up on it.
+tokens and shared controls, and a one-way market opening switch. Each order is saved in one
+database statement, and no order is refused for waiting: every order the server receives is
+executed in turn, and the screen waits for its answer until the connection drops.
 A limit order that would cross its sender's own resting order is refused.

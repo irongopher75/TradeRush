@@ -22,5 +22,5 @@ export function broadcastTrade(io: MarketServer, trade: Trade): void {
 }
 
 export function broadcastMarketStatus(io: MarketServer, tradingOpen: boolean): void {
-  io.emit("market:status", { tradingOpen, serverTime: Date.now() });
+  io.emit("market:status", { tradingOpen });
 }

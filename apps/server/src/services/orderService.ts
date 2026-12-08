@@ -10,12 +10,7 @@ import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
-import {
-  ORDER_NOT_OPEN,
-  ORDER_TOO_LATE,
-  ORDER_TTL_MS,
-  RECENT_TRADES_LIMIT,
-} from "../config/constants.js";
+import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
 import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
@@ -86,18 +81,9 @@ export class OrderService {
     this.trades.set(stockId, await tradeRepo.findRecent(stockId, RECENT_TRADES_LIMIT));
   }
 
-  /**
-   * Call as the order is received. It is refused if its turn comes more than ORDER_TTL_MS later,
-   * or after `expiresAt`, which can only bring that forward.
-   */
-  submitOrder(order: Order, expiresAt?: number): Promise<SubmitOrderResult> {
-    const latest = Date.now() + ORDER_TTL_MS;
-    const deadline = Number.isFinite(expiresAt) ? Math.min(expiresAt!, latest) : latest;
-    return this.enqueue(async () => {
-      // Ahead of any matching or writing: nothing of a late order may happen.
-      if (Date.now() > deadline) throw new OrderRejected(ORDER_TOO_LATE);
-      return this.execute(order);
-    });
+  /** Executed in turn however long it waits, even if its sender has gone. */
+  submitOrder(order: Order): Promise<SubmitOrderResult> {
+    return this.enqueue(() => this.execute(order));
   }
 
   cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {

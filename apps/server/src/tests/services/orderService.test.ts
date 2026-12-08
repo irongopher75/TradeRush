@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORDER_TTL_MS } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
@@ -40,59 +39,21 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(orders.getBook(stockId).asks).toHaveLength(1);
   });
 
-  const TOO_LATE = new OrderRejected(
-    "Your order took too long to reach the market, so it was not placed. Try again.",
-  );
+  const stored = (id: string) => prisma.order.count({ where: { id } });
 
-  /** Makes the next database write take longer than any order may wait. */
-  function slowNextWrite() {
+  it("executes an order however long it waited for its turn", async () => {
+    const { orders, order, stockId } = await setup();
     const realNow = Date.now;
     let skew = 0;
     vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
-    const write = prisma.$queryRaw.bind(prisma) as (...query: unknown[]) => Promise<unknown>;
-    vi.spyOn(prisma, "$queryRaw").mockImplementationOnce((async (...query: unknown[]) => {
-      const result = await write(...query);
-      skew = ORDER_TTL_MS + 1;
-      return result;
-    }) as never);
-  }
 
-  const stored = (id: string) => prisma.order.count({ where: { id } });
+    const first = orders.submitOrder(order("bob", "sell", 1, 100));
+    const waiting = orders.submitOrder(order("bob", "sell", 1, 110));
+    skew = 3_600_000;
+    await first;
 
-  it("drops an order that waited too long behind a slow one", async () => {
-    const { orders, order, entities, ids, stockId } = await setup();
-    await orders.submitOrder(order("bob", "sell", 5, 100));
-    slowNextWrite();
-    const late = order("carol", "buy", 1, 100);
-
-    const slow = orders.submitOrder(order("alice", "buy", 1, 100));
-    await expect(orders.submitOrder(late)).rejects.toThrow(TOO_LATE);
-    await slow;
-
-    expect(await stored(late.id)).toBe(0);
-    expect(entities.get(ids.carol!).cash).toBe(1000);
-    expect(orders.recentTrades(stockId)).toHaveLength(1);
-  });
-
-  it("drops an order whose own deadline has passed", async () => {
-    const { orders, order, stockId } = await setup();
-    const late = order("bob", "sell", 1, 100);
-
-    await expect(orders.submitOrder(late, Date.now() - 1)).rejects.toThrow(TOO_LATE);
-
-    expect(await stored(late.id)).toBe(0);
-    expect(orders.getBook(stockId).asks).toHaveLength(0);
-  });
-
-  it("does not let a far-off deadline from the client keep an order waiting", async () => {
-    const { orders, order } = await setup();
-    slowNextWrite();
-
-    const slow = orders.submitOrder(order("bob", "sell", 1, 100));
-    const waiting = orders.submitOrder(order("bob", "sell", 1, 110), Date.now() + 3_600_000);
-
-    await expect(waiting).rejects.toThrow(TOO_LATE);
-    await slow;
+    await expect(waiting).resolves.toMatchObject({ order: { status: "open" } });
+    expect(orders.getBook(stockId).asks).toHaveLength(2);
   });
 
   it("reports bad input before checking funds or holdings", async () => {

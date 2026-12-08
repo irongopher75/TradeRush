@@ -39,7 +39,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
     socket.join([roleRoom(role), entityRoom(entityId)]);
-    socket.emit("market:status", { tradingOpen: deps.market.isOpen, serverTime: Date.now() });
+    socket.emit("market:status", { tradingOpen: deps.market.isOpen });
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));
     socket.emit("orders:open", deps.orders.openOrders(entityId));
 

@@ -126,11 +126,11 @@ describe("OpenOrders", () => {
 
   it("does not claim the order is gone when the failure was something else", async () => {
     await failAfterRowLeaves(
-      "No reply from the server. Check My shares and Open orders before trying again.",
+      "Connection lost. Check Open orders to see whether it was cancelled.",
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Cancelling your buy order for Nexora at ₹1,200.50: No reply from the server. Check My shares and Open orders before trying again.",
+      "Cancelling your buy order for Nexora at ₹1,200.50: Connection lost. Check Open orders to see whether it was cancelled.",
     );
     expect(screen.getByRole("alert")).not.toHaveTextContent("no longer open");
   });

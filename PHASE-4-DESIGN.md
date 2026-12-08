@@ -195,6 +195,9 @@ The look follows `CLAUDE.md` section 5: a live trading floor, explained in plain
    after a restart (open audit finding).
 8. **Messages.** Rejection reasons are written for participants, with no internal ids.
 9. **Guard.** `stock:unsubscribe` checks its argument (open audit finding).
+10. **No order dropped for waiting.** Every order the server receives is executed in turn, however
+    long it waited and even if its sender has gone. Orders are confirmed from memory, then saved by
+    a write queue **(owner's decision, replaces write-through)**.
 
 ## Web structure
 
