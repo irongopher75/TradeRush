@@ -4,20 +4,22 @@ Status: awaiting approval. Items marked **(builder's call)** were not discussed 
 
 ## Intent
 
-Participants log in with a team code and PIN, see their money and the six companies at a glance, and
-trade against the live engine. The event runs once, so every screen must handle its loading, empty,
-error and disconnected states.
+Participants register themselves with a team name and a PIN they choose, see their money and the six
+companies at a glance, and trade against the live engine. The event runs once, so every screen must
+handle its loading, empty, error and disconnected states. One registration is one trading entity,
+which starts as one person **(builder's call)**.
 
 The phase is done when a real person trades against the live engine.
 
 ## Goals
 
-- Team code and PIN login that issues a signed token. The server stops trusting a claimed
-  `entityId` or role.
+- Self-service registration (team name and a PIN the team sets itself) that issues a signed token.
+  The server stops trusting a claimed `entityId` or role.
 - One trading screen for the participant, usable on a laptop and on a phone.
 - Market and limit orders, a confirm step before each order, and cancelling of open orders.
 - The design token set and the shared `packages/ui` controls.
-- Seeded companies and participant accounts.
+- Seeded companies. Participant accounts are not seeded. They are created live, at registration,
+  since headcount is not fixed in advance.
 
 ## Not in this phase
 
@@ -56,16 +58,35 @@ Each participant starts with ₹80,000 cash and ₹20,000 in shares: 20 shares o
 | Volt | VOLT | Automotive | Medium | ₹160 | Makes electric scooters and cars. |
 | Crest | CRST | Real Estate | Low | ₹90 | Builds and rents offices and homes. |
 
-A seed command creates the companies and a chosen number of participants (default 30). It prints
-each team code and PIN once, for handing out. Only PIN hashes are stored. It refuses to run if
-participants already exist, so it cannot overwrite a live market.
+A seed command creates only the six companies, once, before the event, and does nothing if they
+already exist. Turnout is not a fixed number (30 to 50, known only as people walk in), so each team
+registers itself on arrival. Only PIN hashes are stored.
+
+Registration is accepted only while the round state is `lobby`, so no one can join after the market
+is live. **(builder's call)** `lobby` means no round has started: no `Round` row exists, or all are
+`pending`. Round control arrives in Phase 9. Until then an organizer command starts the first round,
+which closes registration. Trading is not blocked during the lobby until Phase 9.
 
 ## Screens
 
-### Login
+### Register or log in
 
-Team code, PIN and one button. States: idle, checking, wrong code or PIN, server unreachable.
-A rejected or expired token returns here.
+One screen with two modes, told apart by whether the team name is already taken.
+
+- First arrival: a team name (checked as you type) and a PIN the team sets. Submitting creates the
+  entity with its starting capital.
+- Returning: the same team name and PIN log back in. There is no code to lose.
+
+States: idle, checking, name taken, wrong PIN, registration closed, server unreachable. A rejected
+or expired token returns here.
+
+Guards against lockouts and accidental duplicates **(builder's call)**:
+
+- Names match ignoring letter case and surrounding spaces.
+- The PIN is 6 digits, entered twice when registering.
+- The button says what will happen: "Create team" or "Log in".
+- A taken name reads: "This name is taken. Enter its PIN to log in, or choose another name."
+- An organizer command resets a forgotten PIN.
 
 ### Trading screen, wide
 
@@ -135,10 +156,13 @@ The look follows `CLAUDE.md` section 5: a live trading floor, explained in plain
 
 ## Server changes
 
-1. **Login.** `POST /api/auth/login` takes a team code and PIN and returns a token, the team name
-   and the role. PINs are hashed with Node's `scrypt`. Tokens last 4 hours, which covers the event
-   without a mid-round login **(builder's call)**. The server refuses to start without
-   `JWT_SECRET`.
+1. **Registration and login.** `POST /api/auth/register` takes a team name and PIN, rejects a name
+   already in use (also when two arrive together) or a closed registration, creates the entity with
+   its cash and starter shares, and returns a token. The new entity is usable at once, with no
+   restart. `POST /api/auth/login` takes the same pair and returns a token, the team name and the
+   role. A third endpoint says whether a name is taken and whether registration is open. PINs are
+   hashed with Node's `scrypt`. Tokens last 4 hours **(builder's call)**. The server refuses to
+   start without `JWT_SECRET`.
 2. **Socket identity.** The handshake sends the token. Entity and role come only from it.
 3. **Companies.** `GET /api/companies` (token required) returns the six companies. `Stock` gains
    sector, risk, profile and opening price.
@@ -167,12 +191,12 @@ Follows `CLAUDE.md` section 2. Additions: `views/LoginView/` and `store/marketSt
 
 ## Testing and verify
 
-- Server tests: login, rejected tokens, average price paid, offers without ids, trade order after
-  a restart.
+- Server tests: registration (duplicate name, closed after `lobby`), login, rejected tokens, average
+  price paid, offers without ids, trade order after a restart.
 - Web tests (new: Vitest and Testing Library): value and estimate calculations, formatting, stores,
   and each component's states.
 - Accessibility check at the end: contrast, keyboard reach, focus order.
-- Verify: seed the market; two participants log in on separate devices; one offers shares and the
+- Verify: seed the companies; two teams register on separate devices; one offers shares and the
   other buys them; both screens update; one drops its connection and recovers. Then the project
   owner places trades.
 
@@ -180,7 +204,8 @@ Follows `CLAUDE.md` section 2. Additions: `views/LoginView/` and `store/marketSt
 
 - The stack in `CLAUDE.md` section 1 is fixed.
 - Orders run one at a time and wait for the database. Against a distant database this can feel slow
-  with 30 people. Keep the server and database in the same region, and measure it in Phase 10.
+  at full headcount (up to 50 people). Keep the server and database in the same region, and measure
+  it in Phase 10.
 
 ## Left to the builder
 
