@@ -1,6 +1,7 @@
 /*
- * The tables under the trading floor: equal columns from 900px, so both line up, and a labelled
- * block for each row below it.
+ * The tables under the trading floor: from 900px a wider company column, with room for its
+ * "Saving" badge, and equal columns after it, so both tables line up; a labelled block for each
+ * row below that.
  */
 .table {
   width: 100%;
@@ -45,16 +46,25 @@
   font-weight: var(--weight-strong);
 }
 
-/*
- * Under each company's name, always taking its room, so nothing moves when it shows. Not
- * announced: a screen reader reads it with the row.
- */
-.saving {
-  display: block;
+/* A company's name, with a fixed room beside it for its "Saving" badge, so nothing moves. */
+/* Centred, not on the baseline: the badge's border would add a pixel to the row. */
+.company {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.saving[data-shown="false"] {
-  visibility: hidden;
+.company > :first-child {
+  min-width: 0;
+}
+
+/* Not announced: a screen reader reads it with the row, and with a held Cancel. */
+/* Flex, so the badge sets its own height and no line box adds to the row's. */
+.saving {
+  display: flex;
+  flex: none;
+  width: var(--width-saving);
+  font-weight: var(--weight-regular);
 }
 
 /* A column of words, not figures. */
@@ -66,6 +76,12 @@
   margin: 0;
   color: var(--text-muted);
   font-size: var(--size-caption);
+}
+
+@media (min-width: 900px) {
+  .table :is(th, td):first-child {
+    width: var(--width-ledger-company);
+  }
 }
 
 @media (max-width: 899.98px) {

@@ -313,6 +313,18 @@ describe("OrderTicket", () => {
     );
   });
 
+  it.each([
+    [{ saving: 0 }, "Your last order in Nexora is not saved yet. Saving is delayed."],
+    [{ sending: true }, "Your last order in Nexora is still being sent."],
+  ])("holds the ticket for %j", async (props, reason) => {
+    setup(props);
+    await enter(shares(), "2");
+    await enter(price(), "90");
+
+    expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription(reason);
+  });
+
   it("warns before review of an order that would cross your own, as the server words it", async () => {
     setup({ ownOrders: [own("nexo", "sell", 101, 2), own("nexo", "sell", 99, 1), own("crst", "sell", 50, 1)] });
     await enter(shares(), "2");

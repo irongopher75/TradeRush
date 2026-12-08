@@ -76,14 +76,11 @@ describe("Holdings", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
-  it("marks only the stocks still saving, holding every row's room for the mark", () => {
-    render(<Holdings rows={rows} saving={{ apex: 3 }} />);
+  it("marks only the stocks still saving, and says when saving is delayed", () => {
+    render(<Holdings rows={rows} saving={{ apex: 3, crst: 0 }} />);
 
-    const mark = within(row("Apex")).getByText("Saving 3s");
-    expect(mark.parentElement).toHaveAttribute("data-shown", "true");
-    expect(within(row("Nexora")).getByText("Saving 1s").parentElement).toHaveAttribute(
-      "data-shown",
-      "false",
-    );
+    expect(row("Apex")).toHaveTextContent("Saving 3s");
+    expect(row("Crest")).toHaveTextContent("Saving is delayed");
+    expect(row("Nexora")).not.toHaveTextContent("Saving");
   });
 });

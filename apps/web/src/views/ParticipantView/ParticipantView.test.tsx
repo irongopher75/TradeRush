@@ -379,6 +379,28 @@ describe("ParticipantView", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  it("holds the company's ticket while an order closed unanswered is still being sent", async () => {
+    let clock = 0;
+    vi.spyOn(Date, "now").mockImplementation(() => clock);
+    actions.submit.mockReturnValue(new Promise(() => {}));
+    setup();
+    await userEvent.type(screen.getByLabelText("Shares"), "2");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    await userEvent.click(review());
+    clock += 500;
+    await userEvent.click(screen.getByRole("button", { name: "Buy 2 shares" }));
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    // As useSocket marks it while the answer is awaited.
+    await update({ sending: { nexo: 1 } });
+
+    expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription("Your last order in Nexora is still being sent.");
+    await userEvent.click(companyRow("Crest"));
+    await userEvent.type(screen.getByLabelText("Shares"), "2");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    expect(review()).toBeEnabled();
+  });
+
   it("leaves a refusal to the confirm step while it is still open", async () => {
     let clock = 0;
     vi.spyOn(Date, "now").mockImplementation(() => clock);
@@ -402,7 +424,7 @@ describe("ParticipantView", () => {
     await update({ portfolio: { ...portfolio, saving: { crst: 3000 } } });
     expect(cancelCrest()).toBeEnabled();
 
-    await waitFor(() => expect(cancelCrest()).toBeDisabled(), { timeout: 1000 });
+    await waitFor(() => expect(cancelCrest()).toHaveAttribute("aria-disabled", "true"), { timeout: 1000 });
     await userEvent.type(screen.getByLabelText("Shares"), "1");
     await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
     expect(review()).toBeEnabled();
@@ -412,7 +434,7 @@ describe("ParticipantView", () => {
     expect(review()).toHaveAccessibleDescription(/^Your last order in Crest is not saved yet\. Wait about \ds\.$/);
 
     await update({ portfolio: { ...portfolio, saving: {} } });
-    expect(cancelCrest()).toBeEnabled();
+    expect(cancelCrest()).not.toHaveAttribute("aria-disabled");
     expect(review()).toBeEnabled();
   });
 

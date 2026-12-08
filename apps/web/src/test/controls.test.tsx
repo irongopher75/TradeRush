@@ -54,6 +54,22 @@ describe("Button", () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
+  it("can be held: still reachable, read as unavailable, and taking no clicks", async () => {
+    const onClick = vi.fn();
+    render(
+      <Button variant="secondary" aria-disabled onClick={onClick}>
+        Cancel
+      </Button>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.getByRole("button")).toBeEnabled();
+    expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button")).not.toHaveAttribute("aria-busy");
+    expect(onClick).not.toHaveBeenCalled();
+  });
+
   it("stays disabled when asked to, without claiming to be busy", () => {
     render(
       <Button variant="secondary" disabled>

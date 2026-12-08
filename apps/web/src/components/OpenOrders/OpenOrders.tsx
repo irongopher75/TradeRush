@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { ORDER_NOT_OPEN, type Company, type Order } from "@trade-rush/shared";
 import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFocusRescue } from "../../hooks/useFocusRescue";
+import { savingText } from "../../hooks/useSaving";
 import { formatMoney, formatShares } from "../../lib/format";
 import type { OrderResult } from "../../lib/socketClient";
 import ledger from "../../styles/ledger.module.css";
@@ -56,6 +57,7 @@ interface RowProps {
 function Row({ order, name, connected, saving, error, onCancel, elsewhere }: RowProps) {
   const [pending, setPending] = useState(false);
   const rowRef = useFocusRescue(elsewhere);
+  const savingId = useId();
   const price = priceOf(order);
 
   async function cancel() {
@@ -67,9 +69,11 @@ function Row({ order, name, connected, saving, error, onCancel, elsewhere }: Row
   return (
     <tr ref={rowRef} role="row">
       <th role="rowheader" scope="row">
-        {name ?? placeholder}
-        <span className={ledger.saving} data-shown={saving !== undefined}>
-          <Badge tone="warn">Saving {saving ?? 1}s</Badge>
+        <span className={ledger.company}>
+          <span>{name ?? placeholder}</span>
+          <span id={savingId} className={ledger.saving}>
+            {saving !== undefined && <Badge tone="warn">{savingText(saving)}</Badge>}
+          </span>
         </span>
       </th>
       <td role="cell" data-label="Side" className={ledger.words}>
@@ -87,7 +91,9 @@ function Row({ order, name, connected, saving, error, onCancel, elsewhere }: Row
         <Button
           variant="secondary"
           pending={pending}
-          disabled={!connected || saving !== undefined}
+          disabled={!connected}
+          aria-disabled={saving !== undefined}
+          aria-describedby={saving !== undefined ? savingId : undefined}
           aria-label={`Cancel ${order.side} order for ${name ?? "this company"} at ${price}`}
           onClick={cancel}
         >

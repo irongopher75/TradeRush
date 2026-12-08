@@ -9,9 +9,13 @@ const TICK_MS = 200;
 /** When a stock started saving, and when the server last expected it saved. */
 type Times = Record<string, { since: number; until: number }>;
 
+/** What a stock's badge says, from `useSaving`'s seconds. */
+export const savingText = (seconds: number) =>
+  seconds > 0 ? `Saving ${seconds}s` : "Saving is delayed";
+
 /**
  * Your stocks whose last order is not saved yet, once that has lasted SHOW_SAVING_AFTER_MS, with
- * the whole seconds left: at least 1, until the server says it is saved.
+ * the whole seconds left by the server's estimate: 0 once that has run out and it is still saving.
  */
 export function useSaving(): Record<string, number> {
   const saving = useStore(marketStore, (state) => state.portfolio?.saving);
@@ -37,7 +41,7 @@ export function useSaving(): Record<string, number> {
 
   const shown: Record<string, number> = {};
   for (const [stockId, { since, until }] of Object.entries(seen.times)) {
-    if (now - since >= SHOW_SAVING_AFTER_MS) shown[stockId] = Math.max(1, Math.ceil((until - now) / 1000));
+    if (now - since >= SHOW_SAVING_AFTER_MS) shown[stockId] = Math.max(0, Math.ceil((until - now) / 1000));
   }
   return shown;
 }

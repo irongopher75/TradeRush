@@ -210,8 +210,19 @@ describe("OpenOrders", () => {
       saving: { nexo: 2 },
     });
 
-    expect(cancelBuy()).toBeDisabled();
-    expect(within(rows()[0]!).getByText("Saving 2s").parentElement).toHaveAttribute("data-shown", "true");
-    expect(screen.getByRole("button", { name: "Cancel buy order for Crest at ₹80.00" })).toBeEnabled();
+    // Held, not disabled, so a screen reader can reach it and hear why.
+    expect(cancelBuy()).toBeEnabled();
+    expect(cancelBuy()).toHaveAttribute("aria-disabled", "true");
+    expect(cancelBuy()).toHaveAccessibleDescription("Saving 2s");
+    expect(within(rows()[0]!).getByText("Saving 2s")).toBeInTheDocument();
+    const crest = screen.getByRole("button", { name: "Cancel buy order for Crest at ₹80.00" });
+    expect(crest).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("takes no click on a held Cancel", async () => {
+    const { onCancel } = setup({ saving: { nexo: 0 } });
+    await userEvent.click(cancelBuy());
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(cancelBuy()).toHaveAccessibleDescription("Saving is delayed");
   });
 });

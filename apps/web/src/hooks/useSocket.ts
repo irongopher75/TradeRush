@@ -6,12 +6,14 @@ import {
   createMarketSocket,
   submitOrder,
   type MarketClient,
+  type OrderResult,
 } from "../lib/socketClient";
 import {
   applyBook,
   applyRecentTrades,
   applyTrade,
   marketStore,
+  markSending,
   patchMarket,
   resetMarket,
 } from "../store/marketStore";
@@ -22,7 +24,12 @@ import { logout } from "../store/sessionStore";
  * participant never sees another's data. Call it once, from the participant view.
  */
 export function useSocket(token: string) {
-  const connection = useRef<{ socket: MarketClient; loadCompanies: () => void } | null>(null);
+  const connection = useRef<{
+    socket: MarketClient;
+    loadCompanies: () => void;
+    /** Whether this connection's account is still the one on screen. */
+    active: () => boolean;
+  } | null>(null);
 
   useEffect(() => {
     const socket = createMarketSocket(token);
@@ -71,7 +78,7 @@ export function useSocket(token: string) {
     socket.on("trades:recent", ({ stockId, trades }) => applyRecentTrades(stockId, trades));
     socket.on("trade:executed", applyTrade);
 
-    connection.current = { socket, loadCompanies: () => void loadCompanies() };
+    connection.current = { socket, loadCompanies: () => void loadCompanies(), active: () => active };
     socket.connect();
     void loadCompanies();
 
@@ -84,10 +91,24 @@ export function useSocket(token: string) {
   }, [token]);
 
   // Stable identities. They are called from user actions, after the effect has run.
-  const [actions] = useState(() => ({
-    submit: (payload: SubmitOrderPayload) => submitOrder(connection.current!.socket, payload),
-    cancel: (payload: CancelOrderPayload) => cancelOrder(connection.current!.socket, payload),
-    reloadCompanies: () => connection.current!.loadCompanies(),
-  }));
+  const [actions] = useState(() => {
+    // The company is held on screen until the answer comes, so it cannot be sent twice meanwhile.
+    async function tracked(stockId: string, send: (socket: MarketClient) => Promise<OrderResult>) {
+      const { socket, active } = connection.current!;
+      markSending(stockId, 1);
+      try {
+        return await send(socket);
+      } finally {
+        if (active()) markSending(stockId, -1);
+      }
+    }
+    return {
+      submit: (payload: SubmitOrderPayload) =>
+        tracked(payload.stockId, (socket) => submitOrder(socket, payload)),
+      cancel: (payload: CancelOrderPayload) =>
+        tracked(payload.stockId, (socket) => cancelOrder(socket, payload)),
+      reloadCompanies: () => connection.current!.loadCompanies(),
+    };
+  });
   return actions;
 }

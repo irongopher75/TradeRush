@@ -11,6 +11,7 @@ import {
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
+import { savingText } from "../../hooks/useSaving";
 import { formatMoney, formatShares } from "../../lib/format";
 import {
   LOADING_PORTFOLIO,
@@ -38,6 +39,8 @@ export interface OrderTicketProps {
   connected: boolean;
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
+  /** An order or cancel of yours in this company still awaits the server's answer. */
+  sending?: boolean;
   onReview: (draft: SubmitOrderPayload) => void;
 }
 
@@ -73,6 +76,7 @@ function Ticket({
   tradingOpen,
   connected,
   saving,
+  sending,
   onReview,
 }: OrderTicketProps) {
   const [side, setSide] = useState<OrderSide>("buy");
@@ -109,8 +113,10 @@ function Ticket({
         ? "Checking whether trading is open."
         : !portfolio
           ? LOADING_PORTFOLIO
-          : saving !== undefined
-            ? `Your last order in ${company.name} is not saved yet. Wait about ${saving}s.`
+          : sending
+            ? `Your last order in ${company.name} is still being sent.`
+            : saving !== undefined
+              ? `Your last order in ${company.name} is not saved yet. ${saving > 0 ? `Wait about ${saving}s.` : `${savingText(0)}.`}`
             : !typedQuantity
             ? "Enter the number of shares."
             : type === "limit" && !typedPrice

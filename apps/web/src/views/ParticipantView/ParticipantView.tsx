@@ -33,6 +33,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const prices = usePrices();
   const { portfolio, openOrders, priced, value } = usePortfolio();
   const saving = useSaving();
+  const sending = useStore(marketStore, (state) => state.sending);
 
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
@@ -164,6 +165,7 @@ export function ParticipantView({ session }: { session: Session }) {
               tradingOpen={tradingOpen}
               connected={connected}
               saving={saving[selected.id]}
+              sending={Boolean(sending[selected.id])}
               onReview={setDraft}
             />
           ) : (

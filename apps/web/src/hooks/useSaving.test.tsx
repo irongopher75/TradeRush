@@ -33,7 +33,7 @@ describe("useSaving", () => {
     expect(result.current).toEqual({});
   });
 
-  it("shows a stock still saving after 400ms, counting whole seconds down to 1 until saved", async () => {
+  it("shows a stock still saving after 400ms, counting whole seconds down, then 0 for delayed", async () => {
     const { result } = renderHook(useSaving);
     report({ nexo: 3000 });
     await wait(200);
@@ -44,7 +44,7 @@ describe("useSaving", () => {
     await wait(1400);
     expect(result.current).toEqual({ nexo: 1 });
     await wait(5000);
-    expect(result.current).toEqual({ nexo: 1 });
+    expect(result.current).toEqual({ nexo: 0 });
 
     // A newer estimate keeps the time it started, so it stays shown.
     report({ nexo: 4000 });

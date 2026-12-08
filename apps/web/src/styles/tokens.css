@@ -51,6 +51,11 @@
   /* Companies, the selected company and the order ticket. The header's figures share them. */
   --columns-floor: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
 
+  /* The room kept beside a company's name for its "Saving" badge, longest wording included. */
+  --width-saving: 9.5rem;
+  /* The company column of the tables under the floor: its name plus that room. */
+  --width-ledger-company: 32%;
+
   /* The least height of anything tapped or typed into. */
   --size-control: 44px;
 

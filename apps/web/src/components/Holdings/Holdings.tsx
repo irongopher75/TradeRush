@@ -1,5 +1,6 @@
 import { Badge, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
+import { savingText } from "../../hooks/useSaving";
 import { trendOf, type HoldingRow } from "../../lib/calc";
 import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
 import ledger from "../../styles/ledger.module.css";
@@ -25,9 +26,11 @@ function Row({ row, saving }: { row: HoldingRow; saving: number | undefined }) {
   return (
     <tr role="row">
       <th role="rowheader" scope="row">
-        {row.name}
-        <span className={ledger.saving} data-shown={saving !== undefined}>
-          <Badge tone="warn">Saving {saving ?? 1}s</Badge>
+        <span className={ledger.company}>
+          <span>{row.name}</span>
+          <span className={ledger.saving}>
+            {saving !== undefined && <Badge tone="warn">{savingText(saving)}</Badge>}
+          </span>
         </span>
       </th>
       <td role="cell" data-label="Shares">

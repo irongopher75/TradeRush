@@ -30,7 +30,9 @@
   outline-offset: var(--stroke-strong);
 }
 
-.control:disabled {
+/* Held looks the same, but stays focusable. Pending keeps its own look. */
+.control:disabled,
+.control[aria-disabled="true"]:not([aria-busy="true"]) {
   border-color: var(--border-subtle);
   background: var(--surface-disabled);
   color: var(--text-muted);

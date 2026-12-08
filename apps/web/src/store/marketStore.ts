@@ -12,6 +12,8 @@ export interface MarketState {
   books: Record<string, BookSnapshot>;
   /** By stockId, oldest first. */
   trades: Record<string, Trade[]>;
+  /** By stockId, your orders and cancels still awaiting the server's answer. */
+  sending: Record<string, number>;
 }
 
 const EMPTY: MarketState = {
@@ -23,6 +25,7 @@ const EMPTY: MarketState = {
   openOrders: null,
   books: {},
   trades: {},
+  sending: {},
 };
 
 export const marketStore = createStore(EMPTY);
@@ -37,6 +40,14 @@ export const applyBook = (book: BookSnapshot) =>
 
 export const applyRecentTrades = (stockId: string, trades: Trade[]) =>
   marketStore.set((state) => ({ ...state, trades: { ...state.trades, [stockId]: trades } }));
+
+/** Counts one more, or one fewer, order or cancel awaiting its answer for a company. */
+export const markSending = (stockId: string, change: 1 | -1) =>
+  marketStore.set((state) => {
+    const { [stockId]: count = 0, ...others } = state.sending;
+    const sending = count + change > 0 ? { ...others, [stockId]: count + change } : others;
+    return { ...state, sending };
+  });
 
 /** A trade can arrive both in the snapshot and on its own, so a known id is ignored. */
 export const applyTrade = (trade: Trade) =>

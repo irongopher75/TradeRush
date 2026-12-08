@@ -171,4 +171,30 @@ describe("useSocket", () => {
     expect(await result.current.submit(draft)).toMatchObject({ error: "Not enough cash." });
     expect(socket.emitWithAck).toHaveBeenCalledWith("order:submit", draft);
   });
+
+  it("marks a company as sending while an order or cancel for it awaits its answer", async () => {
+    const { result, socket } = mount();
+    socket.receive("connect");
+    const answers: ((value: unknown) => void)[] = [];
+    socket.emitWithAck.mockImplementation(() => new Promise((resolve) => answers.push(resolve)) as never);
+
+    let placed!: Promise<unknown>;
+    let cancelled!: Promise<unknown>;
+    act(() => {
+      placed = result.current.submit({ stockId: "a", side: "buy", type: "market", quantity: 1 });
+      cancelled = result.current.cancel({ stockId: "a", orderId: "o" });
+    });
+    expect(marketStore.get().sending).toEqual({ a: 2 });
+
+    await act(async () => {
+      answers[0]!({ ok: false, error: "No." });
+      await placed;
+    });
+    expect(marketStore.get().sending).toEqual({ a: 1 });
+    await act(async () => {
+      answers[1]!({ ok: false, error: "No." });
+      await cancelled;
+    });
+    expect(marketStore.get().sending).toEqual({});
+  });
 });
