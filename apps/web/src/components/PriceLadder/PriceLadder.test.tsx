@@ -122,6 +122,18 @@ describe("PriceLadder", () => {
     expect(screen.queryByText("Not live")).not.toBeInTheDocument();
   });
 
+  it("holds the place of a last price not yet known, and does not flash it in", () => {
+    const ladder = (lastPrice: number | null) => (
+      <PriceLadder company={company} book={book([], [])} lastPrice={lastPrice} live />
+    );
+    const { rerender } = render(ladder(null));
+    expect(screen.getByText("Last price").nextElementSibling).toHaveTextContent("Loading");
+
+    rerender(ladder(201));
+
+    expect(screen.getByText("₹201.00")).not.toHaveAttribute("data-flash");
+  });
+
   it("flashes a new last price, but not another company's price", () => {
     const ladder = (stockId: string, lastPrice: number) => (
       <PriceLadder company={company} book={book([], [], stockId)} lastPrice={lastPrice} live />

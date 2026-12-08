@@ -3,9 +3,10 @@ import { FLASH_MS, prefersReducedMotion } from "../lib/motion";
 
 /**
  * Which way `value` last moved, to be put on an element as `data-flash`. Give that element
- * `key={count}` so each move replays the flash. A change of `subject` is not a move.
+ * `key={count}` so each move replays the flash. A change of `subject` is not a move, and neither
+ * is a value arriving where there was none.
  */
-export function useFlash(value: number, subject?: string) {
+export function useFlash(value: number | null, subject?: string) {
   const [last, setLast] = useState({
     value,
     subject,
@@ -14,11 +15,11 @@ export function useFlash(value: number, subject?: string) {
   });
 
   if (value !== last.value || subject !== last.subject) {
-    const moved = subject === last.subject;
+    const moved = subject === last.subject && value !== null && last.value !== null;
     setLast({
       value,
       subject,
-      direction: moved ? (value > last.value ? "up" : "down") : undefined,
+      direction: moved ? (value! > last.value! ? "up" : "down") : undefined,
       count: last.count + 1,
     });
   }

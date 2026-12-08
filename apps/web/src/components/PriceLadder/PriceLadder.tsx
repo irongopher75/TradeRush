@@ -10,7 +10,8 @@ export interface PriceLadderProps {
   headingRef?: Ref<HTMLHeadingElement>;
   /** Null while loading. */
   book: BookSnapshot | null;
-  lastPrice: number;
+  /** Null until it is known. */
+  lastPrice: number | null;
   live: boolean;
 }
 
@@ -99,7 +100,7 @@ export function PriceLadder({ company, headingRef, book, lastPrice, live }: Pric
             <span role="cell" aria-colspan={2} className={styles.lastPrice}>
               <span className={styles.lastLabel}>Last price</span>
               <span key={flash.count} data-figure data-flash={flash.direction}>
-                {formatMoney(lastPrice)}
+                {lastPrice === null ? loading : formatMoney(lastPrice)}
               </span>
             </span>
           </div>

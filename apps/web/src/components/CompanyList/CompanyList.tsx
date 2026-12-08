@@ -5,7 +5,8 @@ import { changeFrom, trendOf } from "../../lib/calc";
 import { formatMoney, formatSignedPercent } from "../../lib/format";
 import styles from "./CompanyList.module.css";
 
-export type CompanyRow = Company & { lastPrice: number };
+/** `lastPrice` is null until it is known. */
+export type CompanyRow = Company & { lastPrice: number | null };
 
 export interface CompanyListProps {
   /** Null while loading. */
@@ -28,8 +29,10 @@ interface RowProps {
 
 function Row({ company, selected, onSelect }: RowProps) {
   const flash = useFlash(company.lastPrice);
+  const { lastPrice, openingPrice } = company;
   // To the hundredth of a percent that is shown, so a shown zero is not colored.
-  const change = Math.round(changeFrom(company.lastPrice, company.openingPrice) * 10_000) / 10_000;
+  const change =
+    lastPrice === null ? null : Math.round(changeFrom(lastPrice, openingPrice) * 10_000) / 10_000;
 
   return (
     <li>
@@ -45,10 +48,13 @@ function Row({ company, selected, onSelect }: RowProps) {
         </span>
         <span className={styles.quote}>
           <span key={flash.count} data-figure data-flash={flash.direction}>
-            {formatMoney(company.lastPrice)}
+            {lastPrice === null ? loading : formatMoney(lastPrice)}
           </span>
-          <span className={styles.change} data-trend={trendOf(change)}>
-            {formatSignedPercent(change)}
+          <span
+            className={styles.change}
+            data-trend={change === null ? undefined : trendOf(change)}
+          >
+            {change === null ? loading : formatSignedPercent(change)}
           </span>
         </span>
       </Button>

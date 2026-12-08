@@ -67,6 +67,17 @@ describe("CompanyList", () => {
     expect(onSelect.mock.calls).toEqual([["nexo"], ["crst"]]);
   });
 
+  it("holds the place of a price not yet known, and does not flash it in", () => {
+    const { rerender } = render(list({ rows: [{ ...rows[0]!, lastPrice: null }] }));
+    expect(row("Nexora")).toHaveTextContent("Loading");
+    expect(row("Nexora")).not.toHaveTextContent("₹");
+    expect(row("Nexora")).not.toHaveTextContent("%");
+
+    rerender(list({ rows: [rows[0]!] }));
+
+    expect(screen.getByText("₹210.00")).not.toHaveAttribute("data-flash");
+  });
+
   it("flashes a price that moves", () => {
     const { rerender } = render(list());
     expect(screen.getByText("₹210.00")).not.toHaveAttribute("data-flash");

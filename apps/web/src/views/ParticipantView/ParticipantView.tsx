@@ -26,7 +26,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const companies = useStore(marketStore, (state) => state.companies);
   const error = useStore(marketStore, (state) => state.error);
   const prices = usePrices();
-  const { portfolio, openOrders, value } = usePortfolio();
+  const { portfolio, openOrders, priced, value } = usePortfolio();
 
   const [pickedId, setPickedId] = useState<string | null>(null);
   /** On a narrow screen, whether the selected company has taken over from the list. */
@@ -75,7 +75,10 @@ export function ParticipantView({ session }: { session: Session }) {
         <div ref={list} className={styles.companies} data-live={connected}>
           <CompanyList
             rows={
-              companies?.map((company) => ({ ...company, lastPrice: prices[company.id]! })) ?? null
+              companies?.map((company) => ({
+                ...company,
+                lastPrice: prices[company.id] ?? null,
+              })) ?? null
             }
             error={error}
             selectedId={selected?.id ?? null}
@@ -126,7 +129,7 @@ export function ParticipantView({ session }: { session: Session }) {
       <div className={styles.ledger}>
         <div data-live={connected}>
           <Holdings
-            rows={portfolio && companies ? holdingRows(portfolio, companies, prices) : null}
+            rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
           />
         </div>
         <div data-live={connected}>

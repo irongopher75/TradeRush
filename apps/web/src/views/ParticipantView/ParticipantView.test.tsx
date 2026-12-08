@@ -46,6 +46,7 @@ const live: Partial<MarketState> = {
   companies,
   portfolio,
   openOrders: [],
+  trades: { nexo: [], crst: [] },
 };
 
 function setup(state: Partial<MarketState> = live) {
@@ -192,6 +193,24 @@ describe("ParticipantView", () => {
       "Open orders",
     ]);
     expect(screen.queryByRole("button", { name: "Review order" })).not.toBeInTheDocument();
+  });
+
+  it("shows no figure worked out from a price not yet received, then flashes nothing", () => {
+    const { container } = setup({ ...live, trades: { nexo: [] } });
+    const value = () => screen.getByText("Portfolio value").parentElement!;
+    const shares = screen.getByRole("region", { name: "My shares" });
+
+    expect(companyRow("Nexora")).toHaveTextContent("₹200.00");
+    expect(companyRow("Crest")).not.toHaveTextContent("₹90.00");
+    expect(value()).not.toHaveTextContent("₹");
+    expect(shares).not.toHaveTextContent("₹");
+
+    update({ trades: { nexo: [], crst: [] } });
+
+    expect(companyRow("Crest")).toHaveTextContent("₹90.00");
+    expect(value()).toHaveTextContent("₹84,000.00");
+    expect(shares).toHaveTextContent("₹4,000.00");
+    expect(container.querySelector("[data-flash]")).toBeNull();
   });
 
   it("offers another try inside the company list when the companies fail to load", async () => {

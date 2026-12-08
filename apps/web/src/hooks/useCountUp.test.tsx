@@ -40,13 +40,13 @@ describe("useCountUp", () => {
     expect(count.shown()).toBe(100000);
   });
 
-  it("snaps to a correction that follows the first value closely", () => {
+  it("counts toward a change that follows the first value closely", () => {
     const count = counting(null);
-    wait(5000);
     count.update(100000);
-    wait(900);
     count.update(101400);
 
+    expect(count.shown()).toBe(100000);
+    wait(2000);
     expect(count.shown()).toBe(101400);
   });
 

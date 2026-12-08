@@ -1,11 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { prefersReducedMotion } from "../lib/motion";
 
-/**
- * Right after the first value, recent trades arrive and correct a value worked out from opening
- * prices. Nothing was gained or lost, so changes this early are not counted.
- */
-const SETTLE_MS = 1500;
 const COUNT_MS = 600;
 
 /** `value`, counted up or down to when it changes. Always comes to rest on `value` itself. */
@@ -13,22 +8,14 @@ export function useCountUp(value: number | null): number | null {
   const [shown, setShown] = useState(value);
   /** The same figure as `shown`, readable by the effect that moves it. */
   const reached = useRef<number | null>(null);
-  const firstAt = useRef<number | null>(null);
 
   useLayoutEffect(() => {
     const show = (figure: number | null) => {
       reached.current = figure;
       setShown(figure);
     };
-    if (value === null) {
-      firstAt.current = null;
-      show(null);
-      return;
-    }
-    firstAt.current ??= performance.now();
     const from = reached.current;
-    const settling = performance.now() - firstAt.current < SETTLE_MS;
-    if (from === null || from === value || settling || prefersReducedMotion()) {
+    if (value === null || from === null || from === value || prefersReducedMotion()) {
       show(value);
       return;
     }
