@@ -1,8 +1,3 @@
-export interface EchoPayload {
-  message: string;
-  sentAt: number;
-}
-
 export type OrderSide = "buy" | "sell";
 export type OrderType = "market" | "limit";
 export type OrderStatus = "open" | "partial" | "filled" | "cancelled";

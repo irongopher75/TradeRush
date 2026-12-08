@@ -1,7 +1,3 @@
-export const SOCKET_EVENTS = {
-  ECHO: "echo",
-} as const;
-
 export const STARTING_CASH = 80000;
 /** Shares of each company granted at registration. */
 export const STARTER_SHARES = 20;

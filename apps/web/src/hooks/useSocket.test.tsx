@@ -1,0 +1,174 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Company, PortfolioSnapshot, Session } from "@trade-rush/shared";
+import { ApiError, apiClient } from "../lib/apiClient";
+import { createMarketSocket } from "../lib/socketClient";
+import { marketStore, resetMarket } from "../store/marketStore";
+import { sessionStore } from "../store/sessionStore";
+import { useSocket } from "./useSocket";
+
+vi.mock("../lib/socketClient", async (original) => ({
+  ...(await original<typeof import("../lib/socketClient")>()),
+  createMarketSocket: vi.fn(),
+}));
+
+/** Stands in for the server's end of one connection. */
+class FakeSocket {
+  connected = false;
+  emit = vi.fn();
+  emitWithAck = vi.fn(() => Promise.resolve({ ok: false, error: "Not enough cash." }));
+  timeout = () => ({ emitWithAck: this.emitWithAck });
+  private handlers: Record<string, (payload?: unknown) => void> = {};
+  on(event: string, handler: (payload?: unknown) => void) {
+    this.handlers[event] = handler;
+  }
+  off() {
+    this.handlers = {};
+  }
+  connect = vi.fn();
+  disconnect = vi.fn(() => {
+    this.connected = false;
+  });
+  receive(event: string, payload?: unknown) {
+    if (event === "connect") this.connected = true;
+    if (event === "disconnect") this.connected = false;
+    act(() => this.handlers[event]?.(payload));
+  }
+  subscribed(): unknown[] {
+    return this.emit.mock.calls.filter(([e]) => e === "stock:subscribe").map(([, id]) => id);
+  }
+}
+
+const company = (id: string) => ({ id, openingPrice: 100 }) as Company;
+const portfolio = { id: "p", cash: 5, holdings: {} } as PortfolioSnapshot;
+const session = (token: string): Session => ({ token, teamName: token, role: "participant" });
+
+let sockets: FakeSocket[];
+const companies = vi.spyOn(apiClient, "companies");
+
+function mount(token = "t1") {
+  sessionStore.set(() => session(token));
+  const hook = renderHook(({ token }) => useSocket(token), { initialProps: { token } });
+  return { ...hook, socket: sockets[0]! };
+}
+
+beforeEach(() => {
+  resetMarket();
+  sockets = [];
+  vi.mocked(createMarketSocket).mockImplementation(() => {
+    sockets.push(new FakeSocket());
+    return sockets.at(-1) as never;
+  });
+  companies.mockReset().mockResolvedValue([company("a"), company("b")]);
+});
+
+describe("useSocket", () => {
+  it("subscribes to every company on each connect", async () => {
+    const { socket } = mount();
+    expect(socket.connect).toHaveBeenCalled();
+    await waitFor(() => expect(marketStore.get().companies).toHaveLength(2));
+    expect(socket.subscribed()).toEqual([]);
+
+    socket.receive("connect");
+    expect(socket.subscribed()).toEqual(["a", "b"]);
+    socket.receive("disconnect");
+    expect(marketStore.get().connected).toBe(false);
+    socket.receive("connect");
+    expect(socket.subscribed()).toEqual(["a", "b", "a", "b"]);
+    expect(companies).toHaveBeenCalledTimes(1);
+  });
+
+  it("subscribes once when the companies arrive after the connection", async () => {
+    const { socket } = mount();
+    socket.receive("connect");
+    await waitFor(() => expect(socket.subscribed()).toEqual(["a", "b"]));
+    expect(companies).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the data through a dropped connection", async () => {
+    const { socket } = mount();
+    socket.receive("connect");
+    socket.receive("market:status", { tradingOpen: true });
+    socket.receive("portfolio:update", portfolio);
+    socket.receive("orders:open", []);
+    socket.receive("book:update", { stockId: "a", bids: [], asks: [] });
+    socket.receive("disconnect");
+    expect(marketStore.get()).toMatchObject({
+      connected: false,
+      tradingOpen: true,
+      portfolio,
+      openOrders: [],
+      books: { a: { stockId: "a" } },
+    });
+  });
+
+  it("logs out when the server refuses the token", () => {
+    const { socket } = mount();
+    socket.receive("connect_error", new Error("websocket error"));
+    expect(sessionStore.get()).not.toBeNull();
+    socket.receive("connect_error", new Error("unauthorized"));
+    expect(sessionStore.get()).toBeNull();
+  });
+
+  it("logs out when the company list refuses the token", async () => {
+    companies.mockRejectedValue(new ApiError(401, "Please log in again."));
+    mount();
+    await waitFor(() => expect(sessionStore.get()).toBeNull());
+  });
+
+  it("reports a failed company load and loads again on request", async () => {
+    companies.mockRejectedValueOnce(new ApiError(0, "Cannot reach the server."));
+    const { result, socket } = mount();
+    socket.receive("connect");
+    await waitFor(() => expect(marketStore.get().error).toBe("Cannot reach the server."));
+
+    act(() => result.current.reloadCompanies());
+    expect(marketStore.get().error).toBeNull();
+    await waitFor(() => expect(socket.subscribed()).toEqual(["a", "b"]));
+  });
+
+  it("loads the companies again on reconnect if they never arrived", async () => {
+    companies.mockRejectedValueOnce(new ApiError(0, "Cannot reach the server."));
+    const { socket } = mount();
+    await waitFor(() => expect(marketStore.get().error).not.toBeNull());
+    socket.receive("connect");
+    await waitFor(() => expect(socket.subscribed()).toEqual(["a", "b"]));
+  });
+
+  it("clears the market on leaving, so the next account starts empty", async () => {
+    const { socket, unmount } = mount();
+    socket.receive("portfolio:update", portfolio);
+    unmount();
+    expect(socket.disconnect).toHaveBeenCalled();
+    expect(marketStore.get()).toMatchObject({ portfolio: null, companies: null });
+  });
+
+  it("starts a clean connection for another account, ignoring the old one's replies", async () => {
+    let refuseOld!: (error: Error) => void;
+    companies.mockReturnValueOnce(new Promise((_resolve, reject) => (refuseOld = reject)));
+    const { socket, rerender } = mount("t1");
+    socket.receive("portfolio:update", portfolio);
+
+    act(() => sessionStore.set(() => session("t2")));
+    rerender({ token: "t2" });
+    expect(socket.disconnect).toHaveBeenCalled();
+    expect(marketStore.get().portfolio).toBeNull();
+    expect(createMarketSocket).toHaveBeenLastCalledWith("t2");
+
+    await act(async () => refuseOld(new ApiError(401, "Please log in again.")));
+    expect(sessionStore.get()?.token).toBe("t2");
+  });
+
+  it("sends orders on the live socket and refuses them while it is down", async () => {
+    const { result, socket } = mount();
+    const draft = { stockId: "a", side: "buy", type: "market", quantity: 1 } as const;
+    const offline = { ok: false, error: "You are offline. Nothing was sent." };
+    expect(await result.current.submit(draft)).toEqual(offline);
+    expect(await result.current.cancel({ stockId: "a", orderId: "o" })).toEqual(offline);
+    expect(socket.emitWithAck).not.toHaveBeenCalled();
+
+    socket.receive("connect");
+    expect(await result.current.submit(draft)).toMatchObject({ error: "Not enough cash." });
+    expect(socket.emitWithAck).toHaveBeenCalledWith("order:submit", draft);
+  });
+});
