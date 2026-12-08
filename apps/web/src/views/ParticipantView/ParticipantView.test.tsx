@@ -1,9 +1,10 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, Order, PortfolioSnapshot } from "@trade-rush/shared";
+import type { Company, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
 import { useSocket } from "../../hooks/useSocket";
 import { applyBook, patchMarket, resetMarket, type MarketState } from "../../store/marketStore";
+import { sessionStore } from "../../store/sessionStore";
 import { ParticipantView } from "./ParticipantView";
 
 vi.mock("../../hooks/useSocket", () => ({ useSocket: vi.fn() }));
@@ -49,11 +50,12 @@ const live: Partial<MarketState> = {
   trades: { nexo: [], crst: [] },
 };
 
+const session: Session = { token: "t1", teamName: "Bulls", role: "participant" };
+
 function setup(state: Partial<MarketState> = live) {
   patchMarket(state);
-  return render(
-    <ParticipantView session={{ token: "t1", teamName: "Bulls", role: "participant" }} />,
-  );
+  sessionStore.set(() => session);
+  return render(<ParticipantView session={session} />);
 }
 const update = (state: Partial<MarketState>) => act(() => patchMarket(state));
 const companyRow = (name: string) =>
@@ -64,7 +66,18 @@ const heading = (name: string) => screen.getByRole("heading", { name });
 const review = () => screen.getByRole("button", { name: "Review order" });
 const scrollTo = vi.fn();
 
-beforeEach(() => {
+/** As the stylesheet does from 900px. */
+const widen = () => {
+  screen.getByRole("button", { name: "Back to companies" }).parentElement!.style.display = "none";
+};
+const page = () => document.querySelector("main")!;
+const backButton = () => screen.getByRole("button", { name: "Back to companies" });
+/** The browser moves through its history a moment after being asked to. */
+const traversal = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+beforeEach(async () => {
+  await traversal();
+  window.history.replaceState(null, "");
   resetMarket();
   vi.clearAllMocks();
   vi.mocked(useSocket).mockReturnValue(actions);
@@ -111,31 +124,91 @@ describe("ParticipantView", () => {
   });
 
   it("on a phone, moves to the company's heading at the top, and back to its row", async () => {
-    const { container } = setup();
-    const page = container.querySelector("main")!;
-    expect(page).toHaveAttribute("data-detail", "false");
+    setup();
+    expect(page()).toHaveAttribute("data-detail", "false");
 
     await userEvent.click(companyRow("Crest"));
 
-    expect(page).toHaveAttribute("data-detail", "true");
+    expect(page()).toHaveAttribute("data-detail", "true");
     expect(heading("Crest")).toHaveFocus();
     expect(scrollTo).toHaveBeenCalledWith(0, 0);
 
-    await userEvent.click(screen.getByRole("button", { name: "Back to companies" }));
+    await userEvent.click(backButton());
 
-    expect(page).toHaveAttribute("data-detail", "false");
+    await waitFor(() => expect(page()).toHaveAttribute("data-detail", "false"));
     expect(companyRow("Crest")).toHaveFocus();
   });
 
-  it("leaves focus and scroll alone where there is no back button to show", async () => {
+  it("on a phone, adds one history entry, which the browser's own Back leaves", async () => {
+    const pushed = vi.spyOn(window.history, "pushState");
     setup();
-    // As the stylesheet does from 900px.
-    screen.getByRole("button", { name: "Back to companies" }).parentElement!.style.display = "none";
 
     await userEvent.click(companyRow("Crest"));
+    expect(pushed).toHaveBeenCalledTimes(1);
+    act(() => window.history.back());
 
+    await waitFor(() => expect(page()).toHaveAttribute("data-detail", "false"));
     expect(companyRow("Crest")).toHaveFocus();
+    expect(window.history.state).toBeNull();
+
+    act(() => window.history.forward());
+    await waitFor(() => expect(page()).toHaveAttribute("data-detail", "true"));
+    expect(heading("Crest")).toBeInTheDocument();
+  });
+
+  it("goes back once however fast the Back button is tapped", async () => {
+    setup();
+    await userEvent.click(companyRow("Crest"));
+    const back = vi.spyOn(window.history, "back");
+
+    await userEvent.dblClick(backButton());
+
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens on the company again when the page is reloaded on its entry", () => {
+    window.history.replaceState({ company: "crst" }, "");
+
+    setup();
+
+    expect(page()).toHaveAttribute("data-detail", "true");
+    expect(heading("Crest")).toBeInTheDocument();
+  });
+
+  it("takes its history entry with it on logging out, and only then", async () => {
+    const { unmount } = setup();
+    await userEvent.click(companyRow("Crest"));
+    const back = vi.spyOn(window.history, "back");
+
+    act(() => sessionStore.set(() => null));
+    unmount();
+
+    expect(back).toHaveBeenCalledTimes(1);
+    await traversal();
+    expect(window.history.state).toBeNull();
+  });
+
+  it("leaves history alone when it goes without a logout", async () => {
+    const { unmount } = setup();
+    await userEvent.click(companyRow("Crest"));
+    const back = vi.spyOn(window.history, "back");
+
+    unmount();
+
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("leaves focus and scroll alone where there is no back button to show", async () => {
+    const pushed = vi.spyOn(window.history, "pushState");
+    setup();
+    widen();
+
+    await userEvent.click(companyRow("Crest"));
+    await userEvent.click(companyRow("Nexora"));
+
+    expect(companyRow("Nexora")).toHaveFocus();
     expect(scrollTo).not.toHaveBeenCalled();
+    expect(pushed).not.toHaveBeenCalled();
   });
 
   it("keeps the company on screen once the ticket is in use, whatever the width", async () => {
@@ -170,6 +243,23 @@ describe("ParticipantView", () => {
   it("does not call the first connection lost before it is made", () => {
     setup({});
     expect(screen.queryByText(/Connection lost/)).not.toBeInTheDocument();
+  });
+
+  it("warns that it is still connecting once that takes too long", () => {
+    vi.useFakeTimers();
+    try {
+      setup({});
+      act(() => void vi.advanceTimersByTime(2999));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+      act(() => void vi.advanceTimersByTime(1));
+      expect(screen.getByRole("alert")).toHaveTextContent("Connecting. Prices are not live yet.");
+
+      update({ connected: true, tradingOpen: true });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows prices and holdings before the market opens, with the ticket shut", () => {

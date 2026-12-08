@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Order, Session, SubmitOrderPayload } from "@trade-rush/shared";
 import { Button, Card } from "@trade-rush/ui";
 import { CompanyList } from "../../components/CompanyList/CompanyList";
@@ -9,6 +8,7 @@ import { OpenOrders } from "../../components/OpenOrders/OpenOrders";
 import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
 import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
+import { useCompanyHistory } from "../../hooks/useCompanyHistory";
 import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
 import { useSocket } from "../../hooks/useSocket";
@@ -17,6 +17,9 @@ import { useStore } from "../../store/createStore";
 import { marketStore } from "../../store/marketStore";
 import { logout } from "../../store/sessionStore";
 import styles from "./ParticipantView.module.css";
+
+/** How long a first connection may take before it is worth saying so. */
+const CONNECT_PATIENCE_MS = 3000;
 
 /** The trading screen. Holds the live connection for as long as it is shown. */
 export function ParticipantView({ session }: { session: Session }) {
@@ -28,9 +31,14 @@ export function ParticipantView({ session }: { session: Session }) {
   const prices = usePrices();
   const { portfolio, openOrders, priced, value } = usePortfolio();
 
-  const [pickedId, setPickedId] = useState<string | null>(null);
-  /** On a narrow screen, whether the selected company has taken over from the list. */
-  const [detail, setDetail] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The stylesheet shows the way back only where the company replaces the list. */
+  const narrow = () => getComputedStyle(back.current!).display !== "none";
+  const { pickedId, detail, open, close, keep } = useCompanyHistory(() => {
+    if (narrow()) list.current!.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+  });
   const [draft, setDraft] = useState<SubmitOrderPayload | null>(null);
   const closeDraft = useCallback(() => setDraft(null), []);
 
@@ -40,24 +48,26 @@ export function ParticipantView({ session }: { session: Session }) {
   const drafted = find(draft?.stockId);
   const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
 
-  const list = useRef<HTMLDivElement>(null);
-  const back = useRef<HTMLDivElement>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), CONNECT_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // The server reports the market on every connection, so a report means one was made.
+  const warning = connected
+    ? null
+    : tradingOpen !== null
+      ? "Connection lost. Prices are not live. Reconnecting."
+      : slow
+        ? "Connecting. Prices are not live yet."
+        : null;
 
   function select(id: string) {
-    flushSync(() => {
-      setPickedId(id);
-      setDetail(true);
-    });
-    // The stylesheet shows the way back only where the company replaces the list.
-    if (getComputedStyle(back.current!).display === "none") return;
+    const takesOver = narrow();
+    open(id, takesOver);
+    if (!takesOver) return;
     heading.current!.focus({ preventScroll: true });
     window.scrollTo(0, 0);
-  }
-
-  function showList() {
-    flushSync(() => setDetail(false));
-    list.current!.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
   }
 
   const cancelOpen = (order: Order) => cancel({ stockId: order.stockId, orderId: order.id });
@@ -88,7 +98,7 @@ export function ParticipantView({ session }: { session: Session }) {
         </div>
         <div className={styles.offers}>
           <div ref={back} className={styles.back}>
-            <Button variant="secondary" onClick={showList}>
+            <Button variant="secondary" onClick={close}>
               Back to companies
             </Button>
           </div>
@@ -108,7 +118,7 @@ export function ParticipantView({ session }: { session: Session }) {
           )}
         </div>
         {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}
-        <div className={styles.ticket} onFocus={() => setDetail(true)}>
+        <div className={styles.ticket} onFocus={keep}>
           {selected ? (
             <OrderTicket
               company={selected}
@@ -141,10 +151,9 @@ export function ParticipantView({ session }: { session: Session }) {
           />
         </div>
       </div>
-      {/* The server reports the market on every connection, so a report means one was made. */}
-      {!connected && tradingOpen !== null && (
+      {warning && (
         <p className={styles.banner} role="alert">
-          Connection lost. Prices are not live. Reconnecting.
+          {warning}
         </p>
       )}
       {/* Outside both arrangements, so a change of width cannot remount it mid-send. */}
