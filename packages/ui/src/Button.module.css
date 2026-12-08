@@ -1,0 +1,56 @@
+.button {
+  composes: control from "./control.module.css";
+  position: relative;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+}
+
+.primary {
+  --control-bg: var(--accent);
+  --control-bg-hover: var(--accent-hover);
+  --control-bg-active: var(--accent-active);
+  --control-border: var(--accent);
+  --control-border-hover: var(--accent-hover);
+  --control-text: var(--bg-base);
+}
+
+.secondary {
+  font-weight: var(--weight-regular);
+}
+
+/* Pending keeps the button's own colors, so it does not read as unavailable. */
+.button.pending:disabled {
+  border-color: var(--control-border, var(--border-control));
+  background: var(--control-bg, transparent);
+  color: var(--control-text, var(--text-high));
+  cursor: progress;
+}
+
+/* A line running along the bottom edge, like a ticker tape. */
+.pending::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 33%;
+  height: var(--stroke-strong);
+  background: currentcolor;
+  animation: run 1.2s linear infinite;
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending::after {
+    width: 100%;
+    animation: none;
+  }
+}

@@ -1,0 +1,18 @@
+.badge {
+  display: inline-block;
+  padding: 0 var(--space-1);
+  border: var(--stroke) solid;
+  border-radius: var(--radius-control);
+  font-size: var(--size-caption);
+  line-height: var(--line-body);
+}
+
+.neutral {
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.warn {
+  border-color: var(--warn);
+  color: var(--warn);
+}

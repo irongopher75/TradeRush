@@ -1,0 +1,12 @@
+.card {
+  padding: var(--space-2);
+  border-radius: var(--radius-panel);
+  background: var(--bg-raised);
+}
+
+.title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}

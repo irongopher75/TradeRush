@@ -1,0 +1,20 @@
+const rupees = { style: "currency", currency: "INR" } as const;
+const money = new Intl.NumberFormat("en-IN", rupees);
+const signedMoney = new Intl.NumberFormat("en-IN", { ...rupees, signDisplay: "exceptZero" });
+const signedPercent = new Intl.NumberFormat("en-IN", {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "exceptZero",
+});
+const shares = new Intl.NumberFormat("en-IN");
+
+export const formatMoney = (amount: number): string => money.format(amount);
+
+/** For changes: +₹20.00, -₹20.00, ₹0.00. */
+export const formatSignedMoney = (amount: number): string => signedMoney.format(amount);
+
+/** Takes a fraction: 0.1 reads +10.00%. */
+export const formatSignedPercent = (fraction: number): string => signedPercent.format(fraction);
+
+export const formatShares = (quantity: number): string => shares.format(quantity);

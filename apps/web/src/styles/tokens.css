@@ -1,0 +1,47 @@
+/* The only file that holds raw colors and sizes. Everything else reads these. */
+:root {
+  color-scheme: dark;
+
+  --bg-base: #12161c;
+  --bg-raised: #1b212b;
+  --text-high: #e8ecf2;
+  --text-muted: #9aa6b8;
+  /* Primary actions, selection and focus only. */
+  --accent: #8fb4ff;
+  /* Gains and losses only. */
+  --gain: #3fbf7f;
+  --loss: #f0616d;
+  /* Disconnection and alerts. */
+  --warn: #e8a93a;
+
+  /* Derived. */
+  --accent-hover: #b4ccff;
+  --accent-active: #769ce8;
+  --surface-hover: #212936;
+  --surface-disabled: #222935;
+  /* Edges of things you can operate: at least 3:1 on both backgrounds. */
+  --border-control: #6b788e;
+  /* Decorative separators only. */
+  --border-subtle: #2e3745;
+
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --size-display: 32px;
+  --size-heading: 20px;
+  --size-body: 16px;
+  --size-caption: 14px;
+  --weight-regular: 400;
+  --weight-strong: 600;
+  --line-tight: 1.25;
+  --line-body: 1.5;
+
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-5: 48px;
+
+  --radius-control: 4px;
+  --radius-panel: 8px;
+  --stroke: 1px;
+  --stroke-strong: 2px;
+}

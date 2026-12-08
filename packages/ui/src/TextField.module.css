@@ -1,0 +1,38 @@
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.input {
+  composes: control from "./control.module.css";
+  width: 100%;
+  cursor: text;
+  --control-bg: var(--bg-base);
+  --control-bg-hover: var(--bg-base);
+  --control-bg-active: var(--bg-base);
+}
+
+.invalid {
+  --control-border: var(--warn);
+  --control-border-hover: var(--warn);
+}
+
+.hint,
+.error {
+  margin: 0;
+  font-size: var(--size-caption);
+}
+
+.hint {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--warn);
+}

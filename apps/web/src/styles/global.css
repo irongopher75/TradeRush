@@ -1,8 +1,77 @@
-* {
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) var(--bg-base);
+}
+
+/* Browsers without the standard scrollbar properties. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: var(--space-1);
+    height: var(--space-1);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg-base);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-control);
+    border-radius: var(--radius-control);
+  }
 }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  background: var(--bg-base);
+  color: var(--text-high);
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  line-height: var(--line-body);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 var(--space-2);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+h1 {
+  font-size: var(--size-display);
+}
+
+h2 {
+  font-size: var(--size-heading);
+}
+
+h3 {
+  font-size: var(--size-body);
+}
+
+small {
+  font-size: var(--size-caption);
 }

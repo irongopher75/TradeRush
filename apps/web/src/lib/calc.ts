@@ -1,0 +1,45 @@
+import type { Order, OrderSide, Portfolio, PriceLevel } from "@trade-rush/shared";
+
+/** Cash plus every share at its current price. `prices` must cover every company held. */
+export function portfolioValue(portfolio: Portfolio, prices: Record<string, number>): number {
+  return Object.entries(portfolio.holdings).reduce(
+    (total, [stockId, quantity]) => total + quantity * (prices[stockId] ?? 0),
+    portfolio.cash,
+  );
+}
+
+/** The change from `before` to `now`, as a fraction of `before`. */
+export function changeFrom(now: number, before: number): number {
+  return (now - before) / before;
+}
+
+/**
+ * The offers left once your own open orders are taken out, since you cannot trade with yourself.
+ * `side` is the side of your orders that sit in `levels`; `own` must be for the same company.
+ */
+export function withoutOwn(levels: PriceLevel[], own: Order[], side: OrderSide): PriceLevel[] {
+  const resting = own.filter((order) => order.side === side);
+  return levels
+    .map(({ price, quantity }) => ({
+      price,
+      quantity: resting
+        .filter((order) => order.price === price)
+        .reduce((left, order) => left - (order.quantity - order.filledQuantity), quantity),
+    }))
+    .filter((level) => level.quantity > 0);
+}
+
+/** What `quantity` shares would trade for against `levels`, which are ordered best first. */
+export function estimateFill(
+  levels: PriceLevel[],
+  quantity: number,
+): { filled: number; total: number } {
+  let filled = 0;
+  let total = 0;
+  for (const level of levels) {
+    const taken = Math.min(level.quantity, quantity - filled);
+    filled += taken;
+    total += taken * level.price;
+  }
+  return { filled, total };
+}
