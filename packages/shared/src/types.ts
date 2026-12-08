@@ -53,6 +53,8 @@ export interface Portfolio {
   id: string;
   cash: number;
   holdings: Record<string, number>;
+  /** Average price paid per share by stockId, 4 decimals. 0 when nothing is held. */
+  averageCost: Record<string, number>;
   /** Margin loan balance. Always 0 until Phase 6 introduces margin. */
   debt: number;
 }

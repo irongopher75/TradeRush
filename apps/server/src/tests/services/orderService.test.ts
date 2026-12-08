@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
+import * as entityRepo from "../../db/repositories/entityRepo.js";
+import { OrderRejected } from "../../domain/engine/rejection.js";
 import { OrderService } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
@@ -55,6 +57,26 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
     await expect(orders.submitOrder(order("alice", "buy", 5))).rejects.toThrow(/cannot afford/);
     expect(entities.get(ids.alice!).cash).toBe(1000);
+  });
+
+  it("rejects participant mistakes as OrderRejected", async () => {
+    const { orders, order, ids, stockId } = await setup();
+
+    await expect(orders.submitOrder(order("alice", "sell", 1, 100))).rejects.toThrow(OrderRejected);
+    await expect(orders.cancelOrder(stockId, "missing", ids.alice!)).rejects.toThrow(
+      new OrderRejected("No open order to cancel."),
+    );
+  });
+
+  it("persists the average price paid for both sides of a trade", async () => {
+    const { orders, order, ids, stockId } = await setup();
+    await orders.submitOrder(order("bob", "sell", 2, 90));
+    await orders.submitOrder(order("alice", "buy", 2, 90));
+
+    const stored = await entityRepo.loadAll();
+    const averageOf = (id: string) => stored.find((entity) => entity.id === id)?.averageCost[stockId];
+    expect(averageOf(ids.alice!)).toBe(90);
+    expect(averageOf(ids.bob!)).toBe(100);
   });
 
   it("lets only the owner cancel an order", async () => {

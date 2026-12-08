@@ -9,6 +9,12 @@ import {
   type Settlement,
 } from "../domain/entities/entity.js";
 import type { Order, Trade } from "../domain/engine/types.js";
+import { OrderRejected } from "../domain/engine/rejection.js";
+
+/** Indian grouping with paise, e.g. 1,00,000.00. */
+function money(amount: number): string {
+  return amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 
 /**
  * In-memory entity store, the hot path per CLAUDE.md. services/orderService.ts
@@ -54,8 +60,9 @@ export class EntityService {
       const available = availableTo(this.get(order.entityId), resting);
       if (!canAffordSell(available, order.stockId, order.quantity)) {
         const free = available.holdings[order.stockId] ?? 0;
-        throw new Error(
-          `Entity ${order.entityId} cannot sell ${order.quantity} of ${order.stockId}: ${free} available`,
+        const wanted = order.quantity.toLocaleString("en-IN");
+        throw new OrderRejected(
+          `You cannot sell ${wanted} shares: you have ${free.toLocaleString("en-IN")} free.`,
         );
       }
       return;
@@ -70,7 +77,9 @@ export class EntityService {
     const available = availableTo(this.get(entityId), resting);
     const cost = roundMoney(amount);
     if (!canAffordBuy(available, cost)) {
-      throw new Error(`Entity ${entityId} cannot afford order: available ${available.cash} < cost ${cost}`);
+      throw new OrderRejected(
+        `You cannot afford this order: ₹${money(cost)} needed, ₹${money(available.cash)} free.`,
+      );
     }
   }
 

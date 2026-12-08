@@ -1,6 +1,7 @@
 import type { Order, OrderBook, Trade } from "./types.js";
 import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from "../../config/constants.js";
 import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook.js";
+import { OrderRejected } from "./rejection.js";
 
 export interface MatchResult {
   book: OrderBook;
@@ -26,10 +27,11 @@ function isValidPrice(price: number | undefined): boolean {
 
 function assertValidOrder(order: Order): void {
   if (!Number.isInteger(order.quantity) || order.quantity <= 0 || order.quantity > MAX_ORDER_QUANTITY) {
-    throw new Error(`Order ${order.id} has invalid quantity: ${order.quantity}`);
+    const max = MAX_ORDER_QUANTITY.toLocaleString("en-IN");
+    throw new OrderRejected(`Enter a whole number of shares from 1 to ${max}.`);
   }
   if (order.type === "limit" && !isValidPrice(order.price)) {
-    throw new Error(`Limit order ${order.id} has invalid price: ${order.price}`);
+    throw new OrderRejected("Enter a price above ₹0, with at most two decimals.");
   }
 }
 

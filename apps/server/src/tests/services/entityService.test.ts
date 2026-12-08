@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { EntityService } from "../../services/entityService.js";
 import { createOrderBook } from "../../domain/engine/orderBook.js";
 import { matchIncomingOrder } from "../../domain/engine/matcher.js";
+import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { Order } from "../../domain/engine/types.js";
 
 function makeOrder(overrides: Partial<Order> & Pick<Order, "id" | "entityId" | "side" | "quantity">): Order {
@@ -26,6 +27,21 @@ describe("EntityService", () => {
 
     const overSell = makeOrder({ id: "o2", entityId: "seller", side: "sell", price: 100, quantity: 1 });
     expect(() => service.validateOrder(overSell)).toThrow(/cannot sell/);
+  });
+
+  it("words rejections for the participant, with no ids", () => {
+    const service = new EntityService();
+    service.register("trader", 100000);
+
+    const buy = makeOrder({ id: "o1", entityId: "trader", side: "buy", price: 1500, quantity: 100 });
+    expect(() => service.validateOrder(buy)).toThrow(
+      new OrderRejected("You cannot afford this order: ₹1,50,000.00 needed, ₹1,00,000.00 free."),
+    );
+
+    const sell = makeOrder({ id: "o2", entityId: "trader", side: "sell", price: 100, quantity: 1500 });
+    expect(() => service.validateOrder(sell)).toThrow(
+      new OrderRejected("You cannot sell 1,500 shares: you have 0 free."),
+    );
   });
 
   it("settleTrade rejects settling a trade against the same entity on both sides", () => {

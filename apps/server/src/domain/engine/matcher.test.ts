@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createOrderBook } from "./orderBook.js";
 import { cancelOrder, matchIncomingOrder } from "./matcher.js";
 import type { Order } from "./types.js";
+import { OrderRejected } from "./rejection.js";
 
 function makeOrder(overrides: Partial<Order> & Pick<Order, "id" | "side" | "quantity">): Order {
   return {
@@ -172,8 +173,8 @@ describe("matchIncomingOrder", () => {
     const zeroQty = makeOrder({ id: "buy-1", side: "buy", price: 100, quantity: 0, createdAt: 1 });
     const negativeQty = makeOrder({ id: "buy-2", side: "buy", price: 100, quantity: -5, createdAt: 1 });
 
-    expect(() => matchIncomingOrder(book, zeroQty, 1)).toThrow(/invalid quantity/);
-    expect(() => matchIncomingOrder(book, negativeQty, 1)).toThrow(/invalid quantity/);
+    expect(() => matchIncomingOrder(book, zeroQty, 1)).toThrow("Enter a whole number of shares from 1 to 10,00,000.");
+    expect(() => matchIncomingOrder(book, negativeQty, 1)).toThrow("Enter a whole number of shares from 1 to 10,00,000.");
   });
 
   it("rejects a limit order with a missing or non-positive price", () => {
@@ -182,9 +183,9 @@ describe("matchIncomingOrder", () => {
     const zeroPrice = makeOrder({ id: "buy-2", side: "buy", price: 0, quantity: 5, createdAt: 1 });
     const negativePrice = makeOrder({ id: "buy-3", side: "buy", price: -10, quantity: 5, createdAt: 1 });
 
-    expect(() => matchIncomingOrder(book, missingPrice, 1)).toThrow(/invalid price/);
-    expect(() => matchIncomingOrder(book, zeroPrice, 1)).toThrow(/invalid price/);
-    expect(() => matchIncomingOrder(book, negativePrice, 1)).toThrow(/invalid price/);
+    expect(() => matchIncomingOrder(book, missingPrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
+    expect(() => matchIncomingOrder(book, zeroPrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
+    expect(() => matchIncomingOrder(book, negativePrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
   });
 });
 
@@ -216,6 +217,6 @@ describe("matchIncomingOrder input and market remainder", () => {
     { quantity: 1, price: 100.005 },
   ])("rejects quantity $quantity at price $price", ({ quantity, price }) => {
     const order = makeOrder({ id: "buy-1", side: "buy", quantity, price });
-    expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(/invalid/);
+    expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(OrderRejected);
   });
 });

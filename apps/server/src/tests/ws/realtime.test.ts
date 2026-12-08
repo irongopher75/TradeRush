@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { Server as HttpServer } from "node:http";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Server as SocketIOServer } from "socket.io";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import { prisma } from "../../db/client.js";
@@ -88,6 +88,26 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(back.book).toEqual(await bobBook);
     expect(back.book.asks).toHaveLength(1);
     expect(back.trades.trades).toMatchObject([{ quantity: 5, price: 100 }]);
+  });
+
+  it("sends a participant their own mistake but never an internal error", async () => {
+    const bob = await join("bob");
+    const order = { side: "buy", type: "limit", price: 1, quantity: 1 };
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    expect(await send(bob.socket, "order:submit", null)).toEqual({
+      ok: false,
+      error: "Malformed order request.",
+    });
+    expect(logged).not.toHaveBeenCalled();
+
+    // No such stock: the database refuses the write.
+    expect(await send(bob.socket, "order:submit", { ...order, stockId: "no-such-stock" })).toEqual({
+      ok: false,
+      error: "Your order could not be placed. Try again.",
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 
   it("rejects malformed orders and cancels of someone else's order", async () => {

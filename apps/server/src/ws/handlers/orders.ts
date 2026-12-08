@@ -3,6 +3,7 @@ import type { CancelOrderPayload, OrderAck, SubmitOrderPayload } from "@trade-ru
 import type { OrderService } from "../../services/orderService.js";
 import type { EntityService } from "../../services/entityService.js";
 import type { Order } from "../../domain/engine/types.js";
+import { OrderRejected } from "../../domain/engine/rejection.js";
 import { broadcastBookUpdate, broadcastEntityUpdate, broadcastTrade } from "../../realtime/broadcast.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
@@ -30,7 +31,10 @@ export function registerOrderHandlers(
   socket: MarketSocket,
   deps: { orders: OrderService; entities: EntityService },
 ): void {
-  /** Rejects bad input and unbound connections, and turns thrown errors into a failed ack. */
+  /**
+   * Rejects bad input and unbound connections, and turns thrown errors into a failed ack. Only an
+   * OrderRejected message reaches the client; anything else is internal, so it is logged instead.
+   */
   async function handle<T>(
     payload: unknown,
     isValid: (value: unknown) => value is T,
@@ -40,11 +44,13 @@ export function registerOrderHandlers(
     const reply: OrderAck = typeof ack === "function" ? ack : () => undefined;
     const entityId = socket.data.entityId as string | undefined;
     try {
-      if (!entityId) throw new Error("This connection isn't bound to an entity.");
-      if (!isValid(payload)) throw new Error("Malformed order request.");
+      if (!entityId) throw new OrderRejected("This connection isn't bound to an entity.");
+      if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
       await run(payload, entityId, reply);
     } catch (error) {
-      reply({ ok: false, error: error instanceof Error ? error.message : "Order rejected." });
+      if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
+      console.error("Order request failed:", error);
+      reply({ ok: false, error: "Your order could not be placed. Try again." });
     }
   }
 

@@ -24,7 +24,7 @@ export function availableTo(entity: Entity, resting: Order[]): Entity {
 }
 
 export function createEntity(id: string, startingCash: number): Entity {
-  return { id, cash: startingCash, holdings: {}, debt: 0 };
+  return { id, cash: startingCash, holdings: {}, averageCost: {}, debt: 0 };
 }
 
 export function holdingOf(entity: Entity, stockId: string): number {
@@ -52,13 +52,17 @@ function applyFill(
   const notional = params.price * params.quantity;
   const signedQuantity = params.side === "buy" ? params.quantity : -params.quantity;
   const signedCash = params.side === "buy" ? -notional : notional;
+  const held = holdingOf(entity, params.stockId);
+  const quantity = held + signedQuantity;
+  // A buy re-weights the average (4 decimals, as stored); a sell keeps it until nothing is held.
+  let average = entity.averageCost[params.stockId] ?? 0;
+  if (params.side === "buy") average = Math.round(((held * average + notional) / quantity) * 10_000) / 10_000;
+  else if (quantity === 0) average = 0;
   return {
     ...entity,
     cash: roundMoney(entity.cash + signedCash),
-    holdings: {
-      ...entity.holdings,
-      [params.stockId]: holdingOf(entity, params.stockId) + signedQuantity,
-    },
+    holdings: { ...entity.holdings, [params.stockId]: quantity },
+    averageCost: { ...entity.averageCost, [params.stockId]: average },
   };
 }
 

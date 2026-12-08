@@ -99,6 +99,30 @@ describe("settleTrade", () => {
   });
 });
 
+describe("average price paid", () => {
+  it("averages the price paid across buys and keeps it on a sell", () => {
+    const buyer = { ...createEntity("b", 10_000), holdings: { s: 20 }, averageCost: { s: 100 } };
+    const seller = { ...createEntity("a", 0), holdings: { s: 100 }, averageCost: { s: 90 } };
+
+    const bought = settleTrade(buyer, seller, { stockId: "s", price: 130, quantity: 10 });
+    expect(bought.buyer.averageCost.s).toBe(110);
+    expect(bought.seller.averageCost.s).toBe(90);
+  });
+
+  it("clears the average when the last share is sold", () => {
+    const seller = { ...createEntity("a", 0), holdings: { s: 5 }, averageCost: { s: 90 } };
+    const result = settleTrade(createEntity("b", 1000), seller, { stockId: "s", price: 100, quantity: 5 });
+    expect(result.seller.averageCost.s).toBe(0);
+  });
+
+  it("keeps the average to 4 decimals, matching the database", () => {
+    const buyer = { ...createEntity("b", 1000), holdings: { s: 2 }, averageCost: { s: 100 } };
+    const seller = { ...createEntity("a", 0), holdings: { s: 1 } };
+    const result = settleTrade(buyer, seller, { stockId: "s", price: 101, quantity: 1 });
+    expect(result.buyer.averageCost.s).toBe(100.3333);
+  });
+});
+
 describe("money precision", () => {
   it("keeps cash to whole paise across repeated trades, matching the database", () => {
     let buyer = createEntity("buyer", 1000);

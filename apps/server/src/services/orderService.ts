@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { createOrderBook, insertResting } from "../domain/engine/orderBook.js";
 import { cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
+import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
 import { RECENT_TRADES_LIMIT } from "../config/constants.js";
@@ -68,7 +69,7 @@ export class OrderService {
     return this.enqueue(async () => {
       const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
       if (!order || order.entityId !== entityId) {
-        throw new Error(`No open order ${orderId} to cancel`);
+        throw new OrderRejected("No open order to cancel.");
       }
       await orderRepo.buildFillUpdate(order);
       this.books.set(stockId, updatedBook);

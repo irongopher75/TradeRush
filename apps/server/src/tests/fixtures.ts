@@ -28,9 +28,15 @@ export async function createMarket(traders: { name: string; cash: number; shares
   for (const { name, cash, shares } of traders) {
     const entity = await entityRepo.create(`${name}-${suffix}`, name, cash);
     if (shares > 0) {
-      await prisma.position.create({ data: { entityId: entity.id, stockId: stock.id, quantity: shares } });
+      await prisma.position.create({
+        data: { entityId: entity.id, stockId: stock.id, quantity: shares, averageCost: 100 },
+      });
     }
-    entities.hydrate({ ...entity, holdings: shares > 0 ? { [stock.id]: shares } : {} });
+    entities.hydrate({
+      ...entity,
+      holdings: shares > 0 ? { [stock.id]: shares } : {},
+      averageCost: shares > 0 ? { [stock.id]: 100 } : {},
+    });
     ids[name] = entity.id;
   }
 
