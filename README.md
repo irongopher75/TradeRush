@@ -48,7 +48,15 @@ pnpm --filter @trade-rush/server team:reset-pin "<team name>" <new 6-digit PIN>
 - Run the server in the same region as the database. Orders are confirmed at once and saved just
   after, in order. No order is refused for waiting.
 - Stop the server normally (Ctrl-C, or the host's stop, which sends SIGTERM), never `kill -9`. It
-  takes no more orders and saves what is still waiting first, for up to 20 seconds.
+  takes no more orders and saves what is still waiting first, for up to 20 seconds. The host must
+  wait at least **25 seconds** between its stop signal and a forced kill: on Fly set
+  `kill_timeout = 25` (or more), on Railway set `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=25` (or more).
+- Run **exactly one** server instance. A server takes a database lock as it starts and holds it
+  until it exits; a second one waits, logging "Another server holds the database", until the first
+  has stopped. So deploys must not overlap (Railway: overlap 0 seconds; Fly: one machine, no
+  bluegreen), and no health check may require the new server to answer before the old one stops,
+  or the deploy will wait on itself. If a server finds another one has taken the lock from it, it
+  exits at once.
 
 To retry a dry run, on a **test database only**, delete the `MarketState` row
 (`DELETE FROM "MarketState";`) and restart the server. The market is then closed and registration
