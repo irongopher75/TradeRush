@@ -49,9 +49,9 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const realNow = Date.now;
     let skew = 0;
     vi.spyOn(Date, "now").mockImplementation(() => realNow() + skew);
-    const write = prisma.$transaction.bind(prisma) as (writes: unknown) => Promise<unknown>;
-    vi.spyOn(prisma, "$transaction").mockImplementationOnce((async (writes: unknown) => {
-      const result = await write(writes);
+    const write = prisma.$queryRaw.bind(prisma) as (...query: unknown[]) => Promise<unknown>;
+    vi.spyOn(prisma, "$queryRaw").mockImplementationOnce((async (...query: unknown[]) => {
+      const result = await write(...query);
       skew = ORDER_TTL_MS + 1;
       return result;
     }) as never);
@@ -154,7 +154,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await orders.submitOrder(order("carol", "buy", 1, 100));
     const bookBefore = orders.getBook(stockId);
     const bobBefore = entities.get(ids.bob!);
-    const write = vi.spyOn(prisma, "$transaction");
+    const write = vi.spyOn(prisma, "$queryRaw");
     const crossing = order("bob", "sell", 2, 95);
 
     // The whole order, though part of it could first have traded with carol.
@@ -209,7 +209,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const { orders, order, entities, ids, stockId } = await setup();
     await orders.submitOrder(order("bob", "sell", 5, 100));
     const bookBefore = orders.getBook(stockId);
-    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(new Error("database down"));
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(new Error("database down"));
 
     await expect(orders.submitOrder(order("alice", "buy", 5, 100))).rejects.toThrow("database down");
     expect(orders.getBook(stockId)).toEqual(bookBefore);

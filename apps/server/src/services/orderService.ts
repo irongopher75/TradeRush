@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import {
@@ -17,9 +16,8 @@ import {
   ORDER_TTL_MS,
   RECENT_TRADES_LIMIT,
 } from "../config/constants.js";
-import { prisma } from "../db/client.js";
-import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
+import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
 
 export interface SettledTrade {
@@ -108,7 +106,7 @@ export class OrderService {
       if (!order || order.entityId !== entityId) {
         throw new OrderRejected(ORDER_NOT_OPEN);
       }
-      await orderRepo.buildFillUpdate(order);
+      await settlementRepo.saveCancel(order);
       this.books.set(stockId, updatedBook);
       return order;
     });
@@ -127,8 +125,8 @@ export class OrderService {
   /**
    * Matches and settles entirely in memory first, computing (but not yet
    * committing) every entity change, then writes the order plus every trade
-   * it generated as ONE Postgres transaction. The in-memory book and ledger
-   * are only updated after that transaction succeeds — so a database
+   * it generated as ONE Postgres statement. The in-memory book and ledger
+   * are only updated after that statement succeeds — so a database
    * failure midway through a multi-trade match leaves memory exactly as it
    * was, instead of ahead of what's actually durable.
    */
@@ -149,7 +147,6 @@ export class OrderService {
 
     const workingEntities = new Map<string, Entity>();
     const settledTrades: SettledTrade[] = [];
-    const dbWrites: Prisma.PrismaPromise<unknown>[] = [orderRepo.buildCreate(result.order)];
 
     for (const [index, trade] of result.trades.entries()) {
       // The engine's restingUpdates array is index-aligned with trades.
@@ -160,19 +157,16 @@ export class OrderService {
       const settlement = this.entities.planSettlement(trade, buyerEntityId, sellerEntityId, workingEntities);
       workingEntities.set(buyerEntityId, settlement.buyer);
       workingEntities.set(sellerEntityId, settlement.seller);
-
-      dbWrites.push(
-        tradeRepo.buildCreate(trade, buyerEntityId, sellerEntityId),
-        orderRepo.buildFillUpdate(counterpart),
-      );
       settledTrades.push({ trade, buyerEntityId, sellerEntityId });
     }
 
-    for (const entity of workingEntities.values()) {
-      dbWrites.push(...entityRepo.buildSave(entity, order.stockId));
-    }
-
-    await prisma.$transaction(dbWrites);
+    await settlementRepo.saveOrder({
+      order: result.order,
+      fills: settledTrades,
+      // Distinct: a resting order is only left part filled once the incoming one is used up.
+      counterparts: result.restingUpdates,
+      entities: [...workingEntities.values()],
+    });
 
     this.books.set(order.stockId, result.book);
     this.entities.commit(workingEntities.values());
