@@ -21,6 +21,7 @@ const portfolio: PortfolioSnapshot = {
   availableHoldings: { nexo: 5 },
   averageCost: { nexo: 90 },
   debt: 0,
+  saving: {},
 };
 const book: BookSnapshot = {
   stockId: "nexo",
@@ -299,5 +300,29 @@ describe("OrderTicket", () => {
     expect(shares()).toHaveValue("");
     expect(price()).toHaveValue("");
     expect(button("Buy")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("holds the ticket while your last order in this company is saving, saying how long", async () => {
+    setup({ saving: 3 });
+    await enter(shares(), "2");
+    await enter(price(), "90");
+
+    expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription(
+      "Your last order in Nexora is not saved yet. Wait about 3s.",
+    );
+  });
+
+  it("warns before review of an order that would cross your own, as the server words it", async () => {
+    setup({ ownOrders: [own("nexo", "sell", 101, 2), own("nexo", "sell", 99, 1), own("crst", "sell", 50, 1)] });
+    await enter(shares(), "2");
+    await enter(price(), "100");
+
+    expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription(
+      "This would cross your own order at ₹99.00 — cancel that one first.",
+    );
+    await enter(price(), "98");
+    expect(review()).toBeEnabled();
   });
 });

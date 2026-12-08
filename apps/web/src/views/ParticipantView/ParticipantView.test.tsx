@@ -28,6 +28,7 @@ const portfolio: PortfolioSnapshot = {
   availableHoldings: { nexo: 20 },
   averageCost: { nexo: 150, crst: 0 },
   debt: 0,
+  saving: {},
 };
 const resting: Order = {
   id: "o1",
@@ -393,6 +394,26 @@ describe("ParticipantView", () => {
     expect(within(screen.getByRole("dialog")).getByRole("alert")).toHaveTextContent(
       "You cannot afford this order.",
     );
+  });
+
+  it("holds a stock still saving after 400ms, leaving the others usable, until it is saved", async () => {
+    setup({ ...live, openOrders: [resting] });
+    const cancelCrest = () => screen.getByRole("button", { name: /^Cancel buy order for Crest/ });
+    await update({ portfolio: { ...portfolio, saving: { crst: 3000 } } });
+    expect(cancelCrest()).toBeEnabled();
+
+    await waitFor(() => expect(cancelCrest()).toBeDisabled(), { timeout: 1000 });
+    await userEvent.type(screen.getByLabelText("Shares"), "1");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    expect(review()).toBeEnabled();
+    await userEvent.click(companyRow("Crest"));
+    await userEvent.type(screen.getByLabelText("Shares"), "1");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "80");
+    expect(review()).toHaveAccessibleDescription(/^Your last order in Crest is not saved yet\. Wait about \ds\.$/);
+
+    await update({ portfolio: { ...portfolio, saving: {} } });
+    expect(cancelCrest()).toBeEnabled();
+    expect(review()).toBeEnabled();
   });
 
   it("estimates a market order from the company's offers, without your own", async () => {

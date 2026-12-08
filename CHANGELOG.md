@@ -30,4 +30,6 @@ tokens and shared controls, and a one-way market opening switch. No order is ref
 each is confirmed from memory at once and saved just after, in order, in one database statement,
 by a write queue that retries until it succeeds. Stop the server normally (never `kill -9`) so
 pending writes are saved.
-A limit order that would cross its sender's own resting order is refused.
+A limit order that would cross its sender's own resting order is refused, and the ticket says so before review.
+While an order is still being saved after 0.4s, its stock shows a "Saving" countdown in My shares
+and Open orders, and further orders and cancels on it wait; the server itself never holds them.

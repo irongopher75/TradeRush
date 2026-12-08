@@ -96,6 +96,11 @@ export interface BookSnapshot {
 export interface PortfolioSnapshot extends Portfolio {
   availableCash: number;
   availableHoldings: Record<string, number>;
+  /**
+   * By stockId, about how many ms until this entity's last order touching it is saved. Only
+   * stocks with something unsaved appear.
+   */
+  saving: Record<string, number>;
 }
 
 export interface SubmitOrderPayload {

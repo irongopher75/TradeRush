@@ -18,6 +18,7 @@ import {
   noMarket,
   offersFor,
   quoteOrder,
+  selfCross,
   shortfall,
 } from "../../lib/order";
 import styles from "./OrderTicket.module.css";
@@ -35,6 +36,8 @@ export interface OrderTicketProps {
   /** Null until the server has said. */
   tradingOpen: boolean | null;
   connected: boolean;
+  /** Seconds until your last order in this company is saved, from `useSaving`. */
+  saving?: number;
   onReview: (draft: SubmitOrderPayload) => void;
 }
 
@@ -69,6 +72,7 @@ function Ticket({
   portfolio,
   tradingOpen,
   connected,
+  saving,
   onReview,
 }: OrderTicketProps) {
   const [side, setSide] = useState<OrderSide>("buy");
@@ -105,13 +109,17 @@ function Ticket({
         ? "Checking whether trading is open."
         : !portfolio
           ? LOADING_PORTFOLIO
-          : !typedQuantity
+          : saving !== undefined
+            ? `Your last order in ${company.name} is not saved yet. Wait about ${saving}s.`
+            : !typedQuantity
             ? "Enter the number of shares."
             : type === "limit" && !typedPrice
               ? "Enter a price per share."
               : undefined;
   const noOffersForIt = type === "market" && Boolean(marketBlock);
-  const blocked = Boolean(reason || short) || noOffersForIt || !draft;
+  // Said before review, so a placed order is not refused for it.
+  const crossing = draft ? selfCross(draft, ownOrders) : undefined;
+  const blocked = Boolean(reason || short || crossing) || noOffersForIt || !draft;
 
   const quantityError = typedQuantity && !quantity ? BAD_QUANTITY : short?.message;
   const priceError =
@@ -119,7 +127,7 @@ function Ticket({
       ? Number(typedPrice) > MAX_ORDER_PRICE
         ? `The highest price is ${formatMoney(MAX_ORDER_PRICE)}.`
         : BAD_PRICE
-      : undefined;
+      : crossing;
   // Why the button is shut: the ticket's own reason, and what is wrong in a field.
   const describedBy = [
     reason ? reasonId : noOffersForIt && marketNote ? marketId : undefined,

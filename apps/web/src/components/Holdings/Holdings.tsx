@@ -1,4 +1,4 @@
-import { Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { Badge, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
 import { trendOf, type HoldingRow } from "../../lib/calc";
 import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
@@ -12,18 +12,23 @@ export interface HoldingsProps {
   rows: HoldingRow[] | null;
   /** The companies could not be loaded, so there will be no rows until they are. */
   failed?: boolean;
+  /** By stockId, the seconds until your last order in it is saved, from `useSaving`. */
+  saving?: Record<string, number>;
 }
 
 const FIGURES = ["Shares", "Average paid", "Value now", "Gain or loss"];
 const WAITING_ROWS = 3;
 
-function Row({ row }: { row: HoldingRow }) {
+function Row({ row, saving }: { row: HoldingRow; saving: number | undefined }) {
   // A trade changes the shares, which is no gain or loss, so only a price move flashes.
   const flash = useFlash(row.value, String(row.quantity));
   return (
     <tr role="row">
       <th role="rowheader" scope="row">
         {row.name}
+        <span className={ledger.saving} data-shown={saving !== undefined}>
+          <Badge tone="warn">Saving {saving ?? 1}s</Badge>
+        </span>
       </th>
       <td role="cell" data-label="Shares">
         <span data-figure>{formatShares(row.quantity)}</span>
@@ -43,7 +48,7 @@ function Row({ row }: { row: HoldingRow }) {
   );
 }
 
-function Table({ rows, failed }: HoldingsProps) {
+function Table({ rows, failed, saving = {} }: HoldingsProps) {
   // Not an alert: the company list has announced the failure already.
   if (!rows && failed) {
     return (
@@ -68,7 +73,7 @@ function Table({ rows, failed }: HoldingsProps) {
       </thead>
       <tbody role="rowgroup">
         {rows
-          ? rows.map((row) => <Row key={row.stockId} row={row} />)
+          ? rows.map((row) => <Row key={row.stockId} row={row} saving={saving[row.stockId]} />)
           : Array.from({ length: WAITING_ROWS }, (_, index) => (
               <tr key={index} role="row">
                 <th role="rowheader" scope="row">

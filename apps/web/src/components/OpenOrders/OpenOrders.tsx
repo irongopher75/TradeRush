@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ORDER_NOT_OPEN, type Company, type Order } from "@trade-rush/shared";
-import { Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { formatMoney, formatShares } from "../../lib/format";
 import type { OrderResult } from "../../lib/socketClient";
@@ -13,6 +13,8 @@ export interface OpenOrdersProps {
   /** Empty until they load. */
   companies: Company[];
   connected: boolean;
+  /** By stockId, the seconds until your last order in it is saved, from `useSaving`. */
+  saving?: Record<string, number>;
   onCancel: (order: Order) => Promise<OrderResult>;
 }
 
@@ -42,6 +44,8 @@ interface RowProps {
   order: Order;
   name: string | undefined;
   connected: boolean;
+  /** Seconds until your last order in this company is saved; it cannot be cancelled until then. */
+  saving: number | undefined;
   error: string | undefined;
   /** Resolves to whether the server agreed. */
   onCancel: (order: Order) => Promise<boolean>;
@@ -49,7 +53,7 @@ interface RowProps {
   elsewhere: () => HTMLElement | null;
 }
 
-function Row({ order, name, connected, error, onCancel, elsewhere }: RowProps) {
+function Row({ order, name, connected, saving, error, onCancel, elsewhere }: RowProps) {
   const [pending, setPending] = useState(false);
   const rowRef = useFocusRescue(elsewhere);
   const price = priceOf(order);
@@ -64,6 +68,9 @@ function Row({ order, name, connected, error, onCancel, elsewhere }: RowProps) {
     <tr ref={rowRef} role="row">
       <th role="rowheader" scope="row">
         {name ?? placeholder}
+        <span className={ledger.saving} data-shown={saving !== undefined}>
+          <Badge tone="warn">Saving {saving ?? 1}s</Badge>
+        </span>
       </th>
       <td role="cell" data-label="Side" className={ledger.words}>
         <span>{SIDES[order.side]}</span>
@@ -80,7 +87,7 @@ function Row({ order, name, connected, error, onCancel, elsewhere }: RowProps) {
         <Button
           variant="secondary"
           pending={pending}
-          disabled={!connected}
+          disabled={!connected || saving !== undefined}
           aria-label={`Cancel ${order.side} order for ${name ?? "this company"} at ${price}`}
           onClick={cancel}
         >
@@ -96,11 +103,11 @@ function Row({ order, name, connected, error, onCancel, elsewhere }: RowProps) {
   );
 }
 
-type TableProps = Pick<OpenOrdersProps, "orders" | "companies" | "connected"> & {
+type TableProps = Pick<OpenOrdersProps, "orders" | "companies" | "connected" | "saving"> & {
   failures: Record<string, Failure>;
 } & Pick<RowProps, "onCancel" | "elsewhere">;
 
-function Table({ orders, companies, connected, failures, onCancel, elsewhere }: TableProps) {
+function Table({ orders, companies, connected, saving = {}, failures, onCancel, elsewhere }: TableProps) {
   if (orders?.length === 0) return <p className={ledger.empty}>No open orders.</p>;
 
   return (
@@ -132,6 +139,7 @@ function Table({ orders, companies, connected, failures, onCancel, elsewhere }: 
               order={order}
               name={nameOf(companies, order)}
               connected={connected}
+              saving={saving[order.stockId]}
               error={failures[order.id]?.error}
               onCancel={onCancel}
               elsewhere={elsewhere}
@@ -179,7 +187,7 @@ function Notice({ message, onDismiss, elsewhere }: NoticeProps) {
   );
 }
 
-export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrdersProps) {
+export function OpenOrders({ orders, companies, connected, saving, onCancel }: OpenOrdersProps) {
   // By order id, and kept here rather than in the row: an order can fill and leave the list before
   // the answer to its cancel arrives, and a vanished row would read as cancelled.
   const [failures, setFailures] = useState<Record<string, Failure>>({});
@@ -217,6 +225,7 @@ export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrder
         orders={orders}
         companies={companies}
         connected={connected}
+        saving={saving}
         failures={failures}
         onCancel={cancel}
         elsewhere={toHeading}

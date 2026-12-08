@@ -36,6 +36,11 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     }
   });
 
+  // The hold on a stock in the participant's screen lifts when this arrives.
+  deps.orders.onSaved((entityId) =>
+    io.to(entityRoom(entityId)).emit("portfolio:update", deps.orders.portfolio(entityId)),
+  );
+
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
     socket.join([roleRoom(role), entityRoom(entityId)]);

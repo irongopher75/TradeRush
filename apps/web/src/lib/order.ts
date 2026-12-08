@@ -1,11 +1,12 @@
 /** What the order ticket and its confirm step both need to know about an order. */
-import type {
-  BookSnapshot,
-  Order,
-  OrderSide,
-  PortfolioSnapshot,
-  PriceLevel,
-  SubmitOrderPayload,
+import {
+  selfCrossMessage,
+  type BookSnapshot,
+  type Order,
+  type OrderSide,
+  type PortfolioSnapshot,
+  type PriceLevel,
+  type SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { estimateFill, toPaise, withoutOwn } from "./calc";
 import { formatMoney, formatShares } from "./format";
@@ -88,4 +89,19 @@ export function shortfall(
     message: "You do not have enough cash free for this at the current offers.",
     figures: `You need about ${needed} and have ${free} free.`,
   };
+}
+
+/**
+ * The server's refusal of a limit order that would reach one of your own resting orders in this
+ * company, if it would, naming the one it would reach first. `ownOrders` may span every company.
+ */
+export function selfCross(order: SubmitOrderPayload, ownOrders: Order[]): string | undefined {
+  if (order.type !== "limit") return undefined;
+  const reached = ownOrders
+    .filter(({ stockId, side, price }) =>
+      stockId === order.stockId && side !== order.side &&
+      (order.side === "buy" ? price! <= order.price! : price! >= order.price!))
+    .map(({ price }) => price!);
+  if (reached.length === 0) return undefined;
+  return selfCrossMessage(order.side === "buy" ? Math.min(...reached) : Math.max(...reached));
 }

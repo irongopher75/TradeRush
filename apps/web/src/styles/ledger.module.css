@@ -45,6 +45,18 @@
   font-weight: var(--weight-strong);
 }
 
+/*
+ * Under each company's name, always taking its room, so nothing moves when it shows. Not
+ * announced: a screen reader reads it with the row.
+ */
+.saving {
+  display: block;
+}
+
+.saving[data-shown="false"] {
+  visibility: hidden;
+}
+
 /* A column of words, not figures. */
 .table .words {
   text-align: left;

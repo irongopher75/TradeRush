@@ -98,3 +98,38 @@ describe("WriteQueue", () => {
     expect(await stuck).toBe(2);
   });
 });
+
+describe("WriteQueue keys", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("counts unsaved writes per key, estimates the wait, and reports a key once all its writes are saved", async () => {
+    const { write, releaseNext } = gated();
+    const saved: string[] = [];
+    const queue = new WriteQueue(write);
+    queue.onSaved = (key) => saved.push(key);
+    queue.push("a", ["me:x", "them:x"]);
+    queue.push("b", ["me:y"]);
+    queue.push("c", ["me:x"]);
+
+    // Writes up to and including each key's last, at the starting estimate of 200ms each.
+    expect([queue.waitMs("me:x"), queue.waitMs("them:x"), queue.waitMs("me:y"), queue.waitMs("no:z")])
+      .toEqual([600, 200, 400, 0]);
+
+    await vi.advanceTimersByTimeAsync(100);
+    releaseNext();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toEqual(["them:x"]);
+    expect(queue.waitMs("them:x")).toBe(0);
+    // One write took 100ms, which pulls the estimate down.
+    expect(queue.waitMs("me:x")).toBeLessThan(400);
+    expect(queue.waitMs("me:x")).toBeGreaterThan(0);
+
+    releaseNext();
+    await vi.advanceTimersByTimeAsync(0);
+    releaseNext();
+    await queue.flush();
+    expect(saved).toEqual(["them:x", "me:y", "me:x"]);
+    expect(queue.waitMs("me:x")).toBe(0);
+  });
+});

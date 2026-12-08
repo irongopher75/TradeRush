@@ -75,4 +75,15 @@ describe("Holdings", () => {
     expect(screen.getByText("You hold no shares.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
+
+  it("marks only the stocks still saving, holding every row's room for the mark", () => {
+    render(<Holdings rows={rows} saving={{ apex: 3 }} />);
+
+    const mark = within(row("Apex")).getByText("Saving 3s");
+    expect(mark.parentElement).toHaveAttribute("data-shown", "true");
+    expect(within(row("Nexora")).getByText("Saving 1s").parentElement).toHaveAttribute(
+      "data-shown",
+      "false",
+    );
+  });
 });

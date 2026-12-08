@@ -201,4 +201,17 @@ describe("OpenOrders", () => {
 
     expect(title()).toHaveFocus();
   });
+
+  it("holds Cancel on a company still saving, showing how long, and leaves the others", () => {
+    const other: Order = { ...order, id: "o3", stockId: "crst", price: 80 };
+    setup({
+      orders: [order, other],
+      companies: [...companies, { id: "crst", name: "Crest" } as Company],
+      saving: { nexo: 2 },
+    });
+
+    expect(cancelBuy()).toBeDisabled();
+    expect(within(rows()[0]!).getByText("Saving 2s").parentElement).toHaveAttribute("data-shown", "true");
+    expect(screen.getByRole("button", { name: "Cancel buy order for Crest at ₹80.00" })).toBeEnabled();
+  });
 });

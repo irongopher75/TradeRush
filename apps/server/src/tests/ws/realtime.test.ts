@@ -283,6 +283,30 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     }
   });
 
+  it("marks a stock as saving for both sides of a trade, and says when it is saved", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const bob = await join("bob");
+    const terms = { stockId, type: "limit", price: 100, quantity: 1 };
+    await send(bob.socket, "order:submit", { ...terms, side: "sell" });
+    await market!.orders.flush();
+
+    const updates = [alice, bob].map(({ socket }) => {
+      const seen: PortfolioSnapshot[] = [];
+      socket.on("portfolio:update", (portfolio: PortfolioSnapshot) => seen.push(portfolio));
+      return seen;
+    });
+    await send(alice.socket, "order:submit", { ...terms, side: "buy" });
+    await market!.orders.flush();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+
+    for (const seen of updates) {
+      // The first ones may still be about bob's offer being saved.
+      expect(seen.some((portfolio) => portfolio.saving[stockId]! > 0)).toBe(true);
+      expect(seen.at(-1)!.saving).toEqual({});
+    }
+  });
+
   it("ignores an unsubscribe that does not name a stock", async () => {
     const bob = await join("bob");
     // An object with no string form would throw if turned into a room name.

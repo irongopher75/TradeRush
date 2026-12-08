@@ -16,6 +16,9 @@ import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
 import { WriteQueue } from "./writeQueue.js";
 
+/** What the write queue counts unsaved writes by: one entity's position in one stock. */
+const savingKey = (entityId: string, stockId: string) => `${entityId}:${stockId}`;
+
 export interface SettledTrade {
   trade: Trade;
   buyerEntityId: string;
@@ -62,7 +65,17 @@ export class OrderService {
   portfolio(entityId: string): PortfolioSnapshot {
     const entity = this.entities.get(entityId);
     const { cash, holdings } = availableTo(entity, this.restingOrders());
-    return { ...entity, availableCash: cash, availableHoldings: holdings };
+    const saving: Record<string, number> = {};
+    for (const stockId of this.books.keys()) {
+      const waitMs = this.writes.waitMs(savingKey(entityId, stockId));
+      if (waitMs > 0) saving[stockId] = waitMs;
+    }
+    return { ...entity, availableCash: cash, availableHoldings: holdings, saving };
+  }
+
+  /** Called with an entity once a stock of theirs has nothing left unsaved. */
+  onSaved(listener: (entityId: string) => void): void {
+    this.writes.onSaved = (key) => listener(key.slice(0, key.lastIndexOf(":")));
   }
 
   recentTrades(stockId: string): Trade[] {
@@ -99,7 +112,7 @@ export class OrderService {
       throw new OrderRejected(ORDER_NOT_OPEN);
     }
     this.books.set(stockId, updatedBook);
-    this.writes.push({ cancelled: order });
+    this.writes.push({ cancelled: order }, [savingKey(entityId, stockId)]);
     return order;
   }
 
@@ -150,6 +163,8 @@ export class OrderService {
       order.stockId,
       [...this.recentTrades(order.stockId), ...result.trades].slice(-RECENT_TRADES_LIMIT),
     );
+    // The sender and everyone filled against: each now holds something unsaved in this stock.
+    const keys = [order.entityId, ...workingEntities.keys()].map((id) => savingKey(id, order.stockId));
     this.writes.push({
       placed: {
         order: result.order,
@@ -158,7 +173,7 @@ export class OrderService {
         counterparts: result.restingUpdates,
         entities: [...workingEntities.values()],
       },
-    });
+    }, keys);
 
     return { order: result.order, trades: settledTrades };
   }

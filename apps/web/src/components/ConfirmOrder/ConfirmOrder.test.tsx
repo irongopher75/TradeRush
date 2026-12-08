@@ -29,6 +29,7 @@ const portfolio: PortfolioSnapshot = {
   availableHoldings: { nexo: 5 },
   averageCost: { nexo: 90 },
   debt: 0,
+  saving: {},
 };
 const offers = (ask: number, bid = 95, quantity = 10): BookSnapshot => ({
   stockId: "nexo",

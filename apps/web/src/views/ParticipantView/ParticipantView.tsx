@@ -11,6 +11,7 @@ import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
 import { useCompanyHistory } from "../../hooks/useCompanyHistory";
 import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
+import { useSaving } from "../../hooks/useSaving";
 import { useSocket } from "../../hooks/useSocket";
 import { holdingRows } from "../../lib/calc";
 import { countShares } from "../../lib/order";
@@ -31,6 +32,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const error = useStore(marketStore, (state) => state.error);
   const prices = usePrices();
   const { portfolio, openOrders, priced, value } = usePortfolio();
+  const saving = useSaving();
 
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
@@ -161,6 +163,7 @@ export function ParticipantView({ session }: { session: Session }) {
               portfolio={portfolio}
               tradingOpen={tradingOpen}
               connected={connected}
+              saving={saving[selected.id]}
               onReview={setDraft}
             />
           ) : (
@@ -175,6 +178,7 @@ export function ParticipantView({ session }: { session: Session }) {
           <Holdings
             rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
             failed={error !== null}
+            saving={saving}
           />
         </div>
         <div data-live={connected}>
@@ -182,6 +186,7 @@ export function ParticipantView({ session }: { session: Session }) {
             orders={openOrders}
             companies={companies ?? []}
             connected={connected}
+            saving={saving}
             onCancel={cancelOpen}
           />
         </div>
