@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../client.js";
 import type { Entity } from "../../domain/entities/entity.js";
 
-function toDomainEntity(row: {
+export function toDomainEntity(row: {
   id: string;
   cash: { toNumber(): number };
   debt: { toNumber(): number };

@@ -1,4 +1,15 @@
 import { MARKET_POLL_MS } from "../config/constants.js";
+import * as stockRepo from "../db/repositories/stockRepo.js";
+import { COMPANIES } from "../domain/market/stocks.js";
+
+/** Lists the six companies once. Writes nothing and returns false if any is already there. */
+export async function seedCompanies(
+  repo: Pick<typeof stockRepo, "anyExists" | "insert"> = stockRepo,
+): Promise<boolean> {
+  if (await repo.anyExists(COMPANIES.map((company) => company.symbol))) return false;
+  await repo.insert(COMPANIES);
+  return true;
+}
 
 /**
  * Caches the one-way market opening switch so the order path never waits on the

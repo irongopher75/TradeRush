@@ -19,6 +19,31 @@ export interface Company {
   openingPrice: number;
 }
 
+export type Role = "participant" | "bank" | "regulator" | "bigscreen" | "admin";
+
+export interface AuthRequest {
+  teamName: string;
+  pin: string;
+}
+
+export interface Session {
+  token: string;
+  teamName: string;
+  role: Role;
+}
+
+export interface NameStatus {
+  taken: boolean;
+  registrationOpen: boolean;
+}
+
+/** What a session token says about its holder. */
+export interface TokenClaims {
+  entityId: string;
+  role: Role;
+  teamName: string;
+}
+
 export interface Order {
   id: string;
   entityId: string;

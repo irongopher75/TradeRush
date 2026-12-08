@@ -1,0 +1,194 @@
+import { randomUUID } from "node:crypto";
+import jwt from "jsonwebtoken";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Company, TokenClaims } from "@trade-rush/shared";
+import { prisma } from "../../db/client.js";
+import * as entityRepo from "../../db/repositories/entityRepo.js";
+import * as stockRepo from "../../db/repositories/stockRepo.js";
+import { AuthService, signToken, verifyToken } from "../../services/authService.js";
+import { EntityService } from "../../services/entityService.js";
+import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+
+const SECRET = "test-secret";
+const claims: TokenClaims = { entityId: "e1", role: "participant", teamName: "Team" };
+
+describe("tokens", () => {
+  it("round-trips the claims and nothing else", () => {
+    expect(verifyToken(signToken(claims, SECRET), SECRET)).toEqual(claims);
+  });
+
+  it("lasts four hours", () => {
+    const payload = jwt.decode(signToken(claims, SECRET)) as { iat: number; exp: number };
+    expect(payload.exp - payload.iat).toBe(4 * 60 * 60);
+  });
+
+  it("rejects a tampered token", () => {
+    expect(() => verifyToken(signToken(claims, "other"), SECRET)).toThrow();
+  });
+
+  it("rejects an unsigned or differently signed token", () => {
+    expect(() => verifyToken(jwt.sign(claims, "", { algorithm: "none" }), SECRET)).toThrow();
+    expect(() => verifyToken(jwt.sign(claims, SECRET, { algorithm: "HS512" }), SECRET)).toThrow();
+  });
+});
+
+describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
+  let market: Awaited<ReturnType<typeof createMarket>>;
+  let company: Company;
+  let entities: EntityService;
+  let auth: AuthService;
+  let companies: Company[];
+  let open: boolean;
+  let name: string;
+
+  beforeAll(async () => {
+    market = await createMarket([]);
+    company = {
+      id: market.stockId,
+      symbol: "TEST",
+      name: "Test stock",
+      sector: "Test",
+      risk: "low",
+      profile: "Test stock",
+      openingPrice: 100,
+    };
+  }, NETWORK_TIMEOUT_MS);
+
+  beforeEach(() => {
+    name = `Team ${randomUUID().slice(0, 8)}`;
+    open = true;
+    companies = [company];
+    entities = new EntityService();
+    auth = new AuthService({
+      entities,
+      secret: SECRET,
+      isRegistrationOpen: async () => open,
+      listCompanies: async () => companies,
+    });
+  });
+
+  afterEach(async () => {
+    const users = await prisma.user.findMany({ where: { teamCode: { startsWith: name.toLowerCase() } } });
+    const ids = users.flatMap((user) => (user.entityId ? [user.entityId] : []));
+    await prisma.user.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
+    await prisma.position.deleteMany({ where: { entityId: { in: ids } } });
+    await prisma.entity.deleteMany({ where: { id: { in: ids } } });
+  }, NETWORK_TIMEOUT_MS);
+
+  afterAll(async () => {
+    await market?.cleanup();
+  }, NETWORK_TIMEOUT_MS);
+
+  it("creates a funded entity that is usable at once", async () => {
+    const session = await auth.register({ teamName: `  ${name} `, pin: "123456" });
+    expect(session).toMatchObject({ teamName: name, role: "participant" });
+    const { entityId } = verifyToken(session.token, SECRET);
+    expect(entities.get(entityId)).toMatchObject({
+      cash: 80000,
+      holdings: { [company.id]: 20 },
+      averageCost: { [company.id]: 100 },
+    });
+  });
+
+  it("stores a salted hash, never the PIN", async () => {
+    await auth.register({ teamName: name, pin: "123456" });
+    await auth.register({ teamName: `${name}2`, pin: "123456" });
+    const users = await prisma.user.findMany({ where: { teamCode: { startsWith: name.toLowerCase() } } });
+    const [first, second] = users.map((user) => user.pinHash);
+    expect(first).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+    expect(first).not.toBe(second);
+  });
+
+  it("treats names as equal ignoring case and outer spaces, even when simultaneous", async () => {
+    const results = await Promise.allSettled([
+      auth.register({ teamName: name, pin: "123456" }),
+      auth.register({ teamName: ` ${name.toUpperCase()}`, pin: "654321" }),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.find((r) => r.status === "rejected")?.reason).toMatchObject({
+      status: 409,
+      message: "This name is taken. Enter its PIN to log in, or choose another name.",
+    });
+    // The loser's entity is rolled back with its user.
+    expect(await prisma.entity.count({ where: { name: { equals: name, mode: "insensitive" } } })).toBe(1);
+  });
+
+  it("refuses registration once trading opens but still logs in", async () => {
+    await auth.register({ teamName: name, pin: "123456" });
+    open = false;
+    await expect(auth.register({ teamName: `${name}2`, pin: "123456" })).rejects.toMatchObject({
+      status: 403,
+      message: "Registration is closed.",
+    });
+    await expect(auth.login({ teamName: ` ${name.toUpperCase()} `, pin: "123456" })).resolves.toMatchObject({
+      role: "participant",
+      teamName: name,
+    });
+    await expect(auth.login({ teamName: name, pin: "000000" })).rejects.toMatchObject({
+      status: 401,
+      message: "Wrong team name or PIN.",
+    });
+    await expect(auth.login({ teamName: `${name}x`, pin: "123456" })).rejects.toMatchObject({
+      status: 401,
+      message: "Wrong team name or PIN.",
+    });
+  });
+
+  it("rejects a badly shaped name or PIN", async () => {
+    const bad = { status: 400, message: "Use a name of 2 to 24 characters and a 6-digit PIN." };
+    const requests = [
+      { teamName: " a ", pin: "123456" },
+      { teamName: "a".repeat(25), pin: "123456" },
+      { teamName: "bad\u0000name", pin: "123456" },
+      { teamName: name, pin: "12345" },
+      { teamName: name, pin: "1234567" },
+      { teamName: name, pin: "12345a" },
+      { teamName: name, pin: 123456 as unknown as string },
+      { teamName: undefined as unknown as string, pin: "123456" },
+    ];
+    for (const request of requests) {
+      await expect(auth.register(request)).rejects.toMatchObject(bad);
+      await expect(auth.login(request)).rejects.toMatchObject(bad);
+    }
+  });
+
+  it("refuses to register before the companies are seeded", async () => {
+    companies = [];
+    await expect(auth.register({ teamName: name, pin: "123456" })).rejects.toMatchObject({
+      status: 503,
+      message: "The market is not set up yet.",
+    });
+  });
+
+  it("says whether a name is taken and registration open", async () => {
+    await expect(auth.nameStatus(name)).resolves.toEqual({ taken: false, registrationOpen: true });
+    await auth.register({ teamName: name, pin: "123456" });
+    open = false;
+    await expect(auth.nameStatus(` ${name.toUpperCase()}`)).resolves.toEqual({
+      taken: true,
+      registrationOpen: false,
+    });
+    await expect(auth.nameStatus("a")).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("resets a forgotten PIN", async () => {
+    await auth.register({ teamName: name, pin: "123456" });
+    await auth.resetPin(name.toUpperCase(), "222222");
+    await expect(auth.login({ teamName: name, pin: "222222" })).resolves.toMatchObject({ teamName: name });
+    await expect(auth.login({ teamName: name, pin: "123456" })).rejects.toMatchObject({ status: 401 });
+    await expect(auth.resetPin(`${name}x`, "222222")).rejects.toThrow(/No team named/);
+    await expect(auth.resetPin(name, "22")).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("survives a restart", async () => {
+    const { token } = await auth.register({ teamName: name, pin: "123456" });
+    const { entityId } = verifyToken(token, SECRET);
+    const reloaded = (await entityRepo.loadAll()).find((e) => e.id === entityId);
+    expect(reloaded).toEqual(entities.get(entityId));
+  });
+
+  it("reads stored companies with plain numbers", async () => {
+    const stored = (await stockRepo.findAll()).find((c) => c.id === company.id);
+    expect(stored).toEqual({ ...company, symbol: expect.stringMatching(/^TEST-/) });
+  });
+});
