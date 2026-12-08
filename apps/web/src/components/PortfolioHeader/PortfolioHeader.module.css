@@ -47,6 +47,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  /* Room for the `Not live` badge, so nothing below moves when it shows. */
+  min-height: calc(var(--size-caption) * var(--line-body) + 2 * var(--stroke));
   color: var(--text-muted);
   font-size: var(--size-caption);
 }
