@@ -1,0 +1,79 @@
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row,
+.waiting {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* Padding, corners, hover and focus come from the shared button. */
+.row {
+  width: 100%;
+  text-align: left;
+  --control-border: var(--border-subtle);
+}
+
+.row[aria-current="true"] {
+  --control-bg: var(--surface-hover);
+  --control-border: var(--accent);
+  --control-border-hover: var(--accent);
+  box-shadow: inset var(--space-1) 0 0 var(--accent);
+}
+
+/* The same box as a row, so nothing moves when the companies arrive. */
+.waiting {
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.company,
+.quote {
+  display: flex;
+  flex-direction: column;
+}
+
+.company {
+  align-items: flex-start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.quote {
+  align-items: flex-end;
+}
+
+.name {
+  font-weight: var(--weight-strong);
+}
+
+.sector,
+.change {
+  font-size: var(--size-caption);
+}
+
+.sector {
+  color: var(--text-muted);
+}
+
+.empty,
+.error {
+  margin: 0;
+  font-size: var(--size-caption);
+}
+
+.empty {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--warn);
+}

@@ -1,0 +1,103 @@
+import type { CSSProperties } from "react";
+import type { BookSnapshot, PriceLevel } from "@trade-rush/shared";
+import { Badge, Card } from "@trade-rush/ui";
+import { useFlash } from "../../hooks/useFlash";
+import { formatMoney, formatShares } from "../../lib/format";
+import styles from "./PriceLadder.module.css";
+
+export interface PriceLadderProps {
+  /** Null while loading. */
+  book: BookSnapshot | null;
+  lastPrice: number;
+  live: boolean;
+}
+
+const MAX_LEVELS = 8;
+const WAITING_LEVELS = 3;
+const loading = <span data-placeholder>Loading</span>;
+
+interface SideProps {
+  title: string;
+  empty: string;
+  /** Top to bottom. Null while loading. */
+  levels: PriceLevel[] | null;
+  largest: number;
+}
+
+function Side({ title, empty, levels, largest }: SideProps) {
+  return (
+    <div role="rowgroup" aria-label={title}>
+      <div role="row" className={styles.sideTitle}>
+        <span role="columnheader" aria-colspan={2}>
+          {title}
+        </span>
+      </div>
+      {!levels &&
+        Array.from({ length: WAITING_LEVELS }, (_, index) => (
+          <div key={index} role="row" className={styles.row}>
+            <span role="cell">{loading}</span>
+            <span role="cell">{loading}</span>
+          </div>
+        ))}
+      {levels?.length === 0 && (
+        <div role="row" className={styles.empty}>
+          <span role="cell" aria-colspan={2}>
+            {empty}
+          </span>
+        </div>
+      )}
+      {levels?.map(({ price, quantity }) => (
+        <div
+          key={price}
+          role="row"
+          className={`${styles.row} ${styles.level}`}
+          style={{ "--depth": `${(quantity / largest) * 100}%` } as CSSProperties}
+        >
+          <span role="cell" data-figure>
+            {formatMoney(price)}
+          </span>
+          <span role="cell" data-figure>
+            {formatShares(quantity)}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function PriceLadder({ book, lastPrice, live }: PriceLadderProps) {
+  const flash = useFlash(lastPrice, book?.stockId);
+  // Levels arrive best first. Sell offers are turned over so the best sits by the last price.
+  const asks = book?.asks.slice(0, MAX_LEVELS).reverse() ?? null;
+  const bids = book?.bids.slice(0, MAX_LEVELS) ?? null;
+  const largest = Math.max(...[...(asks ?? []), ...(bids ?? [])].map((level) => level.quantity));
+
+  return (
+    <Card title="Offers">
+      <p className={styles.explain}>
+        Sell offers are prices people will sell at. Buy offers are prices people will pay.
+      </p>
+      {!live && (
+        <p className={styles.stale}>
+          <Badge tone="warn">Not live</Badge>
+        </p>
+      )}
+      <div role="table" aria-label="Offers" aria-busy={!book} data-live={live}>
+        <div role="row" className={`${styles.row} ${styles.columns}`}>
+          <span role="columnheader">Price</span>
+          <span role="columnheader">Shares</span>
+        </div>
+        <Side title="Sell offers" empty="No sell offers yet." levels={asks} largest={largest} />
+        <div role="row" className={`${styles.row} ${styles.last}`}>
+          <span role="cell" aria-colspan={2} className={styles.lastPrice}>
+            <span className={styles.lastLabel}>Last price</span>
+            <span key={flash.count} data-figure data-flash={flash.direction}>
+              {formatMoney(lastPrice)}
+            </span>
+          </span>
+        </div>
+        <Side title="Buy offers" empty="No buy offers yet." levels={bids} largest={largest} />
+      </div>
+    </Card>
+  );
+}

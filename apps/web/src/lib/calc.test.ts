@@ -1,6 +1,6 @@
 import type { Order, OrderSide } from "@trade-rush/shared";
 import { describe, expect, it } from "vitest";
-import { changeFrom, estimateFill, portfolioValue, toPaise, withoutOwn } from "./calc";
+import { changeFrom, estimateFill, portfolioValue, toPaise, trendOf, withoutOwn } from "./calc";
 
 function own(side: OrderSide, price: number, quantity: number, filledQuantity = 0): Order {
   return {
@@ -105,5 +105,16 @@ describe("withoutOwn", () => {
     expect(withoutOwn([{ price: 100, quantity: 3 }], [own("buy", 100, 3)], "sell")).toEqual([
       { price: 100, quantity: 3 },
     ]);
+  });
+});
+
+describe("trendOf", () => {
+  it.each([
+    [0.01, "up"],
+    [-0.01, "down"],
+    [0, "flat"],
+    [-0, "flat"],
+  ])("reads %d as %s", (change, trend) => {
+    expect(trendOf(change)).toBe(trend);
   });
 });

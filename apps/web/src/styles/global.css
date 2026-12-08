@@ -75,3 +75,50 @@ h3 {
 small {
   font-size: var(--size-caption);
 }
+
+/* A change: its sign says which way, and the color repeats it. */
+[data-trend="up"] {
+  color: var(--gain);
+}
+
+[data-trend="down"] {
+  color: var(--loss);
+}
+
+[data-trend="flat"] {
+  color: var(--text-muted);
+}
+
+/* A price that has just ticked, fading back to its own color. */
+[data-flash="up"] {
+  animation: flash-up var(--time-flash) ease-in;
+}
+
+[data-flash="down"] {
+  animation: flash-down var(--time-flash) ease-in;
+}
+
+@keyframes flash-up {
+  from {
+    color: var(--gain);
+  }
+}
+
+@keyframes flash-down {
+  from {
+    color: var(--loss);
+  }
+}
+
+/* Figures that are no longer being updated. */
+[data-live="false"] :is([data-figure], [data-trend]) {
+  color: var(--text-muted);
+}
+
+/* A bar the size of the words inside it, holding a figure's place while it loads. */
+[data-placeholder] {
+  border-radius: var(--radius-control);
+  background: var(--surface-fill);
+  color: transparent;
+  user-select: none;
+}

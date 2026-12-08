@@ -50,3 +50,9 @@ export function estimateFill(
   }
   return { filled, total: toPaise(total) };
 }
+
+export type Trend = "up" | "down" | "flat";
+
+/** Which way a change points. Pass the change as it will be shown, so a shown zero reads flat. */
+export const trendOf = (change: number): Trend =>
+  change > 0 ? "up" : change < 0 ? "down" : "flat";
