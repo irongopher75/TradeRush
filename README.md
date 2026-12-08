@@ -13,12 +13,44 @@ pnpm install
 cp apps/server/.env.example apps/server/.env
 cp apps/web/.env.example apps/web/.env
 docker compose up -d        # local Postgres, or point DATABASE_URL at Supabase instead
-pnpm --filter @trade-rush/server db:migrate
+pnpm --filter @trade-rush/server db:deploy     # apply the migrations
+pnpm --filter @trade-rush/server db:seed       # list the six companies, once
 pnpm dev
 ```
 
 - Server: http://localhost:4000 (health check at `/health`)
 - Web: http://localhost:5173
+
+**Never run `db:migrate` against the Supabase database.** It is for writing new migrations against a
+local database, and it can offer to reset the one it is pointed at. Use `db:deploy` there.
+
+## Running the market
+
+Teams register on the web page while the market is closed. Then open it:
+
+```bash
+pnpm --filter @trade-rush/server market:open
+```
+
+This is one way: trading starts, registration closes, and no command closes the market again. Late
+arrivals cannot register once it is open, so wait until everyone is in.
+
+For a forgotten PIN:
+
+```bash
+pnpm --filter @trade-rush/server team:reset-pin "<team name>" <new 6-digit PIN>
+```
+
+### Before the event
+
+- Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
+- Logins last 4 hours. Anyone who registered earlier than that has to log in again.
+- Run the server in the same region as the database. Orders run one at a time and wait for the
+  database, and one still waiting its turn after 7 seconds is refused.
+
+To retry a dry run, on a **test database only**, delete the `MarketState` row
+(`DELETE FROM "MarketState";`) and restart the server. The market is then closed and registration
+open. Teams, holdings and trades are kept.
 
 ## Environment variables
 
@@ -29,7 +61,7 @@ pnpm dev
 | server | `CORS_ORIGIN` | Allowed origin for the web app |
 | server | `DATABASE_URL` | Postgres connection string (used from Phase 3) |
 | server | `DIRECT_URL` | Direct connection Prisma migrations use; same value as `DATABASE_URL` |
-| server | `JWT_SECRET` | Signs team-code JWTs (used from Phase 4) |
+| server | `JWT_SECRET` | Signs login tokens. Required; production refuses the example value |
 | web | `VITE_SERVER_URL` | Server origin the client connects to |
 
 Each app's `.env.example` is the source of truth; copy it to `.env` and fill in real values. `.env*` is gitignored except the examples.
