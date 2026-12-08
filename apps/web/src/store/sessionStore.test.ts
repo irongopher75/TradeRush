@@ -30,4 +30,17 @@ describe("sessionStore", () => {
     localStorage.setItem(KEY, "{not json");
     expect((await load()).sessionStore.get()).toBeNull();
   });
+
+  it.each([
+    ["a number", 5],
+    ["a string", "t1"],
+    ["an empty list", []],
+    ["an empty object", {}],
+    ["a token that is not a string", { ...session, token: 7 }],
+    ["no team name", { token: "t1", role: "participant" }],
+    ["an unknown role", { ...session, role: "owner" }],
+  ])("starts logged out when the stored value is %s", async (_, stored) => {
+    localStorage.setItem(KEY, JSON.stringify(stored));
+    expect((await load()).sessionStore.get()).toBeNull();
+  });
 });

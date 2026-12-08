@@ -40,6 +40,9 @@
   --space-4: 32px;
   --space-5: 48px;
 
+  /* A single column of form fields. */
+  --width-form: 400px;
+
   --radius-control: 4px;
   --radius-panel: 8px;
   --stroke: 1px;

@@ -1,0 +1,272 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NameStatus, Session } from "@trade-rush/shared";
+import { ApiError, apiClient } from "../../lib/apiClient";
+import { sessionStore } from "../../store/sessionStore";
+import { LoginView } from "./LoginView";
+
+const FREE: NameStatus = { taken: false, registrationOpen: true };
+const TAKEN: NameStatus = { taken: true, registrationOpen: true };
+const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";
+const MAYBE_CREATED =
+  "Your first try may have created this team. Press Log in to use the same PIN.";
+const UNREACHABLE = "Cannot reach the server. Check your connection.";
+const session: Session = { token: "t1", teamName: "Bulls", role: "participant" };
+
+const nameStatus = vi.spyOn(apiClient, "nameStatus");
+const register = vi.spyOn(apiClient, "register");
+const login = vi.spyOn(apiClient, "login");
+
+beforeEach(() => {
+  sessionStore.set(() => null);
+  nameStatus.mockReset().mockResolvedValue(FREE);
+  register.mockReset().mockResolvedValue(session);
+  login.mockReset().mockResolvedValue(session);
+});
+afterEach(() => vi.useRealTimers());
+
+const field = (label: string) => screen.getByLabelText(label);
+const button = (name: string) => screen.getByRole("button", { name });
+const enter = (label: string, text: string) => userEvent.type(field(label), text);
+const press = (name: string) => userEvent.click(button(name));
+
+/** Types a name and waits for its check to be answered. */
+async function checkedName(name: string) {
+  await enter("Team name", name);
+  await vi.waitFor(() =>
+    expect(screen.queryByRole("button", { name: "Checking name" })).not.toBeInTheDocument(),
+  );
+}
+
+async function fillNewTeam(name = "Bulls", pin = "123456", again = pin) {
+  render(<LoginView />);
+  await checkedName(name);
+  await enter("PIN", pin);
+  await enter("PIN again", again);
+}
+
+describe("LoginView", () => {
+  it("opens on an empty form that says what happens and what a name may hold", () => {
+    render(<LoginView />);
+
+    expect(screen.getByRole("heading", { level: 1, name: "Trade Rush" })).toBeInTheDocument();
+    expect(screen.getByText(/start with ₹1,00,000 in cash and shares/)).toBeInTheDocument();
+    expect(field("Team name")).toHaveAccessibleDescription(
+      "2 to 24 characters: letters, numbers, spaces and . - _ ' &",
+    );
+    for (const pin of [field("PIN"), field("PIN again")]) {
+      expect(pin).toHaveAttribute("type", "password");
+      expect(pin).toHaveAttribute("inputmode", "numeric");
+      expect(pin).toHaveAttribute("maxlength", "6");
+      expect(pin).not.toHaveAttribute("placeholder");
+    }
+    expect(button("Create team")).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps only digits in a PIN", async () => {
+    render(<LoginView />);
+    await enter("PIN", "1a2-3");
+    expect(field("PIN")).toHaveValue("123");
+  });
+
+  it("checks the name once, 400ms after typing stops", async () => {
+    vi.useFakeTimers();
+    render(<LoginView />);
+    const type = (value: string) => fireEvent.change(field("Team name"), { target: { value } });
+
+    type("Bu");
+    await act(() => vi.advanceTimersByTimeAsync(399));
+    type(" Bulls ");
+    expect(button("Checking name")).toBeDisabled();
+    await act(() => vi.advanceTimersByTimeAsync(399));
+    expect(nameStatus).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+
+    expect(nameStatus.mock.calls).toEqual([["Bulls"]]);
+    expect(button("Create team")).toBeEnabled();
+  });
+
+  it("offers to create a free name and to log in to a taken one", async () => {
+    nameStatus.mockImplementation(async (name) => (name === "Bears" ? TAKEN : FREE));
+    render(<LoginView />);
+
+    await checkedName("Bulls");
+    expect(button("Create team")).toBeEnabled();
+    expect(field("PIN again")).toBeInTheDocument();
+
+    await userEvent.clear(field("Team name"));
+    await checkedName("Bears");
+    expect(button("Log in")).toBeEnabled();
+    expect(screen.queryByLabelText("PIN again")).not.toBeInTheDocument();
+    expect(field("Team name")).toHaveAccessibleDescription(NAME_TAKEN);
+  });
+
+  it("ignores a late reply for an old name", async () => {
+    let answerOld!: (status: NameStatus) => void;
+    nameStatus.mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)));
+    render(<LoginView />);
+    await enter("Team name", "Bear");
+    await vi.waitFor(() => expect(nameStatus).toHaveBeenCalledWith("Bear"));
+
+    await checkedName("s");
+    await act(async () => answerOld(TAKEN));
+
+    expect(button("Create team")).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Log in" })).not.toBeInTheDocument();
+  });
+
+  it("asks for a longer name and a full PIN before sending anything", async () => {
+    render(<LoginView />);
+    await enter("Team name", "B");
+    await enter("PIN", "123");
+    await press("Create team");
+
+    expect(field("Team name")).toHaveAccessibleDescription(/Use at least 2 characters\./);
+    expect(field("PIN")).toHaveAccessibleDescription(/Enter 6 digits\./);
+    expect(register).not.toHaveBeenCalled();
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("refuses PINs that differ, calling nothing", async () => {
+    await fillNewTeam("Bulls", "123456", "123457");
+    await press("Create team");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The PINs do not match.");
+    expect(register).not.toHaveBeenCalled();
+    expect(login).not.toHaveBeenCalled();
+
+    await enter("PIN again", "{Backspace}6");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("creates the team and stores the session", async () => {
+    await fillNewTeam(" Bulls ");
+    await press("Create team");
+
+    expect(register).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456" });
+    expect(sessionStore.get()).toEqual(session);
+  });
+
+  it("logs in and stores the session", async () => {
+    nameStatus.mockResolvedValue(TAKEN);
+    render(<LoginView />);
+    await checkedName("Bulls");
+    await enter("PIN", "123456");
+    await press("Log in");
+
+    expect(login).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456" });
+    expect(register).not.toHaveBeenCalled();
+    expect(sessionStore.get()).toEqual(session);
+  });
+
+  it("announces a wrong PIN", async () => {
+    nameStatus.mockResolvedValue(TAKEN);
+    login.mockRejectedValue(new ApiError(401, "Wrong team name or PIN."));
+    render(<LoginView />);
+    await checkedName("Bulls");
+    await enter("PIN", "000000");
+    await press("Log in");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Wrong team name or PIN.");
+    expect(field("Team name")).toHaveAccessibleDescription(NAME_TAKEN);
+    expect(button("Log in")).toBeEnabled();
+    expect(sessionStore.get()).toBeNull();
+  });
+
+  it("is busy while sending and sends once", async () => {
+    register.mockReturnValue(new Promise(() => {}));
+    await fillNewTeam();
+    await press("Create team");
+    await press("Create team");
+    await enter("Team name", "x{Enter}");
+
+    expect(button("Create team")).toHaveAttribute("aria-busy", "true");
+    expect(field("Team name")).toHaveValue("Bulls");
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  it("says registration is closed for a free name", async () => {
+    nameStatus.mockResolvedValue({ taken: false, registrationOpen: false });
+    render(<LoginView />);
+    await checkedName("Bulls");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Registration is closed.");
+    expect(button("Create team")).toBeDisabled();
+  });
+
+  it("closes the form if registration closed after the name check", async () => {
+    register.mockRejectedValue(new ApiError(403, "Registration is closed."));
+    await fillNewTeam();
+    nameStatus.mockResolvedValue({ taken: false, registrationOpen: false });
+    await press("Create team");
+
+    await vi.waitFor(() => expect(button("Create team")).toBeDisabled());
+    await vi.waitFor(() => expect(nameStatus).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("alert")).toHaveTextContent("Registration is closed.");
+  });
+
+  it("shows the server's reason when it cannot take registrations", async () => {
+    register.mockRejectedValue(new ApiError(503, "The market is not set up yet."));
+    await fillNewTeam();
+    await press("Create team");
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The market is not set up yet.");
+  });
+
+  it("says when the name cannot be checked and checks again on request", async () => {
+    nameStatus.mockRejectedValueOnce(new ApiError(0, UNREACHABLE));
+    render(<LoginView />);
+    await checkedName("Bulls");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(UNREACHABLE);
+    expect(button("Create team")).toBeDisabled();
+
+    await press("Try again");
+    await vi.waitFor(() => expect(button("Create team")).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("puts the server's refusal of a name on the name field", async () => {
+    const refusal = "Use a name of 2 to 24 characters and a 6-digit PIN.";
+    nameStatus.mockRejectedValue(new ApiError(400, refusal));
+    render(<LoginView />);
+    await checkedName("Bulls!");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(refusal);
+    expect(field("Team name")).toHaveAttribute("aria-invalid", "true");
+    expect(button("Create team")).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+  });
+
+  it("switches to log in when the name was taken a moment ago", async () => {
+    register.mockRejectedValue(new ApiError(409, NAME_TAKEN));
+    await fillNewTeam();
+    await press("Create team");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(NAME_TAKEN);
+    expect(screen.getAllByText(NAME_TAKEN)).toHaveLength(1);
+    expect(button("Log in")).toBeEnabled();
+  });
+
+  it.each([
+    ["the name is taken", new ApiError(409, NAME_TAKEN)],
+    ["registration is closed", new ApiError(403, "Registration is closed.")],
+  ])("leads to log in when a retry after no answer says %s", async (_, refusal) => {
+    register.mockRejectedValueOnce(new ApiError(0, UNREACHABLE)).mockRejectedValueOnce(refusal);
+    await fillNewTeam();
+    await press("Create team");
+    expect(screen.getByRole("alert")).toHaveTextContent(UNREACHABLE);
+
+    nameStatus.mockResolvedValue(TAKEN);
+    await press("Create team");
+    await vi.waitFor(() => expect(button("Log in")).toBeEnabled());
+    expect(screen.getByRole("alert")).toHaveTextContent(MAYBE_CREATED);
+    expect(screen.queryByText(NAME_TAKEN)).not.toBeInTheDocument();
+
+    await press("Log in");
+    expect(login).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456" });
+    expect(sessionStore.get()).toEqual(session);
+  });
+});

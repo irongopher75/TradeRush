@@ -1,0 +1,14 @@
+.page {
+  padding: var(--space-4) var(--space-2);
+}
+
+/* A long name with no spaces must not push the page sideways on a phone. */
+.name {
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 900px) {
+  .page {
+    padding: var(--space-5);
+  }
+}
