@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type Ref } from "react";
 import {
   MAX_ORDER_PRICE,
   MAX_ORDER_QUANTITY,
@@ -10,7 +10,7 @@ import {
   type PortfolioSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { Button, Card, TextField } from "@trade-rush/ui";
+import { Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
 import { formatMoney, formatShares } from "../../lib/format";
 import {
   LOADING_PORTFOLIO,
@@ -24,6 +24,8 @@ import styles from "./OrderTicket.module.css";
 
 export interface OrderTicketProps {
   company: Company;
+  /** Lets the caller move focus to the ticket's heading. */
+  headingRef?: Ref<HTMLHeadingElement>;
   /** Null while loading. */
   book: BookSnapshot | null;
   /** May span every company. */
@@ -46,7 +48,6 @@ const TYPES: { value: OrderType; label: string; explain: string }[] = [
 ];
 const BAD_QUANTITY = `Enter a whole number of shares from 1 to ${formatShares(MAX_ORDER_QUANTITY)}.`;
 const BAD_PRICE = "Enter a price above ₹0, with at most two decimals.";
-const loading = <span data-placeholder>Loading</span>;
 
 /** NaN unless the text is a number of shares the server will take. */
 function toQuantity(text: string): number {
@@ -62,6 +63,7 @@ function toPrice(text: string): number {
 
 function Ticket({
   company,
+  headingRef,
   book,
   ownOrders,
   portfolio,
@@ -76,6 +78,8 @@ function Ticket({
   const [priceText, setPriceText] = useState("");
   const reasonId = useId();
   const marketId = useId();
+  const quantityId = useId();
+  const priceId = useId();
 
   const typedQuantity = quantityText.trim();
   const typedPrice = priceText.trim();
@@ -109,12 +113,21 @@ function Ticket({
   const noOffersForIt = type === "market" && Boolean(marketBlock);
   const blocked = Boolean(reason || short) || noOffersForIt || !draft;
 
+  const quantityError = typedQuantity && !quantity ? BAD_QUANTITY : short?.message;
   const priceError =
-    typedPrice && !price
+    type === "limit" && typedPrice && !price
       ? Number(typedPrice) > MAX_ORDER_PRICE
         ? `The highest price is ${formatMoney(MAX_ORDER_PRICE)}.`
         : BAD_PRICE
       : undefined;
+  // Why the button is shut: the ticket's own reason, and what is wrong in a field.
+  const describedBy = [
+    reason ? reasonId : noOffersForIt && marketNote ? marketId : undefined,
+    quantityError && `${quantityId}-error`,
+    priceError && `${priceId}-error`,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -127,7 +140,7 @@ function Ticket({
       : portfolio && formatShares(portfolio.availableHoldings[company.id] ?? 0);
 
   return (
-    <Card title={`Trade ${company.name}`}>
+    <Card title={`Trade ${company.name}`} titleRef={headingRef}>
       <form onSubmit={submit} noValidate>
         <fieldset className={styles.fields} disabled={tradingOpen !== true}>
           <div role="group" aria-label="Buy or sell" className={styles.sides}>
@@ -166,18 +179,22 @@ function Ticket({
           </div>
           <p className={styles.free} data-live={connected}>
             <span className={styles.caption}>{side === "buy" ? "Cash free" : "Shares free"}</span>
-            <span data-figure>{free ?? loading}</span>
+            <span data-figure>{free ?? placeholder}</span>
+            {free === null && spokenLoading}
           </p>
           <TextField
+            id={quantityId}
             label="Shares"
             inputMode="numeric"
             autoComplete="off"
             value={quantityText}
             onChange={(event) => setQuantityText(event.target.value)}
-            error={typedQuantity && !quantity ? BAD_QUANTITY : short}
+            hint={short?.figures}
+            error={quantityError}
           />
           {type === "limit" && (
             <TextField
+              id={priceId}
               label="Price per share (₹)"
               inputMode="decimal"
               autoComplete="off"
@@ -190,9 +207,7 @@ function Ticket({
             type="submit"
             variant="primary"
             disabled={blocked}
-            aria-describedby={
-              reason ? reasonId : noOffersForIt && marketNote ? marketId : undefined
-            }
+            aria-describedby={describedBy || undefined}
           >
             Review order
           </Button>

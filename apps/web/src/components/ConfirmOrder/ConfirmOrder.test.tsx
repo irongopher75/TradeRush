@@ -204,7 +204,6 @@ describe("ConfirmOrder", () => {
     [{ book: null }, "Loading offers."],
     [{ connected: false }, "You are offline. Ordering is paused until you reconnect."],
     [{ portfolio: null }, "Loading your portfolio."],
-    [{ book: offers(300) }, "To buy this you need about ₹600.00, and you have ₹500.00 free."],
   ])("will not send while %j", async (props, reason) => {
     const { onSubmit } = setup(props);
 
@@ -213,6 +212,33 @@ describe("ConfirmOrder", () => {
     expect(screen.getByText(reason)).toBeVisible();
     await send();
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps a market order's moving figures out of the alert", async () => {
+    const { onSubmit, rerender } = setup({ book: offers(300) });
+    const alert = "You do not have enough cash free for this at the current offers.";
+
+    expect(screen.getByRole("alert").textContent).toBe(alert);
+    expect(confirm()).toBeDisabled();
+    expect(confirm()).toHaveAccessibleDescription(
+      `${alert} You need about ₹600.00 and have ₹500.00 free.`,
+    );
+
+    rerender({ book: offers(400) });
+    expect(screen.getByRole("alert").textContent).toBe(alert);
+    expect(screen.getByText("You need about ₹800.00 and have ₹500.00 free.")).toBeVisible();
+    await send();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("keeps the focus on the pending button, even if the order stops being affordable", async () => {
+    const { rerender } = setup();
+    await send();
+
+    rerender({ portfolio: { ...portfolio, availableCash: 0 } });
+
+    expect(confirm()).toHaveFocus();
+    expect(confirm()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("will not sell shares that are no longer free", () => {
@@ -314,7 +340,7 @@ describe("ConfirmOrder", () => {
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("dialog")).toHaveAttribute("open");
-    expect(screen.getByRole("dialog")).toHaveFocus();
+    expect(confirm()).toHaveFocus();
   });
 
   it("reopens if the browser closes it anyway while sending", async () => {

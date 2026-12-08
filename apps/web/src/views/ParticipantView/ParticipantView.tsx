@@ -48,6 +48,20 @@ export function ParticipantView({ session }: { session: Session }) {
   const drafted = find(draft?.stockId);
   const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
 
+  // Whether trading was ever seen shut, so that its opening is news and not just a fact.
+  const [wasShut, setWasShut] = useState(false);
+  if (tradingOpen === false && !wasShut) setWasShut(true);
+
+  const ticketHeading = useRef<HTMLHeadingElement>(null);
+  const drafting = useRef(false);
+  useEffect(() => {
+    // The browser returns the focus to `Review order`, unless the order has left it unusable.
+    if (!draft && drafting.current && document.activeElement === document.body) {
+      ticketHeading.current?.focus();
+    }
+    drafting.current = draft !== null;
+  }, [draft]);
+
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setSlow(true), CONNECT_PATIENCE_MS);
@@ -84,6 +98,7 @@ export function ParticipantView({ session }: { session: Session }) {
       <div className={styles.floor}>
         <div ref={list} className={styles.companies} data-live={connected}>
           <CompanyList
+            live={connected}
             rows={
               companies?.map((company) => ({
                 ...company,
@@ -122,6 +137,7 @@ export function ParticipantView({ session }: { session: Session }) {
           {selected ? (
             <OrderTicket
               company={selected}
+              headingRef={ticketHeading}
               book={book}
               ownOrders={openOrders ?? []}
               portfolio={portfolio}
@@ -152,6 +168,10 @@ export function ParticipantView({ session }: { session: Session }) {
           />
         </div>
       </div>
+      {/* Always here, so that what it comes to say is read out. */}
+      <p role="status" data-sr-only>
+        {wasShut && tradingOpen && "Trading is open. You can place orders now."}
+      </p>
       {warning && (
         <p className={styles.banner} role="alert">
           {warning}

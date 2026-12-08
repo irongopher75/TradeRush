@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   NAME_TAKEN,
   PIN_LENGTH,
@@ -7,6 +7,7 @@ import {
   TEAM_NAME_MIN,
 } from "@trade-rush/shared";
 import { Button, Card, TextField } from "@trade-rush/ui";
+import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { useNameStatus } from "../../hooks/useNameStatus";
 import { apiClient, type ApiError } from "../../lib/apiClient";
 import { formatMoney } from "../../lib/format";
@@ -36,6 +37,11 @@ export function LoginView() {
   const [unsureName, setUnsureName] = useState<string | null>(null);
   const teamName = name.trim();
   const lookup = useNameStatus(teamName);
+  const nameField = useRef<HTMLInputElement>(null);
+  const pinField = useRef<HTMLInputElement>(null);
+  // Both can leave the form while they hold the focus.
+  const pinAgainRef = useFocusRescue(() => pinField.current);
+  const retryRef = useFocusRescue(() => nameField.current);
 
   const taken = lookup.status?.taken === true;
   const closed = lookup.status?.taken === false && !lookup.status.registrationOpen;
@@ -59,6 +65,7 @@ export function LoginView() {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (sending || lookup.checking) return;
     const found: Errors = {
       name:
         teamName.length < TEAM_NAME_MIN ? `Use at least ${TEAM_NAME_MIN} characters.` : undefined,
@@ -78,7 +85,11 @@ export function LoginView() {
       setSending(false);
       if (!taken) {
         if (status === 409) lookup.markTaken();
-        if (status === 403) lookup.recheck();
+        if (status === 403) {
+          lookup.recheck();
+          // The button is about to be shut, which would drop the focus it holds.
+          nameField.current?.focus();
+        }
         // After a try with no answer, what the name check says explains these better.
         if ((status === 409 || status === 403) && unsureName === teamName) return;
         if (status === 0 || status >= 500) setUnsureName(teamName);
@@ -95,8 +106,13 @@ export function LoginView() {
           Create a team, start with {formatMoney(STARTING_VALUE)} in cash and shares, and trade.
         </p>
         <Card>
+          {/* Always here, so that what it comes to say is read out. */}
+          <p role="status" data-sr-only>
+            {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
+          </p>
           <form className={styles.form} onSubmit={submit} noValidate>
             <TextField
+              ref={nameField}
               label="Team name"
               value={name}
               onChange={(event) => edit(setName)(event.target.value)}
@@ -108,6 +124,7 @@ export function LoginView() {
               spellCheck={false}
             />
             <TextField
+              ref={pinField}
               label="PIN"
               type="password"
               inputMode="numeric"
@@ -121,6 +138,7 @@ export function LoginView() {
             />
             {!taken && (
               <TextField
+                ref={pinAgainRef}
                 label="PIN again"
                 type="password"
                 inputMode="numeric"
@@ -138,7 +156,7 @@ export function LoginView() {
               </p>
             )}
             {failedCheck && (
-              <Button variant="secondary" type="button" onClick={lookup.recheck}>
+              <Button ref={retryRef} variant="secondary" type="button" onClick={lookup.recheck}>
                 Try again
               </Button>
             )}

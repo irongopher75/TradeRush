@@ -40,7 +40,9 @@ describe("PortfolioHeader", () => {
 
     expect(screen.getByText("Portfolio value")).toBeInTheDocument();
     expect(screen.getByText("Cash free")).toBeInTheDocument();
-    expect(screen.getAllByText("Loading")).toHaveLength(3);
+    // Three places held, and one word read out for all of them.
+    expect(document.querySelectorAll('[data-placeholder][aria-hidden="true"]')).toHaveLength(3);
+    expect(document.querySelectorAll("[data-sr-only]")).toHaveLength(1);
     expect(screen.queryByText(/₹0/)).not.toBeInTheDocument();
     expect(screen.queryByText("Not live")).not.toBeInTheDocument();
   });

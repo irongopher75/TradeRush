@@ -51,23 +51,41 @@ export function quoteOrder(order: SubmitOrderPayload, offers: PriceLevel[] | nul
   return { shares: filled, total };
 }
 
+/** Why what is free does not cover an order. */
+export interface Shortfall {
+  /** Safe to announce as an alert: it holds no figure that moves with the market. */
+  message: string;
+  /** The figures that do move, to be shown beside it. */
+  figures?: string;
+}
+
 /**
- * Why what is free does not cover the order, if it does not. The server counts cash and shares
- * already promised to open orders as spent, and so does this.
+ * The shortfall of an order, if it has one. The server counts cash and shares already promised to
+ * open orders as spent, and so does this.
  */
 export function shortfall(
   order: SubmitOrderPayload,
   total: number,
   portfolio: PortfolioSnapshot,
-): string | undefined {
+): Shortfall | undefined {
   if (order.side === "sell") {
     const free = portfolio.availableHoldings[order.stockId] ?? 0;
     if (order.quantity <= free) return undefined;
-    return free > 0
-      ? `You can sell up to ${countShares(free)}.`
-      : "You have no shares of this company free to sell.";
+    return {
+      message:
+        free > 0
+          ? `You can sell up to ${countShares(free)}.`
+          : "You have no shares of this company free to sell.",
+    };
   }
   if (total <= portfolio.availableCash) return undefined;
-  const about = order.type === "market" ? "about " : "";
-  return `To buy this you need ${about}${formatMoney(total)}, and you have ${formatMoney(portfolio.availableCash)} free.`;
+  const needed = formatMoney(total);
+  const free = formatMoney(portfolio.availableCash);
+  if (order.type === "limit") {
+    return { message: `To buy this you need ${needed}, and you have ${free} free.` };
+  }
+  return {
+    message: "You do not have enough cash free for this at the current offers.",
+    figures: `You need about ${needed} and have ${free} free.`,
+  };
 }

@@ -1,5 +1,5 @@
 import { STARTING_VALUE } from "@trade-rush/shared";
-import { Badge, Button } from "@trade-rush/ui";
+import { Badge, Button, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useCountUp } from "../../hooks/useCountUp";
 import { changeFrom, toPaise, trendOf } from "../../lib/calc";
 import { formatMoney, formatSignedMoney, formatSignedPercent } from "../../lib/format";
@@ -13,8 +13,6 @@ export interface PortfolioHeaderProps {
   connected: boolean;
   onLogout: () => void;
 }
-
-const loading = <span data-placeholder>Loading</span>;
 
 export function PortfolioHeader({
   teamName,
@@ -37,17 +35,18 @@ export function PortfolioHeader({
         </Button>
       </div>
       <div className={styles.figures} data-live={connected}>
+        {(value === null || cashFree === null) && spokenLoading}
         <div>
           <p className={styles.label}>
             Portfolio value
             {!connected && value !== null && <Badge tone="warn">Not live</Badge>}
           </p>
           <p className={styles.value}>
-            {shown === null ? loading : <span data-figure>{formatMoney(shown)}</span>}
+            {shown === null ? placeholder : <span data-figure>{formatMoney(shown)}</span>}
           </p>
           <p className={styles.change}>
             {change === null ? (
-              loading
+              placeholder
             ) : (
               <>
                 <span data-trend={trendOf(change)}>
@@ -62,7 +61,7 @@ export function PortfolioHeader({
         <div className={styles.cash}>
           <p className={styles.label}>Cash free</p>
           <p className={styles.cashValue}>
-            {cashFree === null ? loading : <span data-figure>{formatMoney(cashFree)}</span>}
+            {cashFree === null ? placeholder : <span data-figure>{formatMoney(cashFree)}</span>}
           </p>
         </div>
       </div>

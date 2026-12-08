@@ -3,6 +3,7 @@
  * and change only the --control-* colors.
  */
 .control {
+  min-height: var(--size-control);
   padding: var(--space-1) var(--space-2);
   border: var(--stroke) solid var(--control-border, var(--border-control));
   border-radius: var(--radius-control);
@@ -15,12 +16,12 @@
   cursor: pointer;
 }
 
-.control:hover:not(:disabled) {
+.control:hover:not(:disabled, [aria-disabled="true"]) {
   border-color: var(--control-border-hover, var(--text-muted));
   background: var(--control-bg-hover, var(--surface-hover));
 }
 
-.control:active:not(:disabled) {
+.control:active:not(:disabled, [aria-disabled="true"]) {
   background: var(--control-bg-active, var(--bg-base));
 }
 

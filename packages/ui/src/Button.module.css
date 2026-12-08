@@ -33,10 +33,7 @@
 }
 
 /* Pending keeps the button's own colors, so it does not read as unavailable. */
-.button.pending:disabled {
-  border-color: var(--control-border, var(--border-control));
-  background: var(--control-bg, transparent);
-  color: var(--control-text, var(--text-high));
+.button.pending {
   cursor: progress;
 }
 

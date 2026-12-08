@@ -124,6 +124,16 @@ describe("OrderTicket", () => {
     expect(screen.getByText(reason)).toBeVisible();
   });
 
+  it("describes the blocked button with what is wrong in each field", async () => {
+    setup();
+    await enter(shares(), "1.5");
+    await enter(price(), "100.005");
+
+    expect(review()).toHaveAccessibleDescription(
+      "Enter a whole number of shares from 1 to 10,00,000. Enter a price above ₹0, with at most two decimals.",
+    );
+  });
+
   it("hands over a limit order as typed", async () => {
     setup();
     await enter(shares(), "2");
@@ -253,10 +263,13 @@ describe("OrderTicket", () => {
     await press(/^Market/);
     await enter(shares(), "6");
 
+    const alert = "You do not have enough cash free for this at the current offers.";
+    expect(screen.getByRole("alert").textContent).toBe(alert);
     expect(shares()).toHaveAccessibleDescription(
-      "To buy this you need about ₹600.00, and you have ₹500.00 free.",
+      `You need about ₹600.00 and have ₹500.00 free. ${alert}`,
     );
     expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription(alert);
   });
 
   it.each([
@@ -270,6 +283,7 @@ describe("OrderTicket", () => {
     await enter(price(), "100");
 
     expect(shares()).toHaveAccessibleDescription(reason);
+    expect(review()).toHaveAccessibleDescription(reason);
     expect(review()).toBeDisabled();
   });
 

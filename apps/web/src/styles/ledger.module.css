@@ -56,16 +56,6 @@
   font-size: var(--size-caption);
 }
 
-/* Read out, not shown. A speck, so it cannot widen the page. */
-.hidden {
-  position: absolute;
-  width: var(--stroke);
-  height: var(--stroke);
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 @media (max-width: 899.98px) {
   /* The cells name themselves here, so the headings are only read out. */
   .table thead {

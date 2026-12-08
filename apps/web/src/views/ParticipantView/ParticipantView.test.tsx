@@ -372,4 +372,52 @@ describe("ParticipantView", () => {
 
     expect(screen.getByRole("dialog")).toHaveTextContent("₹190.00");
   });
+
+  /** The "Loading" each part of the page reads out, and any placeholder that would add to it. */
+  function spoken(container: HTMLElement) {
+    return {
+      loading: [...container.querySelectorAll("[data-sr-only]")].filter(
+        (element) => element.textContent === "Loading",
+      ).length,
+      heard: container.querySelectorAll("[data-placeholder]:not([aria-hidden])").length,
+    };
+  }
+
+  it("reads out one Loading for each part still loading", () => {
+    // Header, companies, my shares and open orders. Offers and ticket explain themselves.
+    expect(spoken(setup({}).container)).toEqual({ loading: 4, heard: 0 });
+  });
+
+  it("reads out one Loading in the offers and the ticket too", () => {
+    const { container } = setup({ companies });
+
+    // As above, with the offers and the ticket now there to load.
+    expect(spoken(container)).toEqual({ loading: 6, heard: 0 });
+  });
+
+  it("announces trading opening, but not that it was already open", () => {
+    setup({ ...live, tradingOpen: false });
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    update({ tradingOpen: true });
+
+    expect(status).toHaveTextContent("Trading is open. You can place orders now.");
+  });
+
+  it("says nothing of an opening that happened before the page loaded", () => {
+    setup();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
+  it("moves to the ticket's heading if the confirm step leaves the focus nowhere", async () => {
+    setup();
+    await userEvent.type(screen.getByLabelText("Shares"), "1");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "100");
+    await userEvent.click(review());
+
+    await userEvent.click(screen.getByRole("button", { name: "Go back" }));
+
+    expect(heading("Trade Nexora")).toHaveFocus();
+  });
 });

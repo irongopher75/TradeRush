@@ -1,4 +1,4 @@
-import { Card } from "@trade-rush/ui";
+import { Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
 import { trendOf, type HoldingRow } from "../../lib/calc";
 import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
@@ -16,7 +16,6 @@ export interface HoldingsProps {
 
 const FIGURES = ["Shares", "Average paid", "Value now", "Gain or loss"];
 const WAITING_ROWS = 3;
-const loading = <span data-placeholder>Loading</span>;
 
 function Row({ row }: { row: HoldingRow }) {
   // A trade changes the shares, which is no gain or loss, so only a price move flashes.
@@ -73,11 +72,11 @@ function Table({ rows, failed }: HoldingsProps) {
           : Array.from({ length: WAITING_ROWS }, (_, index) => (
               <tr key={index} role="row">
                 <th role="rowheader" scope="row">
-                  {loading}
+                  {placeholder}
                 </th>
                 {FIGURES.map((title) => (
                   <td key={title} role="cell" data-label={title}>
-                    {loading}
+                    {placeholder}
                   </td>
                 ))}
               </tr>
@@ -90,6 +89,7 @@ function Table({ rows, failed }: HoldingsProps) {
 export function Holdings(props: HoldingsProps) {
   return (
     <Card title="My shares">
+      {!props.rows && !props.failed && spokenLoading}
       <Table {...props} />
     </Card>
   );

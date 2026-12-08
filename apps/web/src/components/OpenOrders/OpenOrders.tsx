@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ORDER_NOT_OPEN, type Company, type Order } from "@trade-rush/shared";
-import { Button, Card } from "@trade-rush/ui";
+import { Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { formatMoney, formatShares } from "../../lib/format";
 import type { OrderResult } from "../../lib/socketClient";
 import ledger from "../../styles/ledger.module.css";
@@ -16,7 +17,6 @@ export interface OpenOrdersProps {
 }
 
 const SIDES = { buy: "Buy", sell: "Sell" } as const;
-const loading = <span data-placeholder>Loading</span>;
 
 /** A cancel that did not go through. */
 interface Failure {
@@ -45,10 +45,13 @@ interface RowProps {
   error: string | undefined;
   /** Resolves to whether the server agreed. */
   onCancel: (order: Order) => Promise<boolean>;
+  /** Where the focus goes if the row leaves with it. */
+  elsewhere: () => HTMLElement | null;
 }
 
-function Row({ order, name, connected, error, onCancel }: RowProps) {
+function Row({ order, name, connected, error, onCancel, elsewhere }: RowProps) {
   const [pending, setPending] = useState(false);
+  const rowRef = useFocusRescue(elsewhere);
   const price = priceOf(order);
 
   async function cancel() {
@@ -58,9 +61,9 @@ function Row({ order, name, connected, error, onCancel }: RowProps) {
   }
 
   return (
-    <tr role="row">
+    <tr ref={rowRef} role="row">
       <th role="rowheader" scope="row">
-        {name ?? loading}
+        {name ?? placeholder}
       </th>
       <td role="cell" data-label="Side" className={ledger.words}>
         <span>{SIDES[order.side]}</span>
@@ -95,10 +98,9 @@ function Row({ order, name, connected, error, onCancel }: RowProps) {
 
 type TableProps = Pick<OpenOrdersProps, "orders" | "companies" | "connected"> & {
   failures: Record<string, Failure>;
-  onCancel: RowProps["onCancel"];
-};
+} & Pick<RowProps, "onCancel" | "elsewhere">;
 
-function Table({ orders, companies, connected, failures, onCancel }: TableProps) {
+function Table({ orders, companies, connected, failures, onCancel, elsewhere }: TableProps) {
   if (orders?.length === 0) return <p className={ledger.empty}>No open orders.</p>;
 
   return (
@@ -118,7 +120,7 @@ function Table({ orders, companies, connected, failures, onCancel }: TableProps)
             Filled
           </th>
           <th role="columnheader" scope="col">
-            <span className={ledger.hidden}>Cancel order</span>
+            <span data-sr-only>Cancel order</span>
           </th>
         </tr>
       </thead>
@@ -132,12 +134,13 @@ function Table({ orders, companies, connected, failures, onCancel }: TableProps)
               connected={connected}
               error={failures[order.id]?.error}
               onCancel={onCancel}
+              elsewhere={elsewhere}
             />
           ))
         ) : (
           <tr role="row">
             <th role="rowheader" scope="row">
-              {loading}
+              {placeholder}
             </th>
             {["Side", "Price", "Filled"].map((title) => (
               <td
@@ -146,10 +149,10 @@ function Table({ orders, companies, connected, failures, onCancel }: TableProps)
                 data-label={title}
                 className={title === "Side" ? ledger.words : undefined}
               >
-                {loading}
+                {placeholder}
               </td>
             ))}
-            <td role="cell">{loading}</td>
+            <td role="cell">{placeholder}</td>
           </tr>
         )}
       </tbody>
@@ -157,10 +160,32 @@ function Table({ orders, companies, connected, failures, onCancel }: TableProps)
   );
 }
 
+interface NoticeProps {
+  message: string;
+  onDismiss: () => void;
+  elsewhere: () => HTMLElement | null;
+}
+
+/** A failure whose row has gone, above the list. */
+function Notice({ message, onDismiss, elsewhere }: NoticeProps) {
+  const noticeRef = useFocusRescue(elsewhere);
+  return (
+    <div ref={noticeRef} className={styles.notice}>
+      <p role="alert">{message}</p>
+      <Button variant="secondary" onClick={onDismiss}>
+        Dismiss
+      </Button>
+    </div>
+  );
+}
+
 export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrdersProps) {
   // By order id, and kept here rather than in the row: an order can fill and leave the list before
   // the answer to its cancel arrives, and a vanished row would read as cancelled.
   const [failures, setFailures] = useState<Record<string, Failure>>({});
+  const heading = useRef<HTMLHeadingElement>(null);
+  const toHeading = () => heading.current;
+  const loading = !orders || orders.some((order) => !nameOf(companies, order));
   const gone = Object.values(failures).filter(
     (failure) => !orders?.some(({ id }) => id === failure.order.id),
   );
@@ -178,14 +203,15 @@ export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrder
   }
 
   return (
-    <Card title="Open orders">
+    <Card title="Open orders" titleRef={heading}>
+      {loading && spokenLoading}
       {gone.map((failure) => (
-        <div key={failure.order.id} className={styles.notice}>
-          <p role="alert">{explain(failure, nameOf(companies, failure.order))}</p>
-          <Button variant="secondary" onClick={() => forget(failure.order.id)}>
-            Dismiss
-          </Button>
-        </div>
+        <Notice
+          key={failure.order.id}
+          message={explain(failure, nameOf(companies, failure.order))}
+          onDismiss={() => forget(failure.order.id)}
+          elsewhere={toHeading}
+        />
       ))}
       <Table
         orders={orders}
@@ -193,6 +219,7 @@ export function OpenOrders({ orders, companies, connected, onCancel }: OpenOrder
         connected={connected}
         failures={failures}
         onCancel={cancel}
+        elsewhere={toHeading}
       />
     </Card>
   );

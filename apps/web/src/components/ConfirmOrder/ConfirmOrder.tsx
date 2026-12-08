@@ -174,6 +174,7 @@ export function ConfirmOrder({
   const sent = useRef(false);
   const titleId = useId();
   const blockId = useId();
+  const figuresId = useId();
   const resultId = useId();
   const inFlight = sending && !result;
 
@@ -193,20 +194,22 @@ export function ConfirmOrder({
   const { shares, total } = quoteOrder(order, offers);
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
+  const short = portfolio ? shortfall(order, total, portfolio) : undefined;
   const block = !connected
     ? OFFLINE
     : !portfolio
       ? LOADING_PORTFOLIO
-      : (noOffers ?? shortfall(order, total, portfolio));
+      : (noOffers ?? short?.message);
+  const figures = block === short?.message ? short?.figures : undefined;
   const verb = VERBS[order.side];
 
-  async function send(event: MouseEvent) {
+  async function send(event: MouseEvent<HTMLButtonElement>) {
     // Two taps on `Review order` can land the second one here: neither it nor a slow double
     // click may place an order nobody has read.
     if (sent.current || event.detail > 1 || Date.now() - openedAt < SETTLE_MS) return;
     sent.current = true;
-    // Both buttons are about to be disabled; focus stays in the dialog, where Escape is caught.
-    dialog.current!.focus();
+    // `Go back` is about to be disabled, and not every browser focuses a clicked button.
+    event.currentTarget.focus();
     setSending(true);
     setResult(await onSubmit(order));
   }
@@ -279,6 +282,11 @@ export function ConfirmOrder({
               {block}
             </p>
           )}
+          {figures && !sending && (
+            <p id={figuresId} className={styles.warn}>
+              {figures}
+            </p>
+          )}
           <div className={styles.actions}>
             {/* First, so the browser focuses it on opening: Enter held down cannot spend. */}
             <Button variant="secondary" onClick={onClose} disabled={sending}>
@@ -288,7 +296,9 @@ export function ConfirmOrder({
               variant="primary"
               pending={sending}
               disabled={Boolean(block)}
-              aria-describedby={block ? blockId : undefined}
+              aria-describedby={
+                block ? [blockId, figures && figuresId].filter(Boolean).join(" ") : undefined
+              }
               onClick={send}
             >
               {verb} {countShares(order.quantity)}

@@ -1,6 +1,8 @@
+import { useRef, type Ref } from "react";
 import type { Company } from "@trade-rush/shared";
-import { Button, Card } from "@trade-rush/ui";
+import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
+import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { changeFrom, trendOf } from "../../lib/calc";
 import { formatMoney, formatSignedPercent } from "../../lib/format";
 import styles from "./CompanyList.module.css";
@@ -13,13 +15,14 @@ export interface CompanyListProps {
   rows: CompanyRow[] | null;
   error: string | null;
   selectedId: string | null;
+  /** Whether the prices are being kept up to date. */
+  live: boolean;
   onSelect: (id: string) => void;
   /** Loads the companies again after a failure. */
   onRetry: () => void;
 }
 
 const COMPANY_COUNT = 6;
-const loading = <span data-placeholder>Loading</span>;
 
 interface RowProps {
   company: CompanyRow;
@@ -48,13 +51,13 @@ function Row({ company, selected, onSelect }: RowProps) {
         </span>
         <span className={styles.quote}>
           <span key={flash.count} data-figure data-flash={flash.direction}>
-            {lastPrice === null ? loading : formatMoney(lastPrice)}
+            {lastPrice === null ? placeholder : formatMoney(lastPrice)}
           </span>
           <span
             className={styles.change}
             data-trend={change === null ? undefined : trendOf(change)}
           >
-            {change === null ? loading : formatSignedPercent(change)}
+            {change === null ? placeholder : formatSignedPercent(change)}
           </span>
         </span>
       </Button>
@@ -62,14 +65,16 @@ function Row({ company, selected, onSelect }: RowProps) {
   );
 }
 
-function Rows({ rows, error, selectedId, onSelect, onRetry }: CompanyListProps) {
+type RowsProps = CompanyListProps & { retryRef: Ref<HTMLButtonElement> };
+
+function Rows({ rows, error, selectedId, onSelect, onRetry, retryRef }: RowsProps) {
   if (error) {
     return (
       <>
         <p className={styles.error} role="alert">
           {error}
         </p>
-        <Button variant="secondary" onClick={onRetry}>
+        <Button ref={retryRef} variant="secondary" onClick={onRetry}>
           Try again
         </Button>
       </>
@@ -91,12 +96,12 @@ function Rows({ rows, error, selectedId, onSelect, onRetry }: CompanyListProps) 
         : Array.from({ length: COMPANY_COUNT }, (_, index) => (
             <li key={index} className={styles.waiting}>
               <span className={styles.company}>
-                {loading}
-                <span className={styles.sector}>{loading}</span>
+                {placeholder}
+                <span className={styles.sector}>{placeholder}</span>
               </span>
               <span className={styles.quote}>
-                {loading}
-                <span className={styles.change}>{loading}</span>
+                {placeholder}
+                <span className={styles.change}>{placeholder}</span>
               </span>
             </li>
           ))}
@@ -105,9 +110,24 @@ function Rows({ rows, error, selectedId, onSelect, onRetry }: CompanyListProps) 
 }
 
 export function CompanyList(props: CompanyListProps) {
+  const { rows, error, live } = props;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const retryRef = useFocusRescue(() => heading.current);
+  const loading = !error && (!rows || rows.some(({ lastPrice }) => lastPrice === null));
+  const stale = !live && rows?.some(({ lastPrice }) => lastPrice !== null);
+
   return (
-    <Card title="Companies">
-      <Rows {...props} />
-    </Card>
+    <div className={styles.panel}>
+      <Card title="Companies" titleRef={heading}>
+        {/* Laid over the empty end of the title's line, so nothing moves when it shows. */}
+        {stale && (
+          <span className={styles.stale}>
+            <Badge tone="warn">Not live</Badge>
+          </span>
+        )}
+        {loading && spokenLoading}
+        <Rows {...props} retryRef={retryRef} />
+      </Card>
+    </div>
   );
 }

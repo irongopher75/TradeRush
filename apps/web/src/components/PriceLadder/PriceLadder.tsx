@@ -1,6 +1,6 @@
 import type { CSSProperties, Ref } from "react";
 import type { BookSnapshot, Company, PriceLevel } from "@trade-rush/shared";
-import { Badge, Card } from "@trade-rush/ui";
+import { Badge, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
 import { formatMoney, formatShares } from "../../lib/format";
 import styles from "./PriceLadder.module.css";
@@ -17,7 +17,6 @@ export interface PriceLadderProps {
 
 const MAX_LEVELS = 8;
 const WAITING_LEVELS = 3;
-const loading = <span data-placeholder>Loading</span>;
 
 interface SideProps {
   title: string;
@@ -38,8 +37,8 @@ function Side({ title, empty, levels, largest }: SideProps) {
       {!levels &&
         Array.from({ length: WAITING_LEVELS }, (_, index) => (
           <div key={index} role="row" className={styles.row}>
-            <span role="cell">{loading}</span>
-            <span role="cell">{loading}</span>
+            <span role="cell">{placeholder}</span>
+            <span role="cell">{placeholder}</span>
           </div>
         ))}
       {levels?.length === 0 && (
@@ -83,6 +82,7 @@ export function PriceLadder({ company, headingRef, book, lastPrice, live }: Pric
       <p className={styles.explain}>
         Sell offers are prices people will sell at. Buy offers are prices people will pay.
       </p>
+      {(!book || lastPrice === null) && spokenLoading}
       <div className={styles.ladder}>
         {/* Laid over the empty left of the column headings, so nothing moves when it shows. */}
         {!live && book && (
@@ -100,7 +100,7 @@ export function PriceLadder({ company, headingRef, book, lastPrice, live }: Pric
             <span role="cell" aria-colspan={2} className={styles.lastPrice}>
               <span className={styles.lastLabel}>Last price</span>
               <span key={flash.count} data-figure data-flash={flash.direction}>
-                {lastPrice === null ? loading : formatMoney(lastPrice)}
+                {lastPrice === null ? placeholder : formatMoney(lastPrice)}
               </span>
             </span>
           </div>

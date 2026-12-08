@@ -18,6 +18,27 @@ describe("Button", () => {
     expect(screen.getByRole("button")).not.toHaveAttribute("aria-busy");
   });
 
+  it("keeps the focus while pending, and neither runs nor submits", async () => {
+    const onSubmit = vi.fn();
+    const form = (pending: boolean) => (
+      <form onSubmit={onSubmit}>
+        <Button variant="primary" type="submit" pending={pending} disabled={pending}>
+          Send
+        </Button>
+      </form>
+    );
+    const { rerender } = render(form(false));
+    screen.getByRole("button").focus();
+
+    rerender(form(true));
+    await userEvent.keyboard("{Enter}");
+    await userEvent.click(screen.getByRole("button"));
+
+    expect(screen.getByRole("button")).toHaveFocus();
+    expect(screen.getByRole("button")).toBeEnabled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
   it("is busy and takes no clicks while pending", async () => {
     const onClick = vi.fn();
     render(
@@ -28,7 +49,7 @@ describe("Button", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Buy" }));
 
-    expect(screen.getByRole("button")).toBeDisabled();
+    expect(screen.getByRole("button")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("button")).toHaveAttribute("aria-busy", "true");
     expect(onClick).not.toHaveBeenCalled();
   });

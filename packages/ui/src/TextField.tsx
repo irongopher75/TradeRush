@@ -1,4 +1,4 @@
-import { useId, type InputHTMLAttributes } from "react";
+import { forwardRef, useId, type InputHTMLAttributes } from "react";
 import styles from "./TextField.module.css";
 
 export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -7,7 +7,11 @@ export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string;
 }
 
-export function TextField({ label, error, hint, id, className, ...props }: TextFieldProps) {
+/** The hint and error have the ids `<id>-hint` and `<id>-error`, for describing other controls. */
+export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function TextField(
+  { label, error, hint, id, className, ...props },
+  ref,
+) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
   const hintId = hint ? `${inputId}-hint` : undefined;
@@ -20,6 +24,7 @@ export function TextField({ label, error, hint, id, className, ...props }: TextF
       </label>
       <input
         {...props}
+        ref={ref}
         id={inputId}
         className={[styles.input, error && styles.invalid, className].filter(Boolean).join(" ")}
         aria-invalid={error ? true : undefined}
@@ -37,4 +42,4 @@ export function TextField({ label, error, hint, id, className, ...props }: TextF
       )}
     </div>
   );
-}
+});

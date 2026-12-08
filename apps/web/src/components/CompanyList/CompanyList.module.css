@@ -1,3 +1,16 @@
+/* A grid of one, so the panel fills its column. */
+.panel {
+  display: grid;
+  position: relative;
+}
+
+.stale {
+  display: flex;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+}
+
 .list {
   display: flex;
   flex-direction: column;

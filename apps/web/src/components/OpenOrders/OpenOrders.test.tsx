@@ -170,4 +170,35 @@ describe("OpenOrders", () => {
     expect(screen.getByText("No open orders.")).toBeInTheDocument();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
+
+  const title = () => screen.getByRole("heading", { name: "Open orders" });
+
+  it.each([
+    ["others are left", [sale]],
+    ["it was the last", []],
+  ])("moves to the heading when a cancelled row goes and %s", async (_, left) => {
+    const { rerender } = setup();
+    await userEvent.click(cancelBuy());
+    expect(cancelBuy()).toHaveFocus();
+
+    rerender({ orders: left });
+
+    expect(title()).toHaveFocus();
+  });
+
+  it("leaves the focus alone when a row goes that did not have it", () => {
+    const { rerender } = setup();
+
+    rerender({ orders: [sale] });
+
+    expect(document.body).toHaveFocus();
+  });
+
+  it("moves to the heading when a notice is dismissed", async () => {
+    await failAfterRowLeaves(ORDER_NOT_OPEN);
+
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+
+    expect(title()).toHaveFocus();
+  });
 });

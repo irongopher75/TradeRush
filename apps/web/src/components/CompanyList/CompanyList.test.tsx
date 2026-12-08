@@ -24,6 +24,7 @@ const props: CompanyListProps = {
   rows,
   error: null,
   selectedId: "apex",
+  live: true,
   onSelect: () => {},
   onRetry: () => {},
 };
@@ -114,5 +115,28 @@ describe("CompanyList", () => {
   it("says when there are no companies", () => {
     render(list({ rows: [] }));
     expect(screen.getByText("No companies yet.")).toBeInTheDocument();
+  });
+
+  it("moves to the heading when Try again goes away", async () => {
+    const { rerender } = render(list({ rows: null, error: "Cannot reach the server." }));
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    rerender(list({ rows: null }));
+
+    expect(screen.getByRole("heading", { name: "Companies" })).toHaveFocus();
+  });
+
+  it("labels its prices when they are not live", () => {
+    const { rerender } = render(list());
+    expect(screen.queryByText("Not live")).not.toBeInTheDocument();
+
+    rerender(list({ live: false }));
+
+    expect(screen.getByRole("region", { name: "Companies" })).toHaveTextContent("Not live");
+  });
+
+  it("does not call prices stale before there are any", () => {
+    render(list({ live: false, rows: [{ ...rows[0]!, lastPrice: null }] }));
+    expect(screen.queryByText("Not live")).not.toBeInTheDocument();
   });
 });

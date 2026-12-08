@@ -79,7 +79,7 @@ describe("LoginView", () => {
     type("Bu");
     await act(() => vi.advanceTimersByTimeAsync(399));
     type(" Bulls ");
-    expect(button("Checking name")).toBeDisabled();
+    expect(button("Checking name")).toHaveAttribute("aria-disabled", "true");
     await act(() => vi.advanceTimersByTimeAsync(399));
     expect(nameStatus).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(1));
@@ -183,6 +183,7 @@ describe("LoginView", () => {
     await enter("Team name", "x{Enter}");
 
     expect(button("Create team")).toHaveAttribute("aria-busy", "true");
+    expect(button("Create team")).toHaveAttribute("aria-disabled", "true");
     expect(field("Team name")).toHaveValue("Bulls");
     expect(register).toHaveBeenCalledTimes(1);
   });
@@ -268,5 +269,61 @@ describe("LoginView", () => {
     await press("Log in");
     expect(login).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456" });
     expect(sessionStore.get()).toEqual(session);
+  });
+
+  it("sends nothing when Enter is pressed while the name is being checked", async () => {
+    nameStatus.mockReturnValue(new Promise(() => {}));
+    render(<LoginView />);
+    await enter("Team name", "Bulls");
+    await enter("PIN", "123456");
+    await enter("PIN again", "123456{Enter}");
+
+    expect(register).not.toHaveBeenCalled();
+    expect(login).not.toHaveBeenCalled();
+  });
+
+  it("announces that a taken name has turned the form into Log in", async () => {
+    nameStatus.mockResolvedValue(TAKEN);
+    render(<LoginView />);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    await checkedName("Bulls");
+
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("That name is taken, so this form now logs in.");
+  });
+
+  it("moves to the PIN when PIN again goes away from under the focus", async () => {
+    let answer!: (status: NameStatus) => void;
+    nameStatus.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    render(<LoginView />);
+    await enter("Team name", "Bulls");
+    await userEvent.click(field("PIN again"));
+    await vi.waitFor(() => expect(nameStatus).toHaveBeenCalled());
+
+    await act(async () => answer(TAKEN));
+
+    expect(field("PIN")).toHaveFocus();
+  });
+
+  it("moves to the name when Try again goes away", async () => {
+    nameStatus.mockRejectedValueOnce(new ApiError(0, UNREACHABLE));
+    render(<LoginView />);
+    await checkedName("Bulls");
+
+    await press("Try again");
+
+    expect(field("Team name")).toHaveFocus();
+  });
+
+  it("moves to the name when registration closes under the focused button", async () => {
+    register.mockRejectedValue(new ApiError(403, "Registration is closed."));
+    await fillNewTeam();
+    nameStatus.mockResolvedValue({ taken: false, registrationOpen: false });
+
+    await press("Create team");
+
+    expect(field("Team name")).toHaveFocus();
   });
 });

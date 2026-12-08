@@ -51,6 +51,9 @@
   /* Companies, the selected company and the order ticket. The header's figures share them. */
   --columns-floor: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
 
+  /* The least height of anything tapped or typed into. */
+  --size-control: 44px;
+
   --radius-control: 4px;
   --radius-panel: 8px;
   --stroke: 1px;
