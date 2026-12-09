@@ -2,15 +2,30 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { FEED_RECENT_LIMIT, type FeedItem } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
+import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as feedRepo from "../../db/repositories/feedRepo.js";
 import { NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, () => {
   const saved: string[] = [];
+  const created: string[] = [];
 
   afterEach(async () => {
     await prisma.eventLog.deleteMany({ where: { id: { in: saved.splice(0) } } });
+    await prisma.entity.deleteMany({ where: { id: { in: created.splice(0) } } });
   }, NETWORK_TIMEOUT_MS);
+
+  /** A new entity row, deleted afterwards. */
+  async function entity(cash: number) {
+    const id = `TEST-${randomUUID()}`;
+    created.push(id);
+    return entityRepo.create(id, "Test entity", cash);
+  }
+
+  const cashOf = async (ids: string[]) =>
+    (await prisma.entity.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } })).map((row) =>
+      row.cash.toNumber(),
+    );
 
   afterAll(() => prisma.$disconnect());
 
@@ -66,5 +81,35 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
     const [first, ...tied] = items;
 
     expect(await feedRepo.findRecent(3)).toEqual([first, ...tied.sort((a, b) => a.id.localeCompare(b.id))]);
+  });
+
+  it("saves a dividend's credits and its row in the same statement", async () => {
+    const [a, b] = [await entity(1000), await entity(500.55)];
+    const dividend = item({ type: "dividend", stockId: "some-stock", perShare: 0.1 });
+    const credits = [{ ...a, cash: 1002 }, { ...b, cash: 501.55 }].sort((x, y) => x.id.localeCompare(y.id));
+
+    expect(await statements(() => feedRepo.saveFeed({ item: dividend, credits }))).toHaveLength(1);
+
+    expect(await cashOf([a.id, b.id])).toEqual(credits.map((credit) => credit.cash));
+    const row = await prisma.eventLog.findUniqueOrThrow({ where: { id: dividend.id } });
+    expect(row).toMatchObject({ type: "dividend", payload: { stockId: "some-stock", headline: "Test headline", perShare: 0.1 } });
+
+    // Saved again after a lost reply, with cash since moved on by a trade: nothing is written back.
+    await prisma.entity.update({ where: { id: a.id }, data: { cash: 900 } });
+    await feedRepo.saveFeed({ item: dividend, credits });
+    expect((await cashOf([a.id]))[0]).toBe(900);
+  });
+
+  it("writes nothing at all when a credited entity is missing", async () => {
+    const a = await entity(1000);
+    const dividend = item({ type: "dividend", perShare: 1 });
+    const missing = { ...a, id: `TEST-${randomUUID()}`, cash: 10 };
+
+    await expect(feedRepo.saveFeed({ item: dividend, credits: [{ ...a, cash: 1010 }, missing] })).rejects.toThrow(
+      /feed write matched 1 of 2 entities/,
+    );
+
+    expect(await cashOf([a.id])).toEqual([1000]);
+    expect(await prisma.eventLog.count({ where: { id: dividend.id } })).toBe(0);
   });
 });

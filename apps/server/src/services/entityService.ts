@@ -37,6 +37,11 @@ export class EntityService {
     }
   }
 
+  /** Every entity held, hydrated from the database or registered since. */
+  all(): Entity[] {
+    return [...this.entities.values()];
+  }
+
   get(entityId: string): Entity {
     const entity = this.entities.get(entityId);
     if (!entity) {

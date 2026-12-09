@@ -1,14 +1,16 @@
 import type { AdminAck, AdminResult } from "@trade-rush/shared";
-import { FeedRejected } from "../../domain/market/news.js";
-import { broadcastFeedItem } from "../../realtime/broadcast.js";
+import { FeedRejected, isRecord } from "../../domain/market/news.js";
+import { broadcastDividend, broadcastFeedItem } from "../../realtime/broadcast.js";
 import type { FeedService } from "../../services/feedService.js";
+import type { OrderService } from "../../services/orderService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
-const NOT_AVAILABLE = "Not available yet.";
+// Never "try again": the tool makes a new request id each run, so a blind rerun could pay twice.
+const DIVIDEND_FAILED = "The dividend could not be confirmed. Check the feed before trying again.";
 
 /** Handlers for an organizer's socket. Each checks the role itself, whoever registered it. */
-export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, deps: { feed: FeedService }): void {
+export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, deps: { orders: OrderService; feed: FeedService }): void {
   /**
    * Runs an organizer request and answers it. Only a FeedRejected message reaches the organizer;
    * anything else is internal, so it is logged and `fallback` is sent.
@@ -38,7 +40,15 @@ export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, de
       }),
     );
   }
-  socket.on("admin:dividend", (_payload, ack) =>
-    handle(ack, POST_FAILED, () => ({ ok: false, error: NOT_AVAILABLE })),
+  socket.on("admin:dividend", (payload, ack) =>
+    handle(ack, DIVIDEND_FAILED, () => {
+      const { item, credits, preview, fresh } = deps.feed.dividend(payload);
+      if (isRecord(payload) && payload.preview === true) return { ok: true, preview };
+      if (fresh) {
+        broadcastFeedItem(io, item);
+        broadcastDividend(io, deps.orders, item.id, item.stockId!, credits);
+      }
+      return { ok: true, item };
+    }),
   );
 }

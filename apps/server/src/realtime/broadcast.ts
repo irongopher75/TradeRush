@@ -30,3 +30,17 @@ export function broadcastMarketStatus(io: MarketServer, tradingOpen: boolean): v
 export function broadcastFeedItem(io: MarketServer, item: FeedItem): void {
   io.emit("feed:item", item);
 }
+
+/** Each credited holder: a one-time receipt, then their portfolio with the new cash. */
+export function broadcastDividend(
+  io: MarketServer,
+  orders: OrderService,
+  itemId: string,
+  stockId: string,
+  credits: { entityId: string; amount: number }[],
+): void {
+  for (const { entityId, amount } of credits) {
+    io.to(entityRoom(entityId)).emit("dividend:received", { itemId, stockId, amount });
+    io.to(entityRoom(entityId)).emit("portfolio:update", orders.portfolio(entityId));
+  }
+}

@@ -3,7 +3,7 @@ import type { Server as HttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
-import type { AdminResult, Company, FeedItem } from "@trade-rush/shared";
+import type { AdminResult, Company, DividendReceipt, FeedItem, PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { signToken, verifyToken } from "../../services/authService.js";
@@ -173,13 +173,105 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
 
   it("is not available to a participant", async () => {
     const { socket } = await connect(participantToken(market!.ids.bob!));
-    const before = feed.recent();
-    const unanswered = await socket
-      .timeout(1000)
-      .emitWithAck("admin:news", { requestId: randomUUID(), headline: "h" })
-      .then(() => false, () => true);
+    const before = { feed: feed.recent(), bob: market!.entities.get(market!.ids.bob!) };
+    for (const [event, payload] of [
+      ["admin:news", { requestId: randomUUID(), headline: "h" }],
+      ["admin:dividend", { requestId: randomUUID(), stockId: market!.stockId, perShare: 1 }],
+    ] as const) {
+      const unanswered = await socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true);
+      expect(unanswered).toBe(true);
+    }
 
-    expect(unanswered).toBe(true);
-    expect(feed.recent()).toEqual(before);
+    expect({ feed: feed.recent(), bob: market!.entities.get(market!.ids.bob!) }).toEqual(before);
+  });
+
+  describe("dividends", () => {
+    const state = () => {
+      const { orders, stockId, ids } = market!;
+      return { book: orders.snapshot(stockId), trades: orders.recentTrades(stockId), alice: orders.portfolio(ids.alice!) };
+    };
+
+    it("credits the holder exactly, tells only them, and saves the cash with the feed row", async () => {
+      const { stockId, ids } = market!;
+      const organizer = await connect(adminToken());
+      const holder = await connect(participantToken(ids.bob!));
+      const other = await connect(participantToken(ids.alice!));
+      const cashBefore = market!.entities.get(ids.bob!).cash;
+      const before = state();
+      other.received.length = 0;
+      const receipt = next<DividendReceipt>(holder.socket, "dividend:received");
+      const portfolio = next<PortfolioSnapshot>(holder.socket, "portfolio:update");
+      const otherItem = next<FeedItem>(other.socket, "feed:item");
+
+      const result = await send(organizer.socket, "admin:dividend", { requestId: randomUUID(), stockId, perShare: 2.5 });
+
+      expect(result).toEqual({ ok: true, item: expect.objectContaining({ type: "dividend", stockId, perShare: 2.5 }) });
+      const { item } = result as { item: FeedItem };
+      expect(await receipt).toEqual({ itemId: item.id, stockId, amount: 25 });
+      expect((await portfolio).cash).toBe(cashBefore + 25);
+      expect(await otherItem).toEqual(item);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(other.received).toEqual(["feed:item"]);
+      expect(state()).toEqual(before);
+
+      await market!.orders.flush();
+      expect((await prisma.entity.findUniqueOrThrow({ where: { id: ids.bob! } })).cash.toNumber()).toBe(cashBefore + 25);
+      expect(await prisma.eventLog.count({ where: { id: item.id } })).toBe(1);
+    });
+
+    it("previews without paying or telling anyone", async () => {
+      const { stockId, ids } = market!;
+      const organizer = await connect(adminToken());
+      const holder = await connect(participantToken(ids.bob!));
+      const cashBefore = market!.entities.get(ids.bob!).cash;
+      // feed:recent is the last thing a connecting socket is sent.
+      holder.received.length = 0;
+
+      const result = await send(organizer.socket, "admin:dividend", {
+        requestId: randomUUID(), stockId, perShare: 1, preview: true,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(result).toEqual({ ok: true, preview: { holders: 1, shares: 10, total: 10 } });
+      expect(holder.received).toEqual([]);
+      expect(market!.entities.get(ids.bob!).cash).toBe(cashBefore);
+    });
+
+    it("pays a repeated request once", async () => {
+      const { stockId, ids } = market!;
+      const organizer = await connect(adminToken());
+      const holder = await connect(participantToken(ids.bob!));
+      const cashBefore = market!.entities.get(ids.bob!).cash;
+      const payload = { requestId: randomUUID(), stockId, perShare: 0.1 };
+
+      const first = await send(organizer.socket, "admin:dividend", payload);
+      const again = await send(organizer.socket, "admin:dividend", payload);
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(again).toEqual(first);
+      expect(market!.entities.get(ids.bob!).cash).toBe(cashBefore + 1);
+      expect(holder.received.filter((event) => event === "dividend:received")).toHaveLength(1);
+    });
+
+    it("refuses with the reason, and never invites a blind retry after an unexpected failure", async () => {
+      const organizer = await connect(adminToken());
+      const payload = { requestId: randomUUID(), stockId: market!.stockId, perShare: 100.01 };
+
+      expect(await send(organizer.socket, "admin:dividend", payload)).toEqual({
+        ok: false,
+        error: "₹100.01 per share is more than the last price of ₹100.00.",
+      });
+
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      vi.spyOn(feed, "dividend").mockImplementationOnce(() => {
+        throw new Error("bug");
+      });
+      expect(await send(organizer.socket, "admin:dividend", { ...payload, perShare: 1 })).toEqual({
+        ok: false,
+        error: "The dividend could not be confirmed. Check the feed before trying again.",
+      });
+      expect(logged).toHaveBeenCalledTimes(1);
+      vi.restoreAllMocks();
+    });
   });
 });

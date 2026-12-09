@@ -1,9 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { FEED_RECENT_LIMIT, type Company, type FeedItem } from "@trade-rush/shared";
+import { FEED_RECENT_LIMIT, money, type Company, type DividendPreview, type FeedItem } from "@trade-rush/shared";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { Entity } from "../domain/entities/entity.js";
-import { parsePost, parseRequestId } from "../domain/market/news.js";
+import { parsePerShare, planDividend } from "../domain/market/dividends.js";
+import { FeedRejected, isRecord, parsePost, parseRequestId } from "../domain/market/news.js";
 import type { EntityService } from "./entityService.js";
+
+export interface DividendOutcome {
+  item: FeedItem;
+  credits: { entityId: string; amount: number }[];
+  preview: DividendPreview;
+}
 import type { WriteQueue } from "./writeQueue.js";
 
 /** Organizer requests remembered, so a retry of one of these is answered rather than acted on again. */
@@ -18,6 +25,7 @@ export class FeedService {
   private items: FeedItem[] = [];
   /** By request kind and id, in arrival order: what the first request with that id answered. */
   private answered = new Map<string, object>();
+  private companies: ReadonlyMap<string, Company>;
   private stockIds: ReadonlySet<string>;
 
   constructor(
@@ -29,7 +37,8 @@ export class FeedService {
       isTradingOpen: () => boolean;
     },
   ) {
-    this.stockIds = new Set(deps.companies.map((company) => company.id));
+    this.companies = new Map(deps.companies.map((company) => [company.id, company]));
+    this.stockIds = new Set(this.companies.keys());
   }
 
   /** At boot: the saved items, oldest first. */
@@ -50,6 +59,50 @@ export class FeedService {
       this.publish(item, []);
       return { item };
     });
+  }
+
+  /**
+   * Pays every holder of a company `shares x perShare`, applied to memory in one step with nothing
+   * awaited, then queued with its feed item as one write naming no keys (only cash changes, so no
+   * company is held as saving). With `preview: true` it only plans: nothing is applied, saved or
+   * remembered, and the item is a draft. Throws FeedRejected while trading has not opened, for an
+   * unknown company or a refused amount. A repeated request id returns the first outcome.
+   */
+  dividend(payload: unknown): DividendOutcome & { fresh: boolean } {
+    if (isRecord(payload) && payload.preview === true) {
+      parseRequestId(payload);
+      return { ...this.planDividend(payload).outcome, fresh: false };
+    }
+    return this.once("dividend", payload, () => {
+      const { outcome, entities } = this.planDividend(payload as Record<string, unknown>);
+      this.deps.entities.commit(entities);
+      this.publish(outcome.item, entities);
+      return outcome;
+    });
+  }
+
+  private planDividend(payload: Record<string, unknown>): { outcome: DividendOutcome; entities: Entity[] } {
+    if (!this.deps.isTradingOpen()) throw new FeedRejected("Dividends are paid once trading has opened.");
+    const company = typeof payload.stockId === "string" ? this.companies.get(payload.stockId) : undefined;
+    if (!company) throw new FeedRejected("No such company.");
+    const perShare = parsePerShare(payload.perShare, this.deps.lastPrice(company.id) ?? company.openingPrice);
+    const { credits, shares, total } = planDividend(this.deps.entities.all(), company.id, perShare);
+    const item: FeedItem = {
+      id: randomUUID(),
+      type: "dividend",
+      stockId: company.id,
+      headline: `${company.name} pays a dividend of ₹${money(perShare)} per share`,
+      perShare,
+      postedAt: Date.now(),
+    };
+    return {
+      outcome: {
+        item,
+        credits: credits.map(({ entity, amount }) => ({ entityId: entity.id, amount })),
+        preview: { holders: credits.length, shares, total },
+      },
+      entities: credits.map(({ entity }) => entity),
+    };
   }
 
   /**
