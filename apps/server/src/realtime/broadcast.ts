@@ -2,6 +2,7 @@ import { entityRoom, stockRoom } from "../ws/rooms.js";
 import type { MarketServer } from "../ws/types.js";
 import type { OrderService } from "../services/orderService.js";
 import type { Trade } from "../domain/engine/types.js";
+import type { FeedItem } from "@trade-rush/shared";
 
 export function broadcastBookUpdate(io: MarketServer, orders: OrderService, stockId: string): void {
   io.to(stockRoom(stockId)).emit("book:update", orders.snapshot(stockId));
@@ -23,4 +24,9 @@ export function broadcastTrade(io: MarketServer, trade: Trade): void {
 
 export function broadcastMarketStatus(io: MarketServer, tradingOpen: boolean): void {
   io.emit("market:status", { tradingOpen });
+}
+
+/** To every connected socket, participants and organizers alike. */
+export function broadcastFeedItem(io: MarketServer, item: FeedItem): void {
+  io.emit("feed:item", item);
 }

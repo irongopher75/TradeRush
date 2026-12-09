@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../db/client.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
-import * as settlementRepo from "../db/repositories/settlementRepo.js";
+import * as saveWrite from "../db/repositories/saveWrite.js";
 import type { Order } from "../domain/engine/types.js";
 import { EntityService } from "../services/entityService.js";
 import { OrderService } from "../services/orderService.js";
@@ -17,7 +17,7 @@ export const NETWORK_TIMEOUT_MS = 60000;
 export async function createMarket(
   traders: { name: string; cash: number; shares: number }[],
   isTradingOpen: () => boolean = () => true,
-  write: (entry: settlementRepo.Write) => Promise<void> = settlementRepo.save,
+  write: (entry: saveWrite.Write) => Promise<void> = saveWrite.save,
 ) {
   const suffix = randomUUID();
   const stock = await prisma.stock.create({
@@ -31,7 +31,8 @@ export async function createMarket(
     },
   });
   const entities = new EntityService();
-  const orders = new OrderService(entities, isTradingOpen, new WriteQueue(write));
+  const writes = new WriteQueue(write);
+  const orders = new OrderService(entities, isTradingOpen, writes);
   await orders.rehydrate(stock.id);
   const ids: Record<string, string> = {};
 
@@ -76,5 +77,5 @@ export async function createMarket(
     await prisma.stock.delete({ where: { id: stock.id } });
   }
 
-  return { stockId: stock.id, entities, orders, ids, order, cleanup };
+  return { stockId: stock.id, entities, orders, writes, ids, order, cleanup };
 }

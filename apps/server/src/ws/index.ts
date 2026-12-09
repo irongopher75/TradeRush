@@ -2,6 +2,7 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import type { TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
+import type { FeedService } from "../services/feedService.js";
 import type { OrderService } from "../services/orderService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
@@ -10,6 +11,7 @@ import type { MarketServer } from "./types.js";
 
 export interface WsDeps {
   orders: OrderService;
+  feed: FeedService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };
@@ -50,7 +52,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     if (role === "admin") {
       socket.join(roleRoom(role));
       socket.emit("market:status", { tradingOpen: deps.market.isOpen });
-      registerAdminHandlers(io, socket, {});
+      socket.emit("feed:recent", deps.feed.recent());
+      registerAdminHandlers(io, socket, deps);
       return;
     }
     if (!entityId) return;
@@ -58,6 +61,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));
     socket.emit("orders:open", deps.orders.openOrders(entityId));
+    socket.emit("feed:recent", deps.feed.recent());
 
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.

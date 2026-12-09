@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
-import * as settlementRepo from "../../db/repositories/settlementRepo.js";
+import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
@@ -11,7 +11,7 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await market.cleanup();
   }, NETWORK_TIMEOUT_MS);
 
-  async function setup(write?: (entry: settlementRepo.Write) => Promise<void>) {
+  async function setup(write?: (entry: saveWrite.Write) => Promise<void>) {
     market = await createMarket(
       [
         { name: "alice", cash: 10_000, shares: 0 },
@@ -106,7 +106,7 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
   it("recognises an order already saved by an attempt whose reply was lost", async () => {
     let loseReply = false;
     const { orders, order, ids, stockId } = await setup(async (write) => {
-      await settlementRepo.save(write);
+      await saveWrite.save(write);
       if (loseReply && !(loseReply = false)) throw new Error("connection reset");
     });
     vi.spyOn(console, "error").mockImplementation(() => undefined);

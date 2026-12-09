@@ -6,6 +6,7 @@ import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import { broadcastMarketStatus } from "../../realtime/broadcast.js";
 import { signToken, verifyToken } from "../../services/authService.js";
+import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -41,6 +42,13 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
+      feed: new FeedService({
+        writes: market.writes,
+        entities: market.entities,
+        companies: [],
+        lastPrice: () => undefined,
+        isTradingOpen: () => false,
+      }),
       market: { isOpen: false },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -332,7 +340,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       return { socket, received };
     }
 
-    it("gets the market status and nothing of any trader's", async () => {
+    it("gets the market status and the feed, and nothing of any trader's", async () => {
       const { socket, received } = await organizer();
       const stockId = market!.stockId;
       const alice = await join("alice");
@@ -341,7 +349,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       await send(alice.socket, "order:submit", { stockId, side: "buy", type: "limit", price: 90, quantity: 1 });
       await pause(500);
 
-      expect(received).toEqual(["market:status"]);
+      expect(received).toEqual(["market:status", "feed:recent"]);
     });
 
     it("cannot place an order", async () => {
@@ -351,13 +359,6 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
       expect(await unanswered(socket, "order:submit", order)).toBe(true);
       expect(market!.orders.snapshot(market!.stockId)).toEqual(before);
-    });
-
-    it("answers each feed request with a refusal until it is wired", async () => {
-      const { socket } = await organizer();
-      for (const event of FEED_EVENTS) {
-        expect(await send(socket, event, { requestId: "r", headline: "h" })).toMatchObject({ ok: false });
-      }
     });
 
     it("is not available to a participant, who gets no answer and changes nothing", async () => {
