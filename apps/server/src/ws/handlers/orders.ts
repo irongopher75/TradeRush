@@ -39,6 +39,11 @@ export function registerOrderHandlers(
   socket: MarketSocket,
   deps: { orders: OrderService },
 ): void {
+  const { entityId } = socket.data;
+  if (!entityId) return;
+  // Typed apart from `entityId`, whose narrowing does not reach the hoisted function below.
+  const owner: string = entityId;
+
   /**
    * Rejects bad input and turns thrown errors into a failed ack. Only an OrderRejected message
    * reaches the client; anything else is internal, so it is logged and `fallback` is sent.
@@ -55,7 +60,7 @@ export function registerOrderHandlers(
     };
     try {
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
-      await run(payload, socket.data.entityId, reply);
+      await run(payload, owner, reply);
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Order request failed:", error);

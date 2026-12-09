@@ -34,7 +34,8 @@ export interface NameStatus {
 
 /** What a session token says about its holder. */
 export interface TokenClaims {
-  entityId: string;
+  /** Absent for an organizer, who has no entity. */
+  entityId?: string;
   role: Role;
   teamName: string;
 }
@@ -120,11 +121,65 @@ export type OrderResult = { ok: true; order: Order } | { ok: false; error: strin
 
 export type OrderAck = (response: OrderResult) => void;
 
+export type FeedType = "news" | "rumour" | "dividend";
+
+export interface FeedItem {
+  id: string;
+  type: FeedType;
+  stockId?: string;
+  headline: string;
+  body?: string;
+  /** rupees per share, dividends only */
+  perShare?: number;
+  postedAt: number;
+}
+
+export interface PostFeedPayload {
+  requestId: string;
+  stockId?: string;
+  headline: string;
+  body?: string;
+}
+
+export interface DividendPayload {
+  requestId: string;
+  stockId: string;
+  perShare: number;
+  preview?: boolean;
+}
+
+export interface DividendPreview {
+  holders: number;
+  shares: number;
+  total: number;
+}
+
+export interface DividendReceipt {
+  itemId: string;
+  stockId: string;
+  amount: number;
+}
+
+export interface OrganizerRequest {
+  name: string;
+  passphrase: string;
+}
+
+export type AdminResult =
+  | { ok: true; item: FeedItem }
+  | { ok: true; preview: DividendPreview }
+  | { ok: false; error: string };
+
+export type AdminAck = (response: AdminResult) => void;
+
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
   "order:submit": (payload: SubmitOrderPayload, ack: OrderAck) => void;
   "order:cancel": (payload: CancelOrderPayload, ack: OrderAck) => void;
+  "admin:news": (payload: PostFeedPayload, ack: AdminAck) => void;
+  "admin:rumour": (payload: PostFeedPayload, ack: AdminAck) => void;
+  "admin:dividend": (payload: DividendPayload, ack: AdminAck) => void;
 }
 
 export interface ServerToClientEvents {
@@ -134,4 +189,8 @@ export interface ServerToClientEvents {
   "book:update": (book: BookSnapshot) => void;
   "trades:recent": (payload: { stockId: string; trades: Trade[] }) => void;
   "trade:executed": (trade: Trade) => void;
+  /** Oldest first. */
+  "feed:recent": (items: FeedItem[]) => void;
+  "feed:item": (item: FeedItem) => void;
+  "dividend:received": (receipt: DividendReceipt) => void;
 }

@@ -27,6 +27,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     try {
       socket.data = deps.verifyToken(socket.handshake.auth.token);
       // A token for an entity this server does not hold is as good as none.
+      if (!socket.data.entityId) throw new Error("no entity");
       deps.orders.portfolio(socket.data.entityId);
       next();
     } catch {
@@ -43,6 +44,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
 
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
+    if (!entityId) return;
     socket.join([roleRoom(role), entityRoom(entityId)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));

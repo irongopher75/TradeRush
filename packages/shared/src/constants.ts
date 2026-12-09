@@ -17,3 +17,10 @@ export const money = (amount: number): string =>
 export const selfCrossMessage = (price: number): string =>
   `This would cross your own order at ₹${money(price)} — cancel that one first.`;
 export const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";
+export const FEED_HEADLINE_MAX = 140;
+export const FEED_BODY_MAX = 500;
+export const FEED_RECENT_LIMIT = 50;
+export const ORGANIZER_PASSPHRASE_MIN = 12;
+export const ORGANIZER_PASSPHRASE_MAX = 128;
+/** Prefixes an organizer's stored team code. A colon cannot occur in a participant's name. */
+export const ORGANIZER_PREFIX = "organizer:";

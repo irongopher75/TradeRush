@@ -82,7 +82,7 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
   it("creates a funded entity that is usable at once", async () => {
     const session = await auth.register({ teamName: `  ${name} `, pin: "123456" });
     expect(session).toMatchObject({ teamName: name, role: "participant" });
-    const { entityId } = verifyToken(session.token, SECRET);
+    const entityId = verifyToken(session.token, SECRET).entityId!;
     expect(entities.get(entityId)).toMatchObject({
       cash: 80000,
       holdings: { [company.id]: 20 },
@@ -254,7 +254,7 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
   it("survives a restart", async () => {
     const { token } = await auth.register({ teamName: name, pin: "123456" });
-    const { entityId } = verifyToken(token, SECRET);
+    const entityId = verifyToken(token, SECRET).entityId!;
     const reloaded = (await entityRepo.loadAll()).find((e) => e.id === entityId);
     expect(reloaded).toEqual(entities.get(entityId));
   });

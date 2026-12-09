@@ -46,7 +46,7 @@ export function signToken(claims: TokenClaims, secret: string): string {
 /** Throws unless this server signed the token and it has not expired. */
 export function verifyToken(token: string, secret: string): TokenClaims {
   const { entityId, role, teamName } = jwt.verify(token, secret, { algorithms: ["HS256"] }) as TokenClaims;
-  return { entityId, role, teamName };
+  return { ...(typeof entityId === "string" && { entityId }), role, teamName };
 }
 
 // Asynchronous, so hashing never stalls the order path.
