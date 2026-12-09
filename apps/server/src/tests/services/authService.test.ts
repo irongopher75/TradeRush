@@ -152,6 +152,25 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     }
   });
 
+  it("answers 400, not a crash, to a request that is not an object", async () => {
+    const bad = { status: 400, message: "Use a name of 2 to 24 characters and a 6-digit PIN." };
+    for (const request of [undefined, null, "text", 42, true]) {
+      await expect(auth.register(request as never)).rejects.toMatchObject(bad);
+      await expect(auth.login(request as never)).rejects.toMatchObject(bad);
+    }
+  });
+
+  it("answers the normal 401 when a stored hash is the wrong length", async () => {
+    await auth.register({ teamName: name, pin: "123456" });
+    for (const pinHash of ["", "abcd", "ab:cd", `${"00".repeat(16)}:${"00".repeat(10)}`, `${"00".repeat(16)}:${"00".repeat(70)}`]) {
+      await prisma.user.updateMany({ where: { teamCode: name.toLowerCase() }, data: { pinHash } });
+      await expect(auth.login({ teamName: name, pin: "123456" })).rejects.toMatchObject({
+        status: 401,
+        message: "Wrong team name or PIN.",
+      });
+    }
+  });
+
   it("rejects names that would display as blank, reversed or as another team", async () => {
     const names = [
       "​​", // zero-width spaces

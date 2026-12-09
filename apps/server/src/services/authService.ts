@@ -61,7 +61,9 @@ async function hashPin(pin: string): Promise<string> {
 async function pinMatches(pin: string, stored: string): Promise<boolean> {
   const [salt = "", hash = ""] = stored.split(":");
   const actual = await derive(pin, Buffer.from(salt, "hex"), KEY_BYTES);
-  return timingSafeEqual(actual, Buffer.from(hash, "hex"));
+  const expected = Buffer.from(hash, "hex");
+  // timingSafeEqual throws on unequal lengths, and a malformed stored hash is just a wrong login.
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
 /** Input comes straight from a request, so its types are checked here. */
@@ -84,6 +86,12 @@ function parseName(
   return { name, teamCode: name.toLowerCase() };
 }
 
+/** A body that is missing or not an object has no name and no PIN, so it is refused like a bad one. */
+function parseRequest(request: unknown): { teamName: unknown; pin: unknown } {
+  if (typeof request !== "object" || request === null) throw new AuthError(400, BAD_SHAPE);
+  return request as { teamName: unknown; pin: unknown };
+}
+
 function parsePin(pin: unknown): string {
   if (typeof pin !== "string" || pin.length !== PIN_LENGTH || !/^\d+$/.test(pin)) {
     throw new AuthError(400, BAD_SHAPE);
@@ -102,8 +110,9 @@ export class AuthService {
   ) {}
 
   async register(request: AuthRequest): Promise<Session> {
-    const { name, teamCode } = parseName(request.teamName);
-    const pinHash = await hashPin(parsePin(request.pin));
+    const { teamName, pin } = parseRequest(request);
+    const { name, teamCode } = parseName(teamName);
+    const pinHash = await hashPin(parsePin(pin));
     const companies = await this.deps.listCompanies();
     // Read last, to keep the gap between this check and the write small.
     if (!(await this.deps.isRegistrationOpen())) throw new AuthError(403, "Registration is closed.");
@@ -127,8 +136,9 @@ export class AuthService {
   }
 
   async login(request: AuthRequest): Promise<Session> {
-    const { teamCode } = parseName(request.teamName);
-    const pin = parsePin(request.pin);
+    const body = parseRequest(request);
+    const { teamCode } = parseName(body.teamName);
+    const pin = parsePin(body.pin);
     const user = await userRepo.findByTeamCode(teamCode);
     if (!user?.entityId || !user.entity || !(await pinMatches(pin, user.pinHash))) {
       throw new AuthError(401, WRONG_LOGIN);

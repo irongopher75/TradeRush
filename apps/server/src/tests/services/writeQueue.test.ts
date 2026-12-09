@@ -132,6 +132,23 @@ describe("WriteQueue keys", () => {
     expect(saved).toEqual(["them:x", "me:y", "me:x"]);
     expect(queue.waitMs("me:x")).toBe(0);
   });
+
+  it("never reports 0 while a write for the key waits, however fast writes have been", async () => {
+    const { write, releaseNext } = gated();
+    const queue = new WriteQueue(write);
+    // Writes saved at once pull the estimate of one write's time towards 0.
+    for (let i = 0; i < 60; i++) {
+      queue.push("fast", ["k"]);
+      await vi.advanceTimersByTimeAsync(0);
+      releaseNext();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    queue.push("held", ["k"]);
+    expect(queue.waitMs("k")).toBeGreaterThanOrEqual(1);
+    releaseNext();
+    await queue.flush();
+    expect(queue.waitMs("k")).toBe(0);
+  });
 });
 
 describe("WriteQueue when a write hangs or fails oddly", () => {

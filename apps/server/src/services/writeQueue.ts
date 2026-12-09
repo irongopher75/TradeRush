@@ -64,10 +64,10 @@ export class WriteQueue<T> {
     if (!this.writing) void this.run();
   }
 
-  /** About how long until every write naming `key` is saved: 0 when none is waiting. */
+  /** About how long until every write naming `key` is saved: 0 only when none is waiting, else at least 1. */
   waitMs(key: string): number {
     const pending = this.keys.get(key);
-    return pending ? Math.round((pending.last - this.saved) * this.estimateMs) : 0;
+    return pending ? Math.max(1, Math.round((pending.last - this.saved) * this.estimateMs)) : 0;
   }
 
   /** Resolves once nothing is waiting. */
