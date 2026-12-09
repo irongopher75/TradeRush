@@ -1,4 +1,3 @@
-import type { Prisma } from "@prisma/client";
 import { prisma } from "../client.js";
 import type { Order } from "../../domain/engine/types.js";
 
@@ -26,32 +25,6 @@ function toDomainOrder(row: {
     status: row.status as Order["status"],
     createdAt: row.createdAt.getTime(),
   };
-}
-
-/** Unexecuted — batched into a caller's own `prisma.$transaction([...])`. */
-export function buildCreate(order: Order): Prisma.PrismaPromise<unknown> {
-  return prisma.order.create({
-    data: {
-      id: order.id,
-      entityId: order.entityId,
-      stockId: order.stockId,
-      side: order.side,
-      type: order.type,
-      price: order.price,
-      quantity: order.quantity,
-      filledQuantity: order.filledQuantity,
-      status: order.status,
-      createdAt: new Date(order.createdAt),
-    },
-  });
-}
-
-/** Unexecuted when batched; awaiting it directly runs it on its own. */
-export function buildFillUpdate(order: Order): Prisma.PrismaPromise<unknown> {
-  return prisma.order.update({
-    where: { id: order.id },
-    data: { filledQuantity: order.filledQuantity, status: order.status },
-  });
 }
 
 /** Resting (open or partially filled limit) orders, used to rehydrate the in-memory book on boot. */

@@ -9,11 +9,12 @@ import {
   type Settlement,
 } from "../domain/entities/entity.js";
 import type { Order, Trade } from "../domain/engine/types.js";
+import { money, OrderRejected } from "../domain/engine/rejection.js";
 
 /**
- * In-memory entity store, the hot path per CLAUDE.md. services/orderService.ts
- * is responsible for writing changes through to Postgres and for rehydrating
- * this store from the database on boot via `commit`/`hydrate`.
+ * In-memory entity store, the truth while the server runs. services/orderService.ts
+ * commits settled changes here and queues them to be saved; the server fills this
+ * store from the database on boot via `hydrate`.
  */
 export class EntityService {
   private entities = new Map<string, Entity>();
@@ -54,8 +55,10 @@ export class EntityService {
       const available = availableTo(this.get(order.entityId), resting);
       if (!canAffordSell(available, order.stockId, order.quantity)) {
         const free = available.holdings[order.stockId] ?? 0;
-        throw new Error(
-          `Entity ${order.entityId} cannot sell ${order.quantity} of ${order.stockId}: ${free} available`,
+        const wanted = order.quantity.toLocaleString("en-IN");
+        const noun = order.quantity === 1 ? "share" : "shares";
+        throw new OrderRejected(
+          `You cannot sell ${wanted} ${noun}: you have ${free.toLocaleString("en-IN")} free.`,
         );
       }
       return;
@@ -70,7 +73,9 @@ export class EntityService {
     const available = availableTo(this.get(entityId), resting);
     const cost = roundMoney(amount);
     if (!canAffordBuy(available, cost)) {
-      throw new Error(`Entity ${entityId} cannot afford order: available ${available.cash} < cost ${cost}`);
+      throw new OrderRejected(
+        `You cannot afford this order: ₹${money(cost)} needed, ₹${money(available.cash)} free.`,
+      );
     }
   }
 
@@ -78,8 +83,8 @@ export class EntityService {
    * Computes a trade's settlement without touching the live store.
    * `overrides` lets a caller chain several trades together (e.g. the same
    * entity appearing twice across one incoming order's matches) before
-   * committing any of them — so if a later step (a database write) fails,
-   * the live store is untouched rather than partially updated.
+   * committing any of them — so if a later step refuses the order, the live
+   * store is untouched rather than partially updated.
    */
   planSettlement(
     trade: Trade,

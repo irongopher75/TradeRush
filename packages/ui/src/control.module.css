@@ -1,0 +1,40 @@
+/*
+ * The one definition of how a control is padded, shaped and reacts. Buttons and inputs compose it
+ * and change only the --control-* colors.
+ */
+.control {
+  min-height: var(--size-control);
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--control-border, var(--border-control));
+  border-radius: var(--radius-control);
+  background: var(--control-bg, transparent);
+  color: var(--control-text, var(--text-high));
+  font-family: inherit;
+  font-size: var(--size-body);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line-body);
+  cursor: pointer;
+}
+
+.control:hover:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--control-border-hover, var(--text-muted));
+  background: var(--control-bg-hover, var(--surface-hover));
+}
+
+.control:active:not(:disabled, [aria-disabled="true"]) {
+  background: var(--control-bg-active, var(--bg-base));
+}
+
+.control:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
+
+/* Held looks the same, but stays focusable. Pending keeps its own look. */
+.control:disabled,
+.control[aria-disabled="true"]:not([aria-busy="true"]) {
+  border-color: var(--border-subtle);
+  background: var(--surface-disabled);
+  color: var(--text-muted);
+  cursor: not-allowed;
+}

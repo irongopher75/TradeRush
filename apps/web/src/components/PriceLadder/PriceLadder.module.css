@@ -1,0 +1,109 @@
+.explain {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.ladder {
+  position: relative;
+}
+
+/* Flex, so the badge's words sit level with the column headings. */
+.stale {
+  display: flex;
+  position: absolute;
+  top: 0;
+  left: var(--space-1);
+}
+
+/* Every row shares these two columns, so the figures line up down the whole ladder. */
+.row {
+  display: grid;
+  /* The wider one leaves room for the last price and its label on a phone. */
+  grid-template-columns: 3fr 2fr;
+  column-gap: var(--space-2);
+  padding: 0 var(--space-1);
+  text-align: right;
+}
+
+.columns,
+.sideTitle,
+.empty {
+  font-size: var(--size-caption);
+}
+
+.columns,
+.empty {
+  color: var(--text-muted);
+}
+
+.sideTitle {
+  padding: var(--space-1) var(--space-1) 0;
+  font-weight: var(--weight-strong);
+}
+
+.empty {
+  padding: 0 var(--space-1);
+}
+
+/* The depth bar: how many shares wait at this price, against the busiest price. */
+.level {
+  position: relative;
+  isolation: isolate;
+  margin-top: var(--stroke);
+}
+
+/* Placed, so that the bar can share the Shares column without pushing a figure out of it. */
+.level > * {
+  grid-row: 1;
+}
+
+.level > :first-child {
+  grid-column: 1;
+}
+
+.level > :last-child {
+  grid-column: 2;
+}
+
+/* Grows from the right edge and stops at the Shares column, clear of the price. */
+.level::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  grid-column: 2 / auto;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--depth);
+  background: var(--surface-fill);
+}
+
+.last {
+  align-items: baseline;
+  margin-top: var(--space-1);
+  padding-top: var(--space-1);
+  padding-bottom: var(--space-1);
+  border-top: var(--stroke) solid var(--border-control);
+  border-bottom: var(--stroke) solid var(--border-control);
+}
+
+/* In the price column, under the prices it sits between. */
+.lastPrice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
+}
+
+.lastPrice > :last-child {
+  margin-left: auto;
+}
+
+.lastLabel {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-regular);
+}

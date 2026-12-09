@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { createOrderBook } from "./orderBook.js";
-import { cancelOrder, matchIncomingOrder } from "./matcher.js";
+import { createOrderBook, insertResting, priceLevels } from "./orderBook.js";
+import { assertNoSelfCross, cancelOrder, matchIncomingOrder } from "./matcher.js";
 import type { Order } from "./types.js";
+import { OrderRejected } from "./rejection.js";
 
 function makeOrder(overrides: Partial<Order> & Pick<Order, "id" | "side" | "quantity">): Order {
   return {
@@ -172,8 +173,8 @@ describe("matchIncomingOrder", () => {
     const zeroQty = makeOrder({ id: "buy-1", side: "buy", price: 100, quantity: 0, createdAt: 1 });
     const negativeQty = makeOrder({ id: "buy-2", side: "buy", price: 100, quantity: -5, createdAt: 1 });
 
-    expect(() => matchIncomingOrder(book, zeroQty, 1)).toThrow(/invalid quantity/);
-    expect(() => matchIncomingOrder(book, negativeQty, 1)).toThrow(/invalid quantity/);
+    expect(() => matchIncomingOrder(book, zeroQty, 1)).toThrow("Enter a whole number of shares from 1 to 10,00,000.");
+    expect(() => matchIncomingOrder(book, negativeQty, 1)).toThrow("Enter a whole number of shares from 1 to 10,00,000.");
   });
 
   it("rejects a limit order with a missing or non-positive price", () => {
@@ -182,9 +183,9 @@ describe("matchIncomingOrder", () => {
     const zeroPrice = makeOrder({ id: "buy-2", side: "buy", price: 0, quantity: 5, createdAt: 1 });
     const negativePrice = makeOrder({ id: "buy-3", side: "buy", price: -10, quantity: 5, createdAt: 1 });
 
-    expect(() => matchIncomingOrder(book, missingPrice, 1)).toThrow(/invalid price/);
-    expect(() => matchIncomingOrder(book, zeroPrice, 1)).toThrow(/invalid price/);
-    expect(() => matchIncomingOrder(book, negativePrice, 1)).toThrow(/invalid price/);
+    expect(() => matchIncomingOrder(book, missingPrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
+    expect(() => matchIncomingOrder(book, zeroPrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
+    expect(() => matchIncomingOrder(book, negativePrice, 1)).toThrow("Enter a price above ₹0, with at most two decimals.");
   });
 });
 
@@ -216,6 +217,74 @@ describe("matchIncomingOrder input and market remainder", () => {
     { quantity: 1, price: 100.005 },
   ])("rejects quantity $quantity at price $price", ({ quantity, price }) => {
     const order = makeOrder({ id: "buy-1", side: "buy", quantity, price });
-    expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(/invalid/);
+    expect(() => matchIncomingOrder(createOrderBook("STOCK"), order, 1)).toThrow(OrderRejected);
+  });
+});
+
+describe("assertNoSelfCross", () => {
+  /** A book holding these resting orders, all from entity-1 unless said otherwise. */
+  function bookWith(...resting: (Pick<Order, "side" | "price"> & { entityId?: string })[]) {
+    return resting.reduce(
+      (book, order, i) => insertResting(book, makeOrder({ id: `r${i}`, quantity: 5, ...order })),
+      createOrderBook("STOCK"),
+    );
+  }
+  const incoming = (side: Order["side"], price?: number) =>
+    makeOrder({ id: "new", side, price, quantity: 1, type: price === undefined ? "market" : "limit" });
+  const refusal = (price: string) =>
+    new OrderRejected(`This would cross your own order at ₹${price} — cancel that one first.`);
+
+  it.each([95, 96])("refuses a buy at %d against an own sell at 95", (price) => {
+    const book = bookWith({ side: "sell", price: 95 });
+    expect(() => assertNoSelfCross(book, incoming("buy", price))).toThrow(refusal("95.00"));
+  });
+
+  it.each([95, 94])("refuses a sell at %d against an own buy at 95", (price) => {
+    const book = bookWith({ side: "buy", price: 95 });
+    expect(() => assertNoSelfCross(book, incoming("sell", price))).toThrow(refusal("95.00"));
+  });
+
+  it("allows own orders that would not cross", () => {
+    expect(() => assertNoSelfCross(bookWith({ side: "sell", price: 95 }), incoming("buy", 94))).not.toThrow();
+    expect(() => assertNoSelfCross(bookWith({ side: "buy", price: 95 }), incoming("sell", 96))).not.toThrow();
+    expect(() => assertNoSelfCross(bookWith({ side: "buy", price: 95 }), incoming("buy", 99))).not.toThrow();
+  });
+
+  it("names the own order that would be hit first", () => {
+    const sells = bookWith({ side: "sell", price: 1_00_001 }, { side: "sell", price: 1_00_000 });
+    expect(() => assertNoSelfCross(sells, incoming("buy", 1_00_002))).toThrow(refusal("1,00,000.00"));
+    const buys = bookWith({ side: "buy", price: 90 }, { side: "buy", price: 92.5 });
+    expect(() => assertNoSelfCross(buys, incoming("sell", 80))).toThrow(refusal("92.50"));
+  });
+
+  it("refuses the whole order even when another entity's offer is better", () => {
+    const book = bookWith({ side: "sell", price: 90, entityId: "entity-2" }, { side: "sell", price: 95 });
+    expect(() => assertNoSelfCross(book, incoming("buy", 95))).toThrow(refusal("95.00"));
+  });
+
+  it("ignores another entity's orders", () => {
+    const book = bookWith({ side: "sell", price: 95, entityId: "entity-2" });
+    expect(() => assertNoSelfCross(book, incoming("buy", 100))).not.toThrow();
+  });
+
+  it("leaves market orders alone", () => {
+    const book = bookWith({ side: "sell", price: 95 }, { side: "buy", price: 90 });
+    expect(() => assertNoSelfCross(book, incoming("buy"))).not.toThrow();
+    expect(() => assertNoSelfCross(book, incoming("sell"))).not.toThrow();
+  });
+});
+
+describe("priceLevels", () => {
+  it("totals unfilled shares per price, keeping the book's order", () => {
+    const asks = [
+      makeOrder({ id: "a", side: "sell", price: 100, quantity: 5, filledQuantity: 3 }),
+      makeOrder({ id: "b", side: "sell", price: 100, quantity: 1, entityId: "entity-2" }),
+      makeOrder({ id: "c", side: "sell", price: 101, quantity: 4 }),
+    ];
+
+    expect(priceLevels(asks)).toEqual([
+      { price: 100, quantity: 3 },
+      { price: 101, quantity: 4 },
+    ]);
   });
 });

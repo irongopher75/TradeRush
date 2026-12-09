@@ -1,0 +1,6 @@
+/* The table itself comes from styles/ledger.module.css. */
+.error {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+}

@@ -1,0 +1,79 @@
+.page {
+  composes: page from "../../styles/page.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--width-page);
+  margin: 0 auto;
+}
+
+.floor,
+.ledger {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+/* A grid of one, so each panel fills its column and the three end level. */
+.floor > div {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* The way back is its own width, not the column's. */
+.back {
+  justify-self: start;
+}
+
+.waiting {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* Held at the foot of the screen, so it is seen anywhere and moves nothing above it. */
+.banner {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  color: var(--warn);
+}
+
+/* An answer that came after its confirm step was closed, on the same footing as the banner. */
+.late {
+  composes: banner;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+
+.late p {
+  margin: 0;
+}
+
+@media (min-width: 900px) {
+  .floor {
+    display: grid;
+    grid-template-columns: var(--columns-floor);
+  }
+
+  .back {
+    display: none;
+  }
+}
+
+/* One screen at a time: the list and your figures, or the company and its ticket. */
+@media (max-width: 899.98px) {
+  .page[data-detail="false"] :is(.offers, .ticket),
+  .page[data-detail="true"] :is(.companies, .ledger) {
+    display: none;
+  }
+}

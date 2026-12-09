@@ -1,15 +1,45 @@
 import { createServer } from "node:http";
-import express from "express";
+import { createApp } from "./api/app.js";
 import { env } from "./config/env.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
+import { prisma } from "./db/client.js";
+import * as marketRepo from "./db/repositories/marketRepo.js";
+import * as settlementRepo from "./db/repositories/settlementRepo.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
+import { acquireServerLock } from "./db/serverLock.js";
+import { broadcastMarketStatus } from "./realtime/broadcast.js";
+import { AuthService, verifyToken } from "./services/authService.js";
 import { EntityService } from "./services/entityService.js";
+import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
+import { WriteQueue } from "./services/writeQueue.js";
 import { createSocketServer } from "./ws/index.js";
 
+/**
+ * How long a normal stop waits for unsaved writes before giving up on them. The host must allow
+ * longer between its stop signal and a forced kill: at least 25s (Fly `kill_timeout`, Railway
+ * `RAILWAY_DEPLOYMENT_DRAINING_SECONDS`; see README).
+ */
+const SHUTDOWN_DRAIN_MS = 20_000;
+
 async function bootstrap(): Promise<void> {
+  // Before anything is read: a server still stopping may have writes left to save, and two
+  // servers taking orders against one database would each overwrite the other's ledger.
+  let unsaved = () => 0;
+  const lock = await acquireServerLock({
+    // Another server has loaded the database and is taking orders. Saving more here would
+    // overwrite its ledger, so this one stops at once.
+    onLost: () => {
+      console.error(`Exiting at once: another server took over, ${unsaved()} writes not saved.`);
+      process.exit(1);
+    },
+  });
+
   const entities = new EntityService();
-  const orders = new OrderService(entities);
+  const market = new MarketService(marketRepo.readTradingOpen);
+  const writes = new WriteQueue(settlementRepo.save);
+  const orders = new OrderService(entities, () => market.isOpen, writes);
+  unsaved = () => writes.size;
 
   for (const entity of await entityRepo.loadAll()) {
     entities.hydrate(entity);
@@ -17,18 +47,50 @@ async function bootstrap(): Promise<void> {
   for (const stockId of await stockRepo.findAllIds()) {
     await orders.rehydrate(stockId);
   }
+  await market.refresh();
 
-  const app = express();
-  app.get("/health", (_req, res) => {
-    res.json({ status: "ok" });
+  const auth = new AuthService({
+    entities,
+    secret: env.jwtSecret,
+    // Read from the database, so registration closes the moment the market is opened.
+    isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
+    listCompanies: stockRepo.findAll,
   });
+  const shared = {
+    verifyToken: (token: string) => verifyToken(token, env.jwtSecret),
+    corsOrigin: env.corsOrigin,
+  };
 
-  const httpServer = createServer(app);
-  createSocketServer(httpServer, { entities, orders, corsOrigin: env.corsOrigin });
+  const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
+  const io = createSocketServer(httpServer, { ...shared, orders, market });
+  const stopWatching = market.watch(() => {
+    broadcastMarketStatus(io, true);
+    console.log("market open");
+  });
 
   httpServer.listen(env.port, () => {
     console.log(`server listening on :${env.port}`);
   });
+
+  // Orders are confirmed before they are saved, so a normal stop saves what is still waiting.
+  let stopping = false;
+  const stop = async (reason: string) => {
+    if (stopping) return;
+    stopping = true;
+    console.log(`${reason}: taking no more orders, saving ${writes.size} writes.`);
+    stopWatching();
+    // Disconnects every client and closes the HTTP server, so no order can arrive after this.
+    io.close().catch((error: unknown) => console.error("Closing connections failed:", error));
+    const lost = await writes.drain(SHUTDOWN_DRAIN_MS);
+    if (lost > 0) console.error(`Exiting with ${lost} writes not saved.`);
+    // Only now may a waiting server start.
+    await lock.release().catch(() => undefined);
+    await prisma.$disconnect().catch(() => undefined);
+    process.exit(lost > 0 ? 1 : 0);
+  };
+  // Kept on, so a second Ctrl-C while saving is ignored rather than killing the process.
+  process.on("SIGTERM", () => void stop("SIGTERM"));
+  process.on("SIGINT", () => void stop("SIGINT"));
 }
 
 bootstrap().catch((error) => {

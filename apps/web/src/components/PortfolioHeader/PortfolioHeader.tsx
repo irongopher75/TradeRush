@@ -1,0 +1,70 @@
+import { STARTING_VALUE } from "@trade-rush/shared";
+import { Badge, Button, placeholder, spokenLoading } from "@trade-rush/ui";
+import { useCountUp } from "../../hooks/useCountUp";
+import { changeFrom, toPaise, trendOf } from "../../lib/calc";
+import { formatMoney, formatSignedMoney, formatSignedPercent } from "../../lib/format";
+import styles from "./PortfolioHeader.module.css";
+
+export interface PortfolioHeaderProps {
+  teamName: string;
+  /** Null until it can be worked out, as is `cashFree`. */
+  value: number | null;
+  cashFree: number | null;
+  connected: boolean;
+  onLogout: () => void;
+}
+
+export function PortfolioHeader({
+  teamName,
+  value,
+  cashFree,
+  connected,
+  onLogout,
+}: PortfolioHeaderProps) {
+  const shown = useCountUp(value);
+  // The change is taken from the real value, so it never reads an in-between figure.
+  const change = value === null ? null : toPaise(value - STARTING_VALUE);
+
+  return (
+    <header className={styles.header}>
+      <div className={styles.top}>
+        <h1 className={styles.name}>{teamName}</h1>
+        <Badge tone={connected ? "neutral" : "warn"}>{connected ? "Live" : "Reconnecting"}</Badge>
+        <Button variant="secondary" onClick={onLogout}>
+          Log out
+        </Button>
+      </div>
+      <div className={styles.figures} data-live={connected}>
+        {(value === null || cashFree === null) && spokenLoading}
+        <div>
+          <p className={styles.label}>
+            Portfolio value
+            {!connected && value !== null && <Badge tone="warn">Not live</Badge>}
+          </p>
+          <p className={styles.value}>
+            {shown === null ? placeholder : <span data-figure>{formatMoney(shown)}</span>}
+          </p>
+          <p className={styles.change}>
+            {change === null ? (
+              placeholder
+            ) : (
+              <>
+                <span data-trend={trendOf(change)}>
+                  {formatSignedMoney(change)} (
+                  {formatSignedPercent(changeFrom(value!, STARTING_VALUE))})
+                </span>{" "}
+                from {formatMoney(STARTING_VALUE)}
+              </>
+            )}
+          </p>
+        </div>
+        <div className={styles.cash}>
+          <p className={styles.label}>Cash free</p>
+          <p className={styles.cashValue}>
+            {cashFree === null ? placeholder : <span data-figure>{formatMoney(cashFree)}</span>}
+          </p>
+        </div>
+      </div>
+    </header>
+  );
+}

@@ -1,3 +1,19 @@
-export const SOCKET_EVENTS = {
-  ECHO: "echo",
-} as const;
+export const STARTING_CASH = 80000;
+/** Shares of each company granted at registration. */
+export const STARTER_SHARES = 20;
+/** Cash plus starter shares at their opening prices. */
+export const STARTING_VALUE = 100000;
+export const PIN_LENGTH = 6;
+export const TEAM_NAME_MIN = 2;
+export const TEAM_NAME_MAX = 24;
+export const MAX_ORDER_QUANTITY = 1_000_000;
+export const MAX_ORDER_PRICE = 1_000_000;
+/** Why a cancel is refused when the order has already filled or gone. */
+export const ORDER_NOT_OPEN = "No open order to cancel.";
+/** Money as refusals show it: Indian grouping with paise, e.g. 1,00,000.00. */
+export const money = (amount: number): string =>
+  amount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Why a limit order is refused that would reach its sender's own resting order at `price`. */
+export const selfCrossMessage = (price: number): string =>
+  `This would cross your own order at ₹${money(price)} — cancel that one first.`;
+export const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choose another name.";

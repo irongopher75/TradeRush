@@ -40,6 +40,12 @@ enum RoundStatus {
   ended
 }
 
+enum Risk {
+  low
+  medium
+  high
+}
+
 model User {
   id        String   @id @default(uuid())
   teamCode  String   @unique
@@ -65,10 +71,14 @@ model Entity {
 }
 
 model Stock {
-  id        String   @id @default(uuid())
-  symbol    String   @unique
-  name      String
-  createdAt DateTime @default(now())
+  id           String   @id @default(uuid())
+  symbol       String   @unique
+  name         String
+  sector       String
+  risk         Risk
+  profile      String
+  openingPrice Decimal  @db.Decimal(14, 2)
+  createdAt    DateTime @default(now())
 
   positions Position[]
   orders    Order[]
@@ -76,10 +86,11 @@ model Stock {
 }
 
 model Position {
-  id       String  @id @default(uuid())
-  entityId String
-  stockId  String
-  quantity Int     @default(0)
+  id          String  @id @default(uuid())
+  entityId    String
+  stockId     String
+  quantity    Int     @default(0)
+  averageCost Decimal @default(0) @db.Decimal(14, 4)
 
   entity Entity @relation(fields: [entityId], references: [id])
   stock  Stock  @relation(fields: [stockId], references: [id])
@@ -120,6 +131,8 @@ model Trade {
   price           Decimal  @db.Decimal(14, 4)
   quantity        Int
   executedAt      DateTime @default(now())
+  /// Insert order. One sweeping order's fills all share an executedAt.
+  seq             Int      @default(autoincrement())
 
   stock         Stock  @relation(fields: [stockId], references: [id])
   buyOrder      Order  @relation("BuyOrder", fields: [buyOrderId], references: [id])
@@ -128,6 +141,7 @@ model Trade {
   sellerEntity  Entity @relation("SellerEntity", fields: [sellerEntityId], references: [id])
 
   @@index([stockId, executedAt])
+  @@index([stockId, seq])
   @@index([buyerEntityId])
   @@index([sellerEntityId])
 }
@@ -139,6 +153,12 @@ model Round {
   startedAt DateTime?
   endedAt   DateTime?
   createdAt DateTime    @default(now())
+}
+
+/// A single row. tradingOpen gates both registration and orders until Phase 9.
+model MarketState {
+  id          Int     @id @default(1)
+  tradingOpen Boolean @default(false)
 }
 
 model EventLog {

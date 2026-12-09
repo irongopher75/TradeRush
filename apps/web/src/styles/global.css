@@ -1,8 +1,134 @@
-* {
+@import "./tokens.css";
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-control) var(--bg-base);
+}
+
+/* Browsers without the standard scrollbar properties. */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: var(--space-1);
+    height: var(--space-1);
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--bg-base);
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-control);
+    border-radius: var(--radius-control);
+  }
 }
 
 body {
   margin: 0;
-  font-family: system-ui, sans-serif;
+  background: var(--bg-base);
+  color: var(--text-high);
+  font-family: var(--font-sans);
+  font-size: var(--size-body);
+  line-height: var(--line-body);
+  font-variant-numeric: tabular-nums;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0 0 var(--space-2);
+}
+
+h1,
+h2,
+h3 {
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+h1 {
+  font-size: var(--size-display);
+}
+
+h2 {
+  font-size: var(--size-heading);
+}
+
+h3 {
+  font-size: var(--size-body);
+}
+
+small {
+  font-size: var(--size-caption);
+}
+
+/* A change: its sign says which way, and the color repeats it. */
+[data-trend="up"] {
+  color: var(--gain);
+}
+
+[data-trend="down"] {
+  color: var(--loss);
+}
+
+[data-trend="flat"] {
+  color: var(--text-muted);
+}
+
+/* A price that has just ticked, fading back to its own color. */
+[data-flash="up"] {
+  animation: flash-up var(--time-flash) ease-in;
+}
+
+[data-flash="down"] {
+  animation: flash-down var(--time-flash) ease-in;
+}
+
+@keyframes flash-up {
+  from {
+    color: var(--gain);
+  }
+}
+
+@keyframes flash-down {
+  from {
+    color: var(--loss);
+  }
+}
+
+/* Figures that are no longer being updated. */
+[data-live="false"] :is([data-figure], [data-trend]) {
+  color: var(--text-muted);
+}
+
+/* A bar the size of the words inside it, holding a figure's place while it loads. */
+[data-placeholder] {
+  border-radius: var(--radius-control);
+  background: var(--surface-fill);
+  color: transparent;
+  user-select: none;
+}
+
+/* Read out, not shown. A speck, so it cannot widen the page. */
+[data-sr-only] {
+  position: absolute;
+  width: var(--stroke);
+  height: var(--stroke);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

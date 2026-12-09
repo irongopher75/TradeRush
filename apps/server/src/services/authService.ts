@@ -1,0 +1,170 @@
+import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import jwt from "jsonwebtoken";
+import {
+  NAME_TAKEN,
+  PIN_LENGTH,
+  STARTER_SHARES,
+  STARTING_CASH,
+  TEAM_NAME_MAX,
+  TEAM_NAME_MIN,
+  type AuthRequest,
+  type Company,
+  type NameStatus,
+  type Session,
+  type TokenClaims,
+} from "@trade-rush/shared";
+import * as userRepo from "../db/repositories/userRepo.js";
+import type { EntityService } from "./entityService.js";
+
+const TOKEN_LIFE = "4h";
+const SALT_BYTES = 16;
+const KEY_BYTES = 64;
+
+export const BAD_SHAPE = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters and a ${PIN_LENGTH}-digit PIN.`;
+/** For the name check, which is asked before there is a PIN to speak of. */
+const BAD_NAME = `Use ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} letters or numbers, with single spaces and . - _ ' & if you like.`;
+const WRONG_LOGIN = "Wrong team name or PIN.";
+
+/** Letters, marks, digits and . - _ ' & in words separated by single spaces. */
+const NAME_SHAPE = /^[\p{L}\p{M}\p{Nd}._'&-]+( [\p{L}\p{M}\p{Nd}._'&-]+)*$/u;
+
+/** A refusal whose message is safe to show the caller. */
+export class AuthError extends Error {
+  constructor(
+    readonly status: 400 | 401 | 403 | 409 | 503,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function signToken(claims: TokenClaims, secret: string): string {
+  return jwt.sign(claims, secret, { algorithm: "HS256", expiresIn: TOKEN_LIFE });
+}
+
+/** Throws unless this server signed the token and it has not expired. */
+export function verifyToken(token: string, secret: string): TokenClaims {
+  const { entityId, role, teamName } = jwt.verify(token, secret, { algorithms: ["HS256"] }) as TokenClaims;
+  return { entityId, role, teamName };
+}
+
+// Asynchronous, so hashing never stalls the order path.
+const derive = promisify(scrypt) as (pin: string, salt: Buffer, length: number) => Promise<Buffer>;
+
+async function hashPin(pin: string): Promise<string> {
+  const salt = randomBytes(SALT_BYTES);
+  const hash = await derive(pin, salt, KEY_BYTES);
+  return `${salt.toString("hex")}:${hash.toString("hex")}`;
+}
+
+async function pinMatches(pin: string, stored: string): Promise<boolean> {
+  const [salt = "", hash = ""] = stored.split(":");
+  const actual = await derive(pin, Buffer.from(salt, "hex"), KEY_BYTES);
+  const expected = Buffer.from(hash, "hex");
+  // timingSafeEqual throws on unequal lengths, and a malformed stored hash is just a wrong login.
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+/** Input comes straight from a request, so its types are checked here. */
+function parseName(
+  teamName: unknown,
+  refusal = BAD_SHAPE,
+): { name: string; teamCode: string } {
+  // One spelling per visible name. Phone keyboards type a curly apostrophe for a plain one.
+  const name = typeof teamName === "string" ? teamName.normalize("NFKC").replace(/\u2019/g, "'").trim() : "";
+  if (
+    name.length < TEAM_NAME_MIN ||
+    name.length > TEAM_NAME_MAX ||
+    !NAME_SHAPE.test(name) ||
+    // Some letters and marks display as nothing.
+    /\p{Default_Ignorable_Code_Point}/u.test(name) ||
+    !/[\p{L}\p{Nd}]/u.test(name)
+  ) {
+    throw new AuthError(400, refusal);
+  }
+  return { name, teamCode: name.toLowerCase() };
+}
+
+/** A body that is missing or not an object has no name and no PIN, so it is refused like a bad one. */
+function parseRequest(request: unknown): { teamName: unknown; pin: unknown } {
+  if (typeof request !== "object" || request === null) throw new AuthError(400, BAD_SHAPE);
+  return request as { teamName: unknown; pin: unknown };
+}
+
+function parsePin(pin: unknown): string {
+  if (typeof pin !== "string" || pin.length !== PIN_LENGTH || !/^\d+$/.test(pin)) {
+    throw new AuthError(400, BAD_SHAPE);
+  }
+  return pin;
+}
+
+export class AuthService {
+  constructor(
+    private deps: {
+      entities: EntityService;
+      secret: string;
+      isRegistrationOpen: () => Promise<boolean>;
+      listCompanies: () => Promise<Company[]>;
+    },
+  ) {}
+
+  async register(request: AuthRequest): Promise<Session> {
+    const { teamName, pin } = parseRequest(request);
+    const { name, teamCode } = parseName(teamName);
+    const pinHash = await hashPin(parsePin(pin));
+    const companies = await this.deps.listCompanies();
+    // Read last, to keep the gap between this check and the write small.
+    if (!(await this.deps.isRegistrationOpen())) throw new AuthError(403, "Registration is closed.");
+    if (companies.length === 0) throw new AuthError(503, "The market is not set up yet.");
+
+    const entity = await userRepo.createParticipant({
+      teamCode,
+      pinHash,
+      name,
+      cash: STARTING_CASH,
+      positions: companies.map((company) => ({
+        stockId: company.id,
+        quantity: STARTER_SHARES,
+        averageCost: company.openingPrice,
+      })),
+    });
+    if (!entity) throw new AuthError(409, NAME_TAKEN);
+
+    this.deps.entities.hydrate(entity);
+    return this.session({ entityId: entity.id, role: "participant", teamName: name });
+  }
+
+  async login(request: AuthRequest): Promise<Session> {
+    const body = parseRequest(request);
+    const { teamCode } = parseName(body.teamName);
+    const pin = parsePin(body.pin);
+    const user = await userRepo.findByTeamCode(teamCode);
+    if (!user?.entityId || !user.entity || !(await pinMatches(pin, user.pinHash))) {
+      throw new AuthError(401, WRONG_LOGIN);
+    }
+    return this.session({ entityId: user.entityId, role: user.role, teamName: user.entity.name });
+  }
+
+  async nameStatus(teamName: string): Promise<NameStatus> {
+    const { teamCode } = parseName(teamName, BAD_NAME);
+    const [user, registrationOpen] = await Promise.all([
+      userRepo.findByTeamCode(teamCode),
+      this.deps.isRegistrationOpen(),
+    ]);
+    return { taken: user !== null, registrationOpen };
+  }
+
+  /** The organizer's remedy for a forgotten PIN. Not exposed over HTTP. */
+  async resetPin(teamName: string, pin: string): Promise<void> {
+    const { name, teamCode } = parseName(teamName);
+    const pinHash = await hashPin(parsePin(pin));
+    if (!(await userRepo.updatePinHash(teamCode, pinHash))) {
+      throw new AuthError(401, `No team named "${name}".`);
+    }
+  }
+
+  private session(claims: TokenClaims): Session {
+    return { token: signToken(claims, this.deps.secret), teamName: claims.teamName, role: claims.role };
+  }
+}

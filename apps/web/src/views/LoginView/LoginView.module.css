@@ -1,0 +1,24 @@
+.page {
+  composes: page from "../../styles/page.module.css";
+}
+
+/* Anchored left at every width, not floated in the middle. */
+.column {
+  max-width: var(--width-form);
+}
+
+.intro {
+  color: var(--text-muted);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.notice {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+}

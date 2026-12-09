@@ -1,0 +1,77 @@
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--stroke) solid var(--border-subtle);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* A long name with no spaces must not push the page sideways on a phone. */
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--size-heading);
+}
+
+.figures {
+  display: grid;
+  gap: var(--space-2);
+}
+
+/* Inset like what is inside the panels below, so their words line up. */
+.top,
+.figures > div {
+  padding: 0 var(--space-2);
+}
+
+/* Spaced so that the loading bars do not run together. */
+.figures > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.figures p {
+  margin: 0;
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  /* Room for the `Not live` badge, so nothing below moves when it shows. */
+  min-height: calc(var(--size-caption) * var(--line-body) + 2 * var(--stroke));
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.value {
+  font-size: var(--size-display);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+.change {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.cashValue {
+  font-size: var(--size-heading);
+  line-height: var(--line-tight);
+}
+
+@media (min-width: 900px) {
+  /* Fixed columns, so cash does not move when the value arrives. */
+  .figures {
+    grid-template-columns: var(--columns-floor);
+  }
+}

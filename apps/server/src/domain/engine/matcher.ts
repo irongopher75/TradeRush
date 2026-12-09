@@ -1,6 +1,8 @@
 import type { Order, OrderBook, Trade } from "./types.js";
 import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from "../../config/constants.js";
 import { findOrder, insertResting, removeOrder, replaceOrder } from "./orderBook.js";
+import { selfCrossMessage } from "@trade-rush/shared";
+import { OrderRejected } from "./rejection.js";
 
 export interface MatchResult {
   book: OrderBook;
@@ -24,12 +26,13 @@ function isValidPrice(price: number | undefined): boolean {
   return Math.abs(price * 100 - Math.round(price * 100)) < 1e-6;
 }
 
-function assertValidOrder(order: Order): void {
+export function assertValidOrder(order: Order): void {
   if (!Number.isInteger(order.quantity) || order.quantity <= 0 || order.quantity > MAX_ORDER_QUANTITY) {
-    throw new Error(`Order ${order.id} has invalid quantity: ${order.quantity}`);
+    const max = MAX_ORDER_QUANTITY.toLocaleString("en-IN");
+    throw new OrderRejected(`Enter a whole number of shares from 1 to ${max}.`);
   }
   if (order.type === "limit" && !isValidPrice(order.price)) {
-    throw new Error(`Limit order ${order.id} has invalid price: ${order.price}`);
+    throw new OrderRejected("Enter a price above ₹0, with at most two decimals.");
   }
 }
 
@@ -38,6 +41,20 @@ function crosses(incoming: Order, opposite: Order): boolean {
   const incomingPrice = incoming.price ?? 0;
   const oppositePrice = opposite.price ?? 0;
   return incoming.side === "buy" ? incomingPrice >= oppositePrice : incomingPrice <= oppositePrice;
+}
+
+/**
+ * Refuses a limit order that would reach one of its sender's own resting orders in this book,
+ * naming the one it would reach first. Left in, it would rest crossed against that order.
+ */
+export function assertNoSelfCross(book: OrderBook, incoming: Order): void {
+  if (incoming.type === "market") return;
+  // Each side is sorted best first, so the first own order is the first it would hit.
+  const opposite = incoming.side === "buy" ? book.asks : book.bids;
+  const own = opposite.find((order) => order.entityId === incoming.entityId);
+  if (own && crosses(incoming, own)) {
+    throw new OrderRejected(selfCrossMessage(own.price ?? 0));
+  }
 }
 
 /**

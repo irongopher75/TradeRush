@@ -1,5 +1,16 @@
 import type { Server, Socket } from "socket.io";
-import type { ClientToServerEvents, ServerToClientEvents } from "@trade-rush/shared";
+import type { ClientToServerEvents, ServerToClientEvents, TokenClaims } from "@trade-rush/shared";
 
-export type MarketServer = Server<ClientToServerEvents, ServerToClientEvents>;
-export type MarketSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+/** Socket data is the verified token's claims, set during the handshake. */
+export type MarketServer = Server<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  Record<string, never>,
+  TokenClaims
+>;
+export type MarketSocket = Socket<
+  ClientToServerEvents,
+  ServerToClientEvents,
+  Record<string, never>,
+  TokenClaims
+>;

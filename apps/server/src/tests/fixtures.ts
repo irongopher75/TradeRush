@@ -1,27 +1,52 @@
 import { randomUUID } from "node:crypto";
 import { prisma } from "../db/client.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
+import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import type { Order } from "../domain/engine/types.js";
 import { EntityService } from "../services/entityService.js";
 import { OrderService } from "../services/orderService.js";
+import { WriteQueue } from "../services/writeQueue.js";
 
 /** Several serial round trips to a remote database need more than vitest's 5s default. */
 export const NETWORK_TIMEOUT_MS = 60000;
 
-/** One throwaway stock plus entities in the real database, with cleanup. */
-export async function createMarket(traders: { name: string; cash: number; shares: number }[]) {
+/**
+ * One throwaway stock plus entities in the real database, with cleanup. `write` stands in for
+ * saving, to delay or fail it.
+ */
+export async function createMarket(
+  traders: { name: string; cash: number; shares: number }[],
+  isTradingOpen: () => boolean = () => true,
+  write: (entry: settlementRepo.Write) => Promise<void> = settlementRepo.save,
+) {
   const suffix = randomUUID();
-  const stock = await prisma.stock.create({ data: { symbol: `TEST-${suffix}`, name: "Test stock" } });
+  const stock = await prisma.stock.create({
+    data: {
+      symbol: `TEST-${suffix}`,
+      name: "Test stock",
+      sector: "Test",
+      risk: "low",
+      profile: "Test stock",
+      openingPrice: 100,
+    },
+  });
   const entities = new EntityService();
-  const orders = new OrderService(entities);
+  const orders = new OrderService(entities, isTradingOpen, new WriteQueue(write));
+  await orders.rehydrate(stock.id);
   const ids: Record<string, string> = {};
 
   for (const { name, cash, shares } of traders) {
     const entity = await entityRepo.create(`${name}-${suffix}`, name, cash);
     if (shares > 0) {
-      await prisma.position.create({ data: { entityId: entity.id, stockId: stock.id, quantity: shares } });
+      await prisma.position.create({
+        data: { entityId: entity.id, stockId: stock.id, quantity: shares, averageCost: 100 },
+      });
     }
-    entities.hydrate({ ...entity, holdings: shares > 0 ? { [stock.id]: shares } : {} });
+    entities.hydrate({
+      ...entity,
+      holdings: shares > 0 ? { [stock.id]: shares } : {},
+      averageCost: shares > 0 ? { [stock.id]: 100 } : {},
+    });
     ids[name] = entity.id;
   }
 
@@ -41,6 +66,8 @@ export async function createMarket(traders: { name: string; cash: number; shares
   }
 
   async function cleanup(): Promise<void> {
+    // Rows still being saved would be written back after they are deleted.
+    await orders.flush();
     const where = { stockId: stock.id };
     await prisma.trade.deleteMany({ where });
     await prisma.order.deleteMany({ where });

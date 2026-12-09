@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { SubmitOrderPayload } from "@trade-rush/shared";
+import { CANCEL_LOST, SUBMIT_LOST, cancelOrder, createMarketSocket, submitOrder } from "./socketClient";
+
+const payload: SubmitOrderPayload = { stockId: "a", side: "buy", type: "market", quantity: 1 };
+const OFFLINE = { ok: false, error: "You are offline. Nothing was sent." };
+
+/** A private part of socket.io's client, driven here as the network would. */
+type Internals = {
+  packet: (packet: { id?: number }) => void;
+  onack(packet: { id: number; data: unknown[] }): void;
+  onclose(reason: string): void;
+  onconnect(id: string): void;
+};
+
+/** A real client socket that believes it is connected, with what it puts on the wire recorded. */
+function wired() {
+  const socket = createMarketSocket("t1");
+  const internals = socket as unknown as Internals;
+  socket.connected = true;
+  socket.io.engine = { _hasPingExpired: () => false } as never;
+  const sent = vi.fn<(packet: { id?: number }) => void>();
+  internals.packet = sent;
+  return { socket, internals, sent };
+}
+
+describe("submitOrder and cancelOrder", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("refuses an order while offline instead of queueing it", async () => {
+    const emitWithAck = vi.fn();
+    const socket = { connected: false, emitWithAck } as never;
+    expect(await submitOrder(socket, payload)).toEqual(OFFLINE);
+    expect(await cancelOrder(socket, { stockId: "a", orderId: "o1" })).toEqual(OFFLINE);
+    expect(emitWithAck).not.toHaveBeenCalled();
+  });
+
+  it("passes the server's answer through", async () => {
+    const answer = { ok: false, error: "Not enough cash." };
+    const emitWithAck = vi.fn(() => Promise.resolve(answer));
+    expect(await submitOrder({ connected: true, emitWithAck } as never, payload)).toEqual(answer);
+    expect(emitWithAck).toHaveBeenCalledWith("order:submit", payload);
+  });
+
+  it("keeps waiting for a slow answer, well past ten seconds", async () => {
+    vi.useFakeTimers();
+    const { socket, internals, sent } = wired();
+    const settled = vi.fn();
+    const result = submitOrder(socket, payload).then((answer) => {
+      settled();
+      return answer;
+    });
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).not.toHaveBeenCalled();
+
+    const answer = { ok: true, order: { id: "o1" } };
+    internals.onack({ id: sent.mock.lastCall![0].id!, data: [answer] });
+    expect(await result).toEqual(answer);
+  });
+
+  it("says the order may still go through when the connection drops while waiting, and never sends it again", async () => {
+    const { socket, internals, sent } = wired();
+    const result = submitOrder(socket, payload);
+
+    internals.onclose("transport close");
+    expect(await result).toEqual({ ok: false, error: SUBMIT_LOST });
+
+    internals.onconnect("again");
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("says to check open orders when the connection drops during a cancel", async () => {
+    const { socket, internals } = wired();
+    const result = cancelOrder(socket, { stockId: "a", orderId: "o1" });
+
+    internals.onclose("transport close");
+    expect(await result).toEqual({ ok: false, error: CANCEL_LOST });
+  });
+});
+
+describe("createMarketSocket", () => {
+  it("sends the token in the handshake and waits to be told to connect", () => {
+    const socket = createMarketSocket("t1");
+    expect(socket.auth).toEqual({ token: "t1" });
+    expect(socket.active).toBe(false);
+  });
+
+  // socket.io-client holds an emit back when the link has silently died (a phone waking up),
+  // and would send it on the next connection.
+  it("never sends an order held back by a dead connection", async () => {
+    const socket = createMarketSocket("t1");
+    socket.connected = true;
+    socket.io.engine = { _hasPingExpired: () => true } as never;
+
+    const result = submitOrder(socket, payload);
+    expect(socket.sendBuffer).toHaveLength(1);
+    (socket as unknown as Internals).onclose("ping timeout");
+
+    expect(socket.sendBuffer).toHaveLength(0);
+    expect(await result).toEqual({ ok: false, error: SUBMIT_LOST });
+  });
+});

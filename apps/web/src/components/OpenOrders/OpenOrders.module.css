@@ -1,0 +1,39 @@
+/* The table itself comes from styles/ledger.module.css. */
+/* Lets the reason drop under the button when the row is a block. */
+.action {
+  flex-wrap: wrap;
+}
+
+.error {
+  flex-basis: 100%;
+  margin: var(--space-1) 0 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+  text-align: right;
+}
+
+/* A failure whose row has gone, above the list. */
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+  color: var(--warn);
+  font-size: var(--size-caption);
+}
+
+.notice p {
+  margin: 0;
+}
+
+/* Clear of the figure above it when the row is a block. */
+@media (max-width: 899.98px) {
+  .action > button {
+    margin-top: var(--space-1);
+  }
+}

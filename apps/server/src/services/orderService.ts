@@ -1,14 +1,23 @@
-import type { Prisma } from "@prisma/client";
-import { createOrderBook, insertResting } from "../domain/engine/orderBook.js";
-import { cancelOrder as cancelOrderDomain, matchIncomingOrder } from "../domain/engine/matcher.js";
+import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
+import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
+import {
+  assertNoSelfCross,
+  assertValidOrder,
+  cancelOrder as cancelOrderDomain,
+  matchIncomingOrder,
+} from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
-import type { Entity } from "../domain/entities/entity.js";
+import { OrderRejected } from "../domain/engine/rejection.js";
+import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
-import { RECENT_TRADES_LIMIT } from "../config/constants.js";
-import { prisma } from "../db/client.js";
-import * as entityRepo from "../db/repositories/entityRepo.js";
+import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
+import * as settlementRepo from "../db/repositories/settlementRepo.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
+import { WriteQueue } from "./writeQueue.js";
+
+/** What the write queue counts unsaved writes by: one entity's position in one stock. */
+const savingKey = (entityId: string, stockId: string) => `${entityId}:${stockId}`;
 
 export interface SettledTrade {
   trade: Trade;
@@ -23,23 +32,50 @@ export interface SubmitOrderResult {
 
 /**
  * Orchestrates the order books: validates against the entity ledger, matches
- * via the pure engine, then writes every trade through to Postgres
- * (CLAUDE.md's "in-memory hot path, written through on every trade"). The
- * only layer allowed to call both domain/ and db/.
+ * via the pure engine and settles, all in memory, then hands one write per
+ * order to the write queue and answers without waiting for it. Memory is the
+ * truth while the server runs; the queue saves it in order just after
+ * (owner's decision, replacing CLAUDE.md's write-through). The only layer
+ * allowed to call both domain/ and db/.
  *
- * Submits and cancels run one at a time. Each reads memory, awaits the
- * database, then writes memory, and an entity's cash spans every stock, so
- * one queue for the whole market is what keeps that sequence consistent.
+ * Submits and cancels never wait on anything, so each runs whole before the
+ * next starts.
  */
 export class OrderService {
   private books = new Map<string, OrderBook>();
   private trades = new Map<string, Trade[]>();
-  private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private entities: EntityService) {}
+  constructor(
+    private entities: EntityService,
+    private isTradingOpen: () => boolean,
+    private writes = new WriteQueue<settlementRepo.Write>(settlementRepo.save),
+  ) {}
 
   getBook(stockId: string): OrderBook {
     return this.books.get(stockId) ?? createOrderBook(stockId);
+  }
+
+  /** The book as participants may see it. */
+  snapshot(stockId: string): BookSnapshot {
+    const { bids, asks } = this.getBook(stockId);
+    return { stockId, bids: priceLevels(bids), asks: priceLevels(asks) };
+  }
+
+  /** Throws for an unknown entity. */
+  portfolio(entityId: string): PortfolioSnapshot {
+    const entity = this.entities.get(entityId);
+    const { cash, holdings } = availableTo(entity, this.restingOrders());
+    const saving: Record<string, number> = {};
+    for (const stockId of this.books.keys()) {
+      const waitMs = this.writes.waitMs(savingKey(entityId, stockId));
+      if (waitMs > 0) saving[stockId] = waitMs;
+    }
+    return { ...entity, availableCash: cash, availableHoldings: holdings, saving };
+  }
+
+  /** Called with an entity once a stock of theirs has nothing left unsaved. */
+  onSaved(listener: (entityId: string) => void): void {
+    this.writes.onSaved = (key) => listener(key.slice(0, key.lastIndexOf(":")));
   }
 
   recentTrades(stockId: string): Trade[] {
@@ -60,26 +96,24 @@ export class OrderService {
     this.trades.set(stockId, await tradeRepo.findRecent(stockId, RECENT_TRADES_LIMIT));
   }
 
-  submitOrder(order: Order): Promise<SubmitOrderResult> {
-    return this.enqueue(() => this.execute(order));
+  /** Resolves once every accepted order and cancel so far is saved. */
+  flush(): Promise<void> {
+    return this.writes.flush();
   }
 
-  cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
-    return this.enqueue(async () => {
-      const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
-      if (!order || order.entityId !== entityId) {
-        throw new Error(`No open order ${orderId} to cancel`);
-      }
-      await orderRepo.buildFillUpdate(order);
-      this.books.set(stockId, updatedBook);
-      return order;
-    });
+  /** Executed in turn however long it waited, even if its sender has gone. */
+  async submitOrder(order: Order): Promise<SubmitOrderResult> {
+    return this.execute(order);
   }
 
-  private enqueue<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.queue.then(task);
-    this.queue = result.catch(() => undefined);
-    return result;
+  async cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
+    const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
+    if (!order || order.entityId !== entityId) {
+      throw new OrderRejected(ORDER_NOT_OPEN);
+    }
+    this.books.set(stockId, updatedBook);
+    this.writes.push({ cancelled: order }, [savingKey(entityId, stockId)]);
+    return order;
   }
 
   private restingOrders(): Order[] {
@@ -87,16 +121,20 @@ export class OrderService {
   }
 
   /**
-   * Matches and settles entirely in memory first, computing (but not yet
-   * committing) every entity change, then writes the order plus every trade
-   * it generated as ONE Postgres transaction. The in-memory book and ledger
-   * are only updated after that transaction succeeds — so a database
-   * failure midway through a multi-trade match leaves memory exactly as it
-   * was, instead of ahead of what's actually durable.
+   * Matches and settles entirely in memory, computing every entity change
+   * before committing any, so a refusal part way leaves memory as it was.
+   * Then commits memory and queues the order and its trades as one write.
    */
-  private async execute(order: Order): Promise<SubmitOrderResult> {
+  private execute(order: Order): SubmitOrderResult {
+    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
+    // Its write could never be saved, and would hold up every write behind it.
+    if (!this.books.has(order.stockId)) throw new OrderRejected("No such company.");
+    // Ahead of the funds check, so bad input is reported as bad input.
+    assertValidOrder(order);
     const resting = this.restingOrders();
     this.entities.validateOrder(order, resting);
+    // After the funds check: cancelling the named order frees nothing this one needs.
+    assertNoSelfCross(this.getBook(order.stockId), order);
 
     const result = matchIncomingOrder(this.getBook(order.stockId), order, Date.now());
     if (order.side === "buy") {
@@ -106,7 +144,6 @@ export class OrderService {
 
     const workingEntities = new Map<string, Entity>();
     const settledTrades: SettledTrade[] = [];
-    const dbWrites: Prisma.PrismaPromise<unknown>[] = [orderRepo.buildCreate(result.order)];
 
     for (const [index, trade] of result.trades.entries()) {
       // The engine's restingUpdates array is index-aligned with trades.
@@ -117,19 +154,8 @@ export class OrderService {
       const settlement = this.entities.planSettlement(trade, buyerEntityId, sellerEntityId, workingEntities);
       workingEntities.set(buyerEntityId, settlement.buyer);
       workingEntities.set(sellerEntityId, settlement.seller);
-
-      dbWrites.push(
-        tradeRepo.buildCreate(trade, buyerEntityId, sellerEntityId),
-        orderRepo.buildFillUpdate(counterpart),
-      );
       settledTrades.push({ trade, buyerEntityId, sellerEntityId });
     }
-
-    for (const entity of workingEntities.values()) {
-      dbWrites.push(...entityRepo.buildSave(entity, order.stockId));
-    }
-
-    await prisma.$transaction(dbWrites);
 
     this.books.set(order.stockId, result.book);
     this.entities.commit(workingEntities.values());
@@ -137,6 +163,17 @@ export class OrderService {
       order.stockId,
       [...this.recentTrades(order.stockId), ...result.trades].slice(-RECENT_TRADES_LIMIT),
     );
+    // The sender and everyone filled against: each now holds something unsaved in this stock.
+    const keys = [order.entityId, ...workingEntities.keys()].map((id) => savingKey(id, order.stockId));
+    this.writes.push({
+      placed: {
+        order: result.order,
+        fills: settledTrades,
+        // Distinct: a resting order is only left part filled once the incoming one is used up.
+        counterparts: result.restingUpdates,
+        entities: [...workingEntities.values()],
+      },
+    }, keys);
 
     return { order: result.order, trades: settledTrades };
   }

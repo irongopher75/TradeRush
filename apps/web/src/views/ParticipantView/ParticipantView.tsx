@@ -1,0 +1,228 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Order, Session, SubmitOrderPayload } from "@trade-rush/shared";
+import { Button, Card } from "@trade-rush/ui";
+import { CompanyList } from "../../components/CompanyList/CompanyList";
+import { ConfirmOrder } from "../../components/ConfirmOrder/ConfirmOrder";
+import { Holdings } from "../../components/Holdings/Holdings";
+import { OpenOrders } from "../../components/OpenOrders/OpenOrders";
+import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
+import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
+import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
+import { useCompanyHistory } from "../../hooks/useCompanyHistory";
+import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
+import { usePortfolio } from "../../hooks/usePortfolio";
+import { useSaving } from "../../hooks/useSaving";
+import { useSocket } from "../../hooks/useSocket";
+import { holdingRows } from "../../lib/calc";
+import { countShares } from "../../lib/order";
+import { useStore } from "../../store/createStore";
+import { marketStore } from "../../store/marketStore";
+import { logout } from "../../store/sessionStore";
+import styles from "./ParticipantView.module.css";
+
+/** How long a first connection may take before it is worth saying so. */
+const CONNECT_PATIENCE_MS = 3000;
+
+/** The trading screen. Holds the live connection for as long as it is shown. */
+export function ParticipantView({ session }: { session: Session }) {
+  const { submit, cancel, reloadCompanies } = useSocket(session.token);
+  const connected = useStore(marketStore, (state) => state.connected);
+  const tradingOpen = useStore(marketStore, (state) => state.tradingOpen);
+  const companies = useStore(marketStore, (state) => state.companies);
+  const error = useStore(marketStore, (state) => state.error);
+  const prices = usePrices();
+  const { portfolio, openOrders, priced, value } = usePortfolio();
+  const saving = useSaving();
+  const sending = useStore(marketStore, (state) => state.sending);
+
+  const list = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The stylesheet shows the way back only where the company replaces the list. */
+  const narrow = () => getComputedStyle(back.current!).display !== "none";
+  const { pickedId, detail, open, close, keep } = useCompanyHistory(() => {
+    if (narrow()) list.current!.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+  });
+  const [draft, setDraft] = useState<SubmitOrderPayload | null>(null);
+  const closeDraft = useCallback(() => setDraft(null), []);
+  // The order the confirm step on screen sent, if any, so an answer it can no longer show is kept.
+  const shown = useRef<SubmitOrderPayload | null>(null);
+  useEffect(() => {
+    shown.current = draft;
+  }, [draft]);
+  const [late, setLate] = useState<string | null>(null);
+  const submitDraft = useCallback(
+    async (payload: SubmitOrderPayload) => {
+      const result = await submit(payload);
+      if (!result.ok && shown.current !== payload) {
+        const name = marketStore.get().companies?.find(({ id }) => id === payload.stockId)?.name;
+        setLate(`Your order to ${payload.side} ${countShares(payload.quantity)} of ${name}: ${result.error}`);
+      }
+      return result;
+    },
+    [submit],
+  );
+
+  const find = (id: string | null | undefined) => companies?.find((company) => company.id === id);
+  const selected = find(pickedId) ?? companies?.[0];
+  const { book, lastPrice } = useOrderBook(selected?.id ?? "");
+  const drafted = find(draft?.stockId);
+  const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
+
+  // Whether trading was ever seen shut, so that its opening is news and not just a fact.
+  const [wasShut, setWasShut] = useState(false);
+  if (tradingOpen === false && !wasShut) setWasShut(true);
+
+  const ticketHeading = useRef<HTMLHeadingElement>(null);
+  const drafting = useRef(false);
+  useEffect(() => {
+    // The browser returns the focus to `Review order`, unless the order has left it unusable.
+    if (!draft && drafting.current && document.activeElement === document.body) {
+      ticketHeading.current?.focus();
+    }
+    drafting.current = draft !== null;
+  }, [draft]);
+
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), CONNECT_PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // The server reports the market on every connection, so a report means one was made.
+  const warning = connected
+    ? null
+    : tradingOpen !== null
+      ? "Connection lost. Prices are not live. Reconnecting."
+      : slow
+        ? "Connecting. Prices are not live yet."
+        : null;
+
+  function select(id: string) {
+    const takesOver = narrow();
+    open(id, takesOver);
+    if (!takesOver) return;
+    heading.current!.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+
+  const cancelOpen = (order: Order) => cancel({ stockId: order.stockId, orderId: order.id });
+
+  return (
+    <main className={styles.page} data-detail={detail}>
+      <PortfolioHeader
+        teamName={session.teamName}
+        value={value}
+        cashFree={portfolio?.availableCash ?? null}
+        connected={connected}
+        onLogout={logout}
+      />
+      <div className={styles.floor}>
+        <div ref={list} className={styles.companies} data-live={connected}>
+          <CompanyList
+            live={connected}
+            rows={
+              companies?.map((company) => ({
+                ...company,
+                lastPrice: prices[company.id] ?? null,
+              })) ?? null
+            }
+            error={error}
+            selectedId={selected?.id ?? null}
+            onSelect={select}
+            onRetry={reloadCompanies}
+          />
+        </div>
+        <div className={styles.offers}>
+          <div ref={back} className={styles.back}>
+            <Button variant="secondary" onClick={close}>
+              Back to companies
+            </Button>
+          </div>
+          {selected ? (
+            <PriceLadder
+              key={selected.id}
+              company={selected}
+              headingRef={heading}
+              book={book}
+              lastPrice={lastPrice}
+              live={connected}
+            />
+          ) : (
+            <Card title="Offers">
+              <p className={styles.waiting}>Offers appear once the companies load.</p>
+            </Card>
+          )}
+        </div>
+        {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}
+        <div className={styles.ticket} onFocus={keep}>
+          {selected ? (
+            <OrderTicket
+              company={selected}
+              headingRef={ticketHeading}
+              book={book}
+              ownOrders={openOrders ?? []}
+              portfolio={portfolio}
+              tradingOpen={tradingOpen}
+              connected={connected}
+              saving={saving[selected.id]}
+              sending={Boolean(sending[selected.id])}
+              onReview={setDraft}
+            />
+          ) : (
+            <Card title="Trade">
+              <p className={styles.waiting}>The order ticket appears once the companies load.</p>
+            </Card>
+          )}
+        </div>
+      </div>
+      <div className={styles.ledger}>
+        <div data-live={connected}>
+          <Holdings
+            rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
+            failed={error !== null}
+            saving={saving}
+          />
+        </div>
+        <div data-live={connected}>
+          <OpenOrders
+            orders={openOrders}
+            companies={companies ?? []}
+            connected={connected}
+            saving={saving}
+            onCancel={cancelOpen}
+          />
+        </div>
+      </div>
+      {/* Always here, so that what it comes to say is read out. */}
+      <p role="status" data-sr-only>
+        {wasShut && tradingOpen && "Trading is open. You can place orders now."}
+      </p>
+      {warning && (
+        <p className={styles.banner} role="alert">
+          {warning}
+        </p>
+      )}
+      {late && (
+        <div className={styles.late}>
+          <p role="alert">{late}</p>
+          <Button variant="secondary" onClick={() => setLate(null)}>
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {/* Outside both arrangements, so a change of width cannot remount it mid-send. */}
+      {draft && drafted && (
+        <ConfirmOrder
+          draft={draft}
+          company={drafted}
+          book={draftedBook}
+          ownOrders={openOrders ?? []}
+          portfolio={portfolio}
+          connected={connected}
+          onSubmit={submitDraft}
+          onClose={closeDraft}
+        />
+      )}
+    </main>
+  );
+}

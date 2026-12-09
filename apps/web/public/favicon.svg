@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- A rising price, in the accent color of styles/tokens.css (a favicon cannot read the token). -->
+  <path d="M4 24 12 15l6 5 10-13" fill="none" stroke="#8fb4ff" stroke-width="4"
+    stroke-linecap="round" stroke-linejoin="round" />
+</svg>

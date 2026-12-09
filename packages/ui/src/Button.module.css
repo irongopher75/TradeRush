@@ -1,0 +1,67 @@
+.button {
+  composes: control from "./control.module.css";
+  position: relative;
+  overflow: hidden;
+  font-weight: var(--weight-strong);
+}
+
+.primary {
+  --control-bg: var(--accent);
+  --control-bg-hover: var(--accent-hover);
+  --control-bg-active: var(--accent-active);
+  --control-border: var(--accent);
+  --control-border-hover: var(--accent-hover);
+  --control-text: var(--bg-base);
+}
+
+.secondary {
+  font-weight: var(--weight-regular);
+}
+
+/* The chosen one of several: a pressed toggle, or the current item of a list. */
+.button[aria-pressed="true"],
+.button[aria-current="true"] {
+  --control-bg: var(--surface-hover);
+  --control-border: var(--accent);
+  --control-border-hover: var(--accent);
+  box-shadow: inset var(--space-1) 0 0 var(--accent);
+}
+
+.button[aria-pressed="true"]:disabled,
+.button[aria-current="true"]:disabled {
+  box-shadow: inset var(--space-1) 0 0 var(--border-control);
+}
+
+/* Pending keeps the button's own colors, so it does not read as unavailable. */
+.button.pending {
+  cursor: progress;
+}
+
+/* A line running along the bottom edge, like a ticker tape. */
+.pending::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 33%;
+  height: var(--stroke-strong);
+  background: currentcolor;
+  animation: run 1.2s linear infinite;
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pending::after {
+    width: 100%;
+    animation: none;
+  }
+}

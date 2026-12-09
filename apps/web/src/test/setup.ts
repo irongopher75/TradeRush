@@ -1,0 +1,22 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+// Newer Node has its own, unusable `localStorage` global, which hides jsdom's.
+const { jsdom } = globalThis as unknown as { jsdom: { window: Window } };
+Object.defineProperty(globalThis, "localStorage", {
+  value: jsdom.window.localStorage,
+  configurable: true,
+});
+
+// jsdom has the <dialog> element but not its methods. As in a browser, `close` is heard later.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+  this.open = true;
+};
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+  if (!this.open) return;
+  this.open = false;
+  queueMicrotask(() => this.dispatchEvent(new Event("close")));
+};
+
+afterEach(cleanup);
