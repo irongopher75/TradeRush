@@ -15,7 +15,8 @@
     "db:deploy": "prisma migrate deploy",
     "market:open": "tsx src/scripts/openMarket.ts",
     "db:seed": "tsx src/scripts/seed.ts",
-    "team:reset-pin": "tsx src/scripts/resetPin.ts"
+    "team:reset-pin": "tsx src/scripts/resetPin.ts",
+    "organizer:create": "tsx src/scripts/organizerCreate.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",

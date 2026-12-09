@@ -68,6 +68,7 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
   });
 
   afterEach(async () => {
+    await prisma.user.deleteMany({ where: { teamCode: { startsWith: `organizer:${name.toLowerCase()}` } } });
     const users = await prisma.user.findMany({ where: { teamCode: { startsWith: name.toLowerCase() } } });
     const ids = users.flatMap((user) => (user.entityId ? [user.entityId] : []));
     await prisma.user.deleteMany({ where: { id: { in: users.map((user) => user.id) } } });
@@ -250,6 +251,61 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await expect(auth.login({ teamName: name, pin: "123456" })).rejects.toMatchObject({ status: 401 });
     await expect(auth.resetPin(`${name}x`, "222222")).rejects.toThrow(/No team named/);
     await expect(auth.resetPin(name, "22")).rejects.toMatchObject({ status: 400 });
+  });
+
+  describe("organizers", () => {
+    const passphrase = "correct horse battery";
+    const wrong = { status: 401, message: "Wrong name or passphrase." };
+
+    it("stores an admin with no entity and a hash that is not the passphrase", async () => {
+      await auth.createOrganizer(`  ${name} `, passphrase);
+      const user = await prisma.user.findUnique({ where: { teamCode: `organizer:${name.toLowerCase()}` } });
+      expect(user).toMatchObject({ role: "admin", entityId: null });
+      expect(user?.pinHash).toMatch(/^[0-9a-f]{32}:[0-9a-f]{128}$/);
+      expect(user?.pinHash).not.toContain(passphrase);
+    });
+
+    it("refuses a duplicate name, ignoring case", async () => {
+      await auth.createOrganizer(name, passphrase);
+      await expect(auth.createOrganizer(name.toUpperCase(), passphrase)).rejects.toMatchObject({ status: 409 });
+    });
+
+    it("logs in with the right passphrase, to a session whose token has no entity", async () => {
+      await auth.createOrganizer(name, passphrase);
+      const session = await auth.organizerLogin({ name: ` ${name} `, passphrase });
+      expect(session).toMatchObject({ teamName: name, role: "admin" });
+      expect(verifyToken(session.token, SECRET)).toEqual({ role: "admin", teamName: name });
+      // The name is matched ignoring case; the session shows it as typed, cleaned.
+      await expect(auth.organizerLogin({ name: name.toUpperCase(), passphrase })).resolves.toMatchObject({ role: "admin" });
+    });
+
+    it("gives a wrong passphrase and an unknown name the same refusal", async () => {
+      await auth.createOrganizer(name, passphrase);
+      await expect(auth.organizerLogin({ name, passphrase: "another passphrase" })).rejects.toMatchObject(wrong);
+      await expect(auth.organizerLogin({ name: `${name}x`, passphrase })).rejects.toMatchObject(wrong);
+    });
+
+    it("refuses a passphrase of the wrong length and a body that is not an object", async () => {
+      await auth.createOrganizer(name, passphrase);
+      for (const bad of ["x".repeat(11), "x".repeat(129), 123456789012, undefined]) {
+        await expect(auth.organizerLogin({ name, passphrase: bad as string })).rejects.toMatchObject({ status: 400 });
+        await expect(auth.createOrganizer(name, bad as string)).rejects.toMatchObject({ status: 400 });
+      }
+      await expect(auth.organizerLogin({ name: "a", passphrase })).rejects.toMatchObject({ status: 400 });
+      for (const request of [undefined, null, "text", 42]) {
+        await expect(auth.organizerLogin(request)).rejects.toMatchObject({ status: 400 });
+      }
+    });
+
+    it("keeps participants and organizers apart", async () => {
+      await auth.register({ teamName: name, pin: "123456" });
+      await expect(auth.organizerLogin({ name, passphrase: "123456123456" })).rejects.toMatchObject(wrong);
+      await expect(auth.login({ teamName: `organizer:${name}`, pin: "123456" })).rejects.toMatchObject({ status: 400 });
+
+      const other = `${name}2`;
+      await auth.createOrganizer(other, passphrase);
+      await expect(auth.login({ teamName: other, pin: "123456" })).rejects.toMatchObject({ status: 401 });
+    });
   });
 
   it("survives a restart", async () => {

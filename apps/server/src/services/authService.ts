@@ -3,6 +3,9 @@ import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import {
   NAME_TAKEN,
+  ORGANIZER_PASSPHRASE_MAX,
+  ORGANIZER_PASSPHRASE_MIN,
+  ORGANIZER_PREFIX,
   PIN_LENGTH,
   STARTER_SHARES,
   STARTING_CASH,
@@ -11,6 +14,7 @@ import {
   type AuthRequest,
   type Company,
   type NameStatus,
+  type OrganizerRequest,
   type Session,
   type TokenClaims,
 } from "@trade-rush/shared";
@@ -25,6 +29,10 @@ export const BAD_SHAPE = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} cha
 /** For the name check, which is asked before there is a PIN to speak of. */
 const BAD_NAME = `Use ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} letters or numbers, with single spaces and . - _ ' & if you like.`;
 const WRONG_LOGIN = "Wrong team name or PIN.";
+const BAD_ORGANIZER = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters and a passphrase of ${ORGANIZER_PASSPHRASE_MIN} to ${ORGANIZER_PASSPHRASE_MAX} characters.`;
+const WRONG_ORGANIZER = "Wrong name or passphrase.";
+/** Checked against when there is no such organizer, so an unknown name takes as long as a wrong passphrase. */
+const NO_HASH = `${"00".repeat(SALT_BYTES)}:${"00".repeat(KEY_BYTES)}`;
 
 /** Letters, marks, digits and . - _ ' & in words separated by single spaces. */
 const NAME_SHAPE = /^[\p{L}\p{M}\p{Nd}._'&-]+( [\p{L}\p{M}\p{Nd}._'&-]+)*$/u;
@@ -99,6 +107,21 @@ function parsePin(pin: unknown): string {
   return pin;
 }
 
+function parseOrganizer(request: unknown): { name: string; teamCode: string; passphrase: string } {
+  if (typeof request !== "object" || request === null) throw new AuthError(400, BAD_ORGANIZER);
+  const body = request as Partial<OrganizerRequest>;
+  const { name, teamCode } = parseName(body.name, BAD_ORGANIZER);
+  const { passphrase } = body;
+  if (
+    typeof passphrase !== "string" ||
+    passphrase.length < ORGANIZER_PASSPHRASE_MIN ||
+    passphrase.length > ORGANIZER_PASSPHRASE_MAX
+  ) {
+    throw new AuthError(400, BAD_ORGANIZER);
+  }
+  return { name, teamCode: ORGANIZER_PREFIX + teamCode, passphrase };
+}
+
 export class AuthService {
   constructor(
     private deps: {
@@ -144,6 +167,23 @@ export class AuthService {
       throw new AuthError(401, WRONG_LOGIN);
     }
     return this.session({ entityId: user.entityId, role: user.role, teamName: user.entity.name });
+  }
+
+  async organizerLogin(request: unknown): Promise<Session> {
+    const { name, teamCode, passphrase } = parseOrganizer(request);
+    const user = await userRepo.findByTeamCode(teamCode);
+    const matches = await pinMatches(passphrase, user?.pinHash ?? NO_HASH);
+    if (!user || user.role !== "admin" || !matches) throw new AuthError(401, WRONG_ORGANIZER);
+    return this.session({ role: "admin", teamName: name });
+  }
+
+  /** The organizer's account is made by script, not over HTTP. */
+  async createOrganizer(name: string, passphrase: string): Promise<void> {
+    const parsed = parseOrganizer({ name, passphrase });
+    const pinHash = await hashPin(parsed.passphrase);
+    if (!(await userRepo.createOrganizer({ teamCode: parsed.teamCode, pinHash }))) {
+      throw new AuthError(409, `An organizer named "${parsed.name}" already exists.`);
+    }
   }
 
   async nameStatus(teamName: string): Promise<NameStatus> {
