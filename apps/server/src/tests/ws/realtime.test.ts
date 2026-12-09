@@ -19,6 +19,13 @@ function tokenFor(entityId: string, secret = SECRET): string {
   return signToken({ entityId, role: "participant", teamName: "Test team" }, secret);
 }
 
+const adminToken = (role: "admin" | "participant" = "admin") => signToken({ role, teamName: "Org" }, SECRET);
+/** True if the server never answers: a handler that does not exist leaves the ack unanswered. */
+const unanswered = (socket: ClientSocket, event: string, payload: unknown) =>
+  socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true);
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+const FEED_EVENTS = ["admin:news", "admin:rumour", "admin:dividend"];
+
 describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let httpServer: HttpServer | undefined;
   let io: MarketServer | undefined;
@@ -313,5 +320,58 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     bob.socket.emit("stock:unsubscribe", { toString: null, valueOf: null });
 
     expect(await send(bob.socket, "order:submit", null)).toMatchObject({ ok: false });
+  });
+
+  describe("admin sockets", () => {
+    /** An organizer, with everything the server sends it recorded. */
+    async function organizer() {
+      const socket = connect({ token: adminToken() });
+      const received: string[] = [];
+      socket.onAny((event) => received.push(event));
+      await next(socket, "market:status");
+      return { socket, received };
+    }
+
+    it("gets the market status and nothing of any trader's", async () => {
+      const { socket, received } = await organizer();
+      const stockId = market!.stockId;
+      const alice = await join("alice");
+
+      socket.emit("stock:subscribe", stockId);
+      await send(alice.socket, "order:submit", { stockId, side: "buy", type: "limit", price: 90, quantity: 1 });
+      await pause(500);
+
+      expect(received).toEqual(["market:status"]);
+    });
+
+    it("cannot place an order", async () => {
+      const { socket } = await organizer();
+      const order = { stockId: market!.stockId, side: "buy", type: "limit", price: 91, quantity: 1 };
+      const before = market!.orders.snapshot(market!.stockId);
+
+      expect(await unanswered(socket, "order:submit", order)).toBe(true);
+      expect(market!.orders.snapshot(market!.stockId)).toEqual(before);
+    });
+
+    it("answers each feed request with a refusal until it is wired", async () => {
+      const { socket } = await organizer();
+      for (const event of FEED_EVENTS) {
+        expect(await send(socket, event, { requestId: "r", headline: "h" })).toMatchObject({ ok: false });
+      }
+    });
+
+    it("is not available to a participant, who gets no answer and changes nothing", async () => {
+      const bob = await join("bob");
+      for (const event of FEED_EVENTS) {
+        expect(await unanswered(bob.socket, event, { requestId: "r", headline: "h" })).toBe(true);
+      }
+      expect((bob.received as [string][]).map(([event]) => event)).not.toContain("feed:item");
+    });
+
+    it("is refused for a token with no entity unless it is an admin's", async () => {
+      expect((await next<Error>(connect({ token: adminToken("participant") }), "connect_error")).message).toBe(
+        "unauthorized",
+      );
+    });
   });
 });
