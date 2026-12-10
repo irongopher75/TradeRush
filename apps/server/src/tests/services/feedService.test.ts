@@ -63,6 +63,22 @@ describe("FeedService posts", () => {
     expect(feed.recent()).toEqual([item]);
   });
 
+  it("announces a market notice as one feed write with no request id, kept with the other items", () => {
+    const { writes, pushed } = recorder();
+    const { feed } = setup(writes);
+
+    const item = feed.announce("Trading in Company s1 (S1) has resumed.", "s1");
+    const all = feed.announce("Trading in all companies has resumed.");
+
+    expect(item).toEqual({ id: expect.any(String), type: "market", stockId: "s1", headline: "Trading in Company s1 (S1) has resumed.", postedAt: expect.any(Number) });
+    expect("stockId" in all).toBe(false);
+    expect(pushed).toEqual([
+      { entry: { feed: { item, credits: [] } }, keys: [] },
+      { entry: { feed: { item: all, credits: [] } }, keys: [] },
+    ]);
+    expect(feed.recent()).toEqual([item, all]);
+  });
+
   it("answers a repeated request id with the first item, and does nothing again", () => {
     const { writes, pushed } = recorder();
     const { feed } = setup(writes);

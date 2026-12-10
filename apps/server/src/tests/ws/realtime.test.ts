@@ -9,7 +9,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; order?: { id: string } };
 type Status = { tradingOpen: boolean };
@@ -52,6 +52,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       }),
       bank: bankFor(market),
       calls: callsFor(market),
+      halts: haltsFor(market),
       market: { isOpen: false },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -387,7 +388,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       await send(alice.socket, "order:submit", { stockId, side: "buy", type: "limit", price: 90, quantity: 1 });
       await pause(500);
 
-      expect(received).toEqual(["market:status", "feed:recent"]);
+      expect(received).toEqual(["market:status", "feed:recent", "halts:recent"]);
     });
 
     it("cannot place an order", async () => {

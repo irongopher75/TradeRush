@@ -11,7 +11,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PARTICIPANTS = 50;
@@ -62,6 +62,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       feed,
       bank: bankFor(market),
       calls: callsFor(market),
+      halts: haltsFor(market),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -275,7 +276,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       restarted.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
       const server = createServer();
       const io2 = createSocketServer(server, {
-        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), market: { isOpen: true },
+        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), halts: haltsFor(market!), market: { isOpen: true },
         verifyToken: (token) => verifyToken(token, SECRET), corsOrigin: "*",
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));

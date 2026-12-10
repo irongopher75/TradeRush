@@ -5,6 +5,8 @@ import * as saveWrite from "../db/repositories/saveWrite.js";
 import type { Order } from "../domain/engine/types.js";
 import { BankService } from "../services/bankService.js";
 import { EntityService } from "../services/entityService.js";
+import { FeedService } from "../services/feedService.js";
+import { HaltService } from "../services/haltService.js";
 import { MarginCallService } from "../services/marginCallService.js";
 import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
 import { RequestMemory } from "../services/requestMemory.js";
@@ -103,5 +105,23 @@ export function callsFor(market: Awaited<ReturnType<typeof createMarket>>): Marg
     entities: market.entities,
     writes: market.writes,
     priceOf: (stockId) => market.orders.recentTrades(stockId).at(-1)?.price ?? 100,
+  });
+}
+
+/**
+ * Halts over a test market's one stock, named "Test stock" (TEST). Its breaker hears nothing and its
+ * halts refuse nothing until the test wires it (`orders.onExecuted`, the market's `rules`). Call
+ * `stop` after a halt with a timer.
+ */
+export function haltsFor(market: Awaited<ReturnType<typeof createMarket>>, feed?: FeedService): HaltService {
+  return new HaltService({
+    companies: [{ id: market.stockId, symbol: "TEST", name: "Test stock", sector: "Test", risk: "low", profile: "Test", openingPrice: 100 }],
+    priceOf: (stockId) => market.orders.recentTrades(stockId).at(-1)?.price ?? 100,
+    feed: feed ?? new FeedService({
+      writes: market.writes, entities: market.entities, companies: [], lastPrice: () => undefined,
+      isTradingOpen: () => true, resting: () => market.orders.resting(),
+    }),
+    writes: market.writes,
+    requests: new RequestMemory(),
   });
 }

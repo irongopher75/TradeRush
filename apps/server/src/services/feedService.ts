@@ -72,6 +72,13 @@ export class FeedService {
     });
   }
 
+  /** A market notice (a halt, a resume): type "market", no request id, pushed as one feed write. */
+  announce(headline: string, stockId?: string): FeedItem {
+    const item: FeedItem = { id: randomUUID(), type: "market", ...(stockId === undefined ? {} : { stockId }), headline, postedAt: Date.now() };
+    this.publish(item, []);
+    return item;
+  }
+
   /**
    * Pays every holder of a company `shares x perShare`, and charges every short position the same
    * (free cash first, the rest to debt), applied to memory in one step with nothing awaited, then
@@ -121,8 +128,8 @@ export class FeedService {
   }
 
   /** Keeps the item and queues it, with any credited entities and its answer, as one write naming no keys. */
-  private publish(item: FeedItem, credits: Entity[], answer: FeedAnswer): void {
+  private publish(item: FeedItem, credits: Entity[], answer?: FeedAnswer): void {
     this.items = [...this.items, item].slice(-FEED_RECENT_LIMIT);
-    this.deps.writes.push({ feed: { item, credits, answer } });
+    this.deps.writes.push({ feed: answer ? { item, credits, answer } : { item, credits } });
   }
 }

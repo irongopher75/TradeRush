@@ -13,6 +13,7 @@ import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
+import { HaltService } from "./services/haltService.js";
 import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
@@ -57,8 +58,9 @@ async function bootstrap(): Promise<void> {
     inCall: (entityId) => calls.inCall(entityId),
     requests: new RequestMemory(),
   });
+  // `halts` is built once the books and the feed are loaded; no order is taken before then.
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
-    assertTradable: () => undefined,
+    assertTradable: (stockId) => halts.assertTradable(stockId),
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
     risk: (entity, resting) => bank.risk(entity, resting),
   });
@@ -89,6 +91,17 @@ async function bootstrap(): Promise<void> {
   feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
   // A retried interest request is answered, not charged again, also after a restart.
   bank.loadInterest(await feedRepo.findAnswers("interest", REMEMBERED_REQUESTS));
+  // Each window continues from the trades loaded above; a halt does not survive a restart.
+  const halts = new HaltService({
+    companies,
+    priceOf,
+    recentTrades: (stockId) => orders.recentTrades(stockId),
+    feed,
+    writes,
+    requests: new RequestMemory(),
+  });
+  // The halt starts once the breaching order is complete: listeners run after it.
+  orders.onExecuted((result) => halts.recordTrades(result));
   // Likewise a resent loan or repayment is answered, not applied again.
   for (const type of ["loan", "repay"] as const) {
     bank.loadLoans(type, await feedRepo.findAnswers(type, REMEMBERED_REQUESTS));
@@ -107,7 +120,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, market });
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");
@@ -129,6 +142,7 @@ async function bootstrap(): Promise<void> {
     stopWatching();
     // No forced order may be placed after this: each would be a write the drain below might miss.
     stopCalls();
+    halts.stop();
     // Disconnects every client and closes the HTTP server, so no order can arrive after this.
     io.close().catch((error: unknown) => console.error("Closing connections failed:", error));
     const lost = await writes.drain(SHUTDOWN_DRAIN_MS);
