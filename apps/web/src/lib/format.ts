@@ -20,3 +20,8 @@ export const formatSignedMoney = (amount: number): string => signedMoney.format(
 export const formatSignedPercent = (fraction: number): string => signedPercent.format(fraction);
 
 export const formatShares = (quantity: number): string => shares.format(quantity);
+
+const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** A time of day in the viewer's time zone, 24-hour: 09:05. */
+export const formatTime = (ms: number): string => clock.format(ms);

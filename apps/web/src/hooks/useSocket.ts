@@ -8,6 +8,7 @@ import {
   type MarketClient,
   type OrderResult,
 } from "../lib/socketClient";
+import { addItem, addReceipt, resetFeed, setRecent } from "../store/feedStore";
 import {
   applyBook,
   applyRecentTrades,
@@ -20,7 +21,7 @@ import {
 import { logout } from "../store/sessionStore";
 
 /**
- * Feeds the market store for as long as the caller is mounted, and empties it afterwards, so one
+ * Feeds the market and feed stores for as long as the caller is mounted, and empties it afterwards, so one
  * participant never sees another's data. Call it once, from the participant view.
  */
 export function useSocket(token: string) {
@@ -77,6 +78,9 @@ export function useSocket(token: string) {
     socket.on("book:update", applyBook);
     socket.on("trades:recent", ({ stockId, trades }) => applyRecentTrades(stockId, trades));
     socket.on("trade:executed", applyTrade);
+    socket.on("feed:recent", setRecent);
+    socket.on("feed:item", addItem);
+    socket.on("dividend:received", addReceipt);
 
     connection.current = { socket, loadCompanies: () => void loadCompanies(), active: () => active };
     socket.connect();
@@ -87,6 +91,7 @@ export function useSocket(token: string) {
       socket.off();
       socket.disconnect();
       resetMarket();
+      resetFeed();
     };
   }, [token]);
 

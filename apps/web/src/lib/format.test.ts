@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatShares, formatSignedMoney, formatSignedPercent } from "./format";
+import { formatMoney, formatTime, formatShares, formatSignedMoney, formatSignedPercent } from "./format";
 
 describe("formatMoney", () => {
   it("groups the Indian way with two decimals", () => {
@@ -36,5 +36,13 @@ describe("formatShares", () => {
   it("groups a share count the Indian way", () => {
     expect(formatShares(20)).toBe("20");
     expect(formatShares(1000000)).toBe("10,00,000");
+  });
+});
+
+describe("formatTime", () => {
+  it("reads a 24-hour clock with a leading zero", () => {
+    expect(formatTime(new Date(2026, 0, 5, 9, 5).getTime())).toBe("09:05");
+    expect(formatTime(new Date(2026, 0, 5, 21, 30).getTime())).toBe("21:30");
+    expect(formatTime(new Date(2026, 0, 5, 0, 0).getTime())).toBe("00:00");
   });
 });
