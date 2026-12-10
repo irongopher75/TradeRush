@@ -13,6 +13,15 @@ const portfolio = (saving: Record<string, number>): PortfolioSnapshot => ({
   averageCost: {},
   debt: 0,
   saving,
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 });
 const report = (saving: Record<string, number>) => act(() => patchMarket({ portfolio: portfolio(saving) }));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));

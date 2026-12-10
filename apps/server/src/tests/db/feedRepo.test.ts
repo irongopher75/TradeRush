@@ -92,7 +92,7 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
     const dividend = item({ type: "dividend", stockId: "some-stock", perShare: 0.1 });
     const credits = [{ ...a, cash: 1002 }, { ...b, cash: 501.55 }].sort((x, y) => x.id.localeCompare(y.id));
 
-    const paid = { ...answer, credits: [{ entityId: a.id, amount: 2 }], preview: { holders: 1, shares: 20, total: 2 } };
+    const paid = { ...answer, credits: [{ entityId: a.id, amount: 2 }], preview: { holders: 1, shares: 20, total: 2, shorts: 0, charged: 0 } };
     expect(await statements(() => feedRepo.saveFeed({ item: dividend, credits, answer: paid }))).toHaveLength(1);
 
     expect(await cashOf([a.id, b.id])).toEqual(credits.map((credit) => credit.cash));

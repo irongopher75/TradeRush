@@ -31,6 +31,15 @@ const portfolio: PortfolioSnapshot = {
   averageCost: { nexo: 150, crst: 0 },
   debt: 0,
   saving: {},
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 };
 const resting: Order = {
   id: "o1",

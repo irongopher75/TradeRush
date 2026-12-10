@@ -26,6 +26,7 @@ export const FEED_LABELS: Record<FeedType, string> = {
   news: "News",
   rumour: "Rumour — unconfirmed",
   dividend: "Dividend",
+  market: "Market",
 };
 
 const WAITING_ITEMS = 3;

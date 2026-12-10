@@ -108,7 +108,7 @@ export class FeedService {
       outcome: {
         item,
         credits: credits.map(({ entity, amount }) => ({ entityId: entity.id, amount })),
-        preview: { holders: credits.length, shares, total },
+        preview: { holders: credits.length, shares, total, shorts: 0, charged: 0 },
       },
       entities: credits.map(({ entity }) => entity),
     };

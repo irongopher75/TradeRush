@@ -20,7 +20,7 @@ export interface FeedWrite {
   answer: FeedAnswer;
 }
 
-const FEED_TYPES: FeedType[] = ["news", "rumour", "dividend"];
+const FEED_TYPES: FeedType[] = ["news", "rumour", "dividend", "market"];
 
 /**
  * Saves a feed item as ONE statement, so all of it is saved or none of it: its `EventLog` row and

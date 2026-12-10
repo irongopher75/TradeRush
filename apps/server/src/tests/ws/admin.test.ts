@@ -238,7 +238,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       });
       await new Promise((resolve) => setTimeout(resolve, 300));
 
-      expect(result).toEqual({ ok: true, preview: { holders: 1, shares: 10, total: 10 } });
+      expect(result).toEqual({ ok: true, preview: { holders: 1, shares: 10, total: 10, shorts: 0, charged: 0 } });
       expect(holder.received).toEqual([]);
       expect(market!.entities.get(ids.bob!).cash).toBe(cashBefore);
     });

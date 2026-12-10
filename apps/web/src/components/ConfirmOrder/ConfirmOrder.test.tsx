@@ -30,6 +30,15 @@ const portfolio: PortfolioSnapshot = {
   averageCost: { nexo: 90 },
   debt: 0,
   saving: {},
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 };
 const offers = (ask: number, bid = 95, quantity = 10): BookSnapshot => ({
   stockId: "nexo",

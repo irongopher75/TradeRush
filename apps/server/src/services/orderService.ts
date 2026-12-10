@@ -1,4 +1,4 @@
-import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
+import type { BookSnapshot, PortfolioSnapshot, RiskSnapshot } from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import {
   assertNoSelfCross,
@@ -10,11 +10,22 @@ import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
-import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
+import { LOAN_LIMIT, ORDER_NOT_OPEN, RECENT_TRADES_LIMIT, SHORT_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
 import { WriteQueue } from "./writeQueue.js";
+
+/** The risk of an entity while margin trading is off and nothing is borrowed or short. */
+export const NO_MARGIN_RISK: RiskSnapshot = {
+  marginOn: false,
+  ratio: null,
+  loanLimit: LOAN_LIMIT,
+  borrowable: 0,
+  shortLimit: SHORT_LIMIT,
+  shortAllowance: 0,
+  inCall: false,
+};
 
 /** What the write queue counts unsaved writes by: one entity's position in one stock. */
 const savingKey = (entityId: string, stockId: string) => `${entityId}:${stockId}`;
@@ -70,7 +81,7 @@ export class OrderService {
       const waitMs = this.writes.waitMs(savingKey(entityId, stockId));
       if (waitMs > 0) saving[stockId] = waitMs;
     }
-    return { ...entity, availableCash: cash, availableHoldings: holdings, saving };
+    return { ...entity, availableCash: cash, availableHoldings: holdings, saving, risk: NO_MARGIN_RISK };
   }
 
   /** Called with an entity once a stock of theirs has nothing left unsaved. */

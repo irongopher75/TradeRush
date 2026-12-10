@@ -192,7 +192,7 @@ describe("FeedService dividends", () => {
         postedAt: expect.any(Number),
       },
       credits: [{ entityId: "a", amount: 2 }, { entityId: "b", amount: 1 }],
-      preview: { holders: 2, shares: 30, total: 3 },
+      preview: { holders: 2, shares: 30, total: 3, shorts: 0, charged: 0 },
       fresh: true,
     });
     expect(pushed).toEqual([{
@@ -261,7 +261,7 @@ describe("FeedService dividends", () => {
 
     const preview = feed.dividend({ ...payload, preview: true });
 
-    expect(preview).toMatchObject({ preview: { holders: 2, shares: 30, total: 3 }, fresh: false });
+    expect(preview).toMatchObject({ preview: { holders: 2, shares: 30, total: 3, shorts: 0, charged: 0 }, fresh: false });
     expect(cash(entities)).toEqual([1000, 500.55, 300]);
     expect(pushed).toEqual([]);
     expect(feed.recent()).toEqual([]);
