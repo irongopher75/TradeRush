@@ -43,3 +43,13 @@ items, and request ids survive a restart so a retried dividend is never paid twi
 touches a price or an order book. A dividend credits holders exactly, in whole paise, once trading
 has opened. The trading screen gets a news strip at every width and a News card; participants can
 only read.
+
+## Phase 6 — Margin, shorting, circuit breakers, market bots
+
+Loans up to a fixed limit and short selling within a fixed allowance, behind one organizer switch.
+A team below the maintenance ratio is liquidated through ordinary orders and told what was sold. A
+company that moves 10% within 2 minutes halts for 60 seconds, and an organizer can halt or resume
+one or all. Two disclosed bots, Momentum and Contrarian, trade through the same order path as teams.
+New organizer commands: `margin:set`, `market:halt`, `market:resume`, `bots:set` and
+`bank:interest`; interest is not automatic until Phase 9. Halts are held in memory only, so a
+restart resumes trading.
