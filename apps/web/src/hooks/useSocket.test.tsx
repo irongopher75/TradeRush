@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Company, PortfolioSnapshot, Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../lib/apiClient";
 import { createMarketSocket } from "../lib/socketClient";
+import { feedStore, resetFeed } from "../store/feedStore";
 import { marketStore, resetMarket } from "../store/marketStore";
 import { sessionStore } from "../store/sessionStore";
 import { useSocket } from "./useSocket";
@@ -54,6 +55,7 @@ function mount(token = "t1") {
 
 beforeEach(() => {
   resetMarket();
+  resetFeed();
   sockets = [];
   vi.mocked(createMarketSocket).mockImplementation(() => {
     sockets.push(new FakeSocket());
@@ -196,5 +198,22 @@ describe("useSocket", () => {
       await cancelled;
     });
     expect(marketStore.get().sending).toEqual({});
+  });
+
+  it("feeds the feed store and empties it on unmount and on a change of account", () => {
+    const item = { id: "i1", type: "news", headline: "h", postedAt: 1 };
+    const { socket, rerender, unmount } = mount("t1");
+    socket.receive("feed:recent", [item]);
+    expect(feedStore.get().items).toEqual([item]);
+    socket.receive("feed:item", { ...item, id: "i2" });
+    expect(feedStore.get().unread).toBe(1);
+    socket.receive("dividend:received", { itemId: "i1", stockId: "a", amount: 5 });
+    expect(feedStore.get().receipts).toEqual({ i1: 5 });
+
+    rerender({ token: "t2" });
+    expect(feedStore.get()).toEqual({ items: null, unread: 0, receipts: {} });
+    sockets[1]!.receive("feed:recent", [item]);
+    unmount();
+    expect(feedStore.get().items).toBeNull();
   });
 });

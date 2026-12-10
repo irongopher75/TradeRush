@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
-import * as settlementRepo from "../../db/repositories/settlementRepo.js";
+import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { OrderService } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -175,7 +175,7 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const blocked = new Promise<void>((resolve) => (unblock = resolve));
     market = await createMarket([{ name: "bob", cash: 1000, shares: 10 }], undefined, async (write) => {
       await blocked;
-      await settlementRepo.save(write);
+      await saveWrite.save(write);
     });
     const ask = market.order("bob", "sell", 5, 100);
 

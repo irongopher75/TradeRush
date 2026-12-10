@@ -8,6 +8,7 @@ import { EntityService } from "../../services/entityService.js";
 
 const SECRET = "test-secret";
 const ORIGIN = "http://web.test";
+const adminSession: Session = { token: "o", teamName: "Org", role: "admin" };
 const session: Session = { token: "t", teamName: "Team", role: "participant" };
 const company: Company = {
   id: "s1",
@@ -48,6 +49,7 @@ describe("HTTP API", () => {
       auth: {
         register: (r) => outcome(r.teamName),
         login: (r) => outcome(r.teamName),
+        organizerLogin: (r) => outcome((r as { name: string }).name).then(() => adminSession),
         nameStatus: async (teamName) =>
           teamName === "Team"
             ? { taken: true, registrationOpen: false }
@@ -82,6 +84,15 @@ describe("HTTP API", () => {
     await expect(post("/api/auth/login", JSON.stringify({ teamName: "Team", pin: "123456" }))).resolves.toMatchObject(
       { status: 200, body: session },
     );
+  });
+
+  it("answers an organizer login with its session or its refusal, and 400 to a malformed body", async () => {
+    const login = (name: string) => post("/api/auth/organizer", JSON.stringify({ name, passphrase: "x".repeat(12) }));
+    await expect(login("Org")).resolves.toMatchObject({ status: 200, body: adminSession });
+    await expect(login("wrong")).resolves.toMatchObject({ status: 401, body: { error: "Wrong team name or PIN." } });
+    for (const body of ['{"name":"Org"', "null"]) {
+      await expect(post("/api/auth/organizer", body)).resolves.toMatchObject({ status: 400 });
+    }
   });
 
   it("maps each refusal to its status and message", async () => {

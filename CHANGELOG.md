@@ -33,3 +33,13 @@ pending writes are saved.
 A limit order that would cross its sender's own resting order is refused, and the ticket says so before review.
 While an order is still being saved after 0.4s, its stock shows a "Saving" countdown in My shares
 and Open orders, and further orders and cancels on it wait; the server itself never holds them.
+
+## Phase 5 — Rumours, dividends, news
+
+Organizer accounts (name and passphrase, no cash, cannot trade) and a feed of news, rumours and
+dividends. An organizer posts from a terminal; the item reaches every connected screen at once,
+then is saved in the background like an order. Late and reconnecting screens get the latest 50
+items, and request ids survive a restart so a retried dividend is never paid twice. A rumour never
+touches a price or an order book. A dividend credits holders exactly, in whole paise, once trading
+has opened. The trading screen gets a news strip at every width and a News card; participants can
+only read.

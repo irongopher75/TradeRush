@@ -4,12 +4,14 @@ import { env } from "./config/env.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
 import { prisma } from "./db/client.js";
 import * as marketRepo from "./db/repositories/marketRepo.js";
-import * as settlementRepo from "./db/repositories/settlementRepo.js";
+import * as feedRepo from "./db/repositories/feedRepo.js";
+import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
 import { broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { EntityService } from "./services/entityService.js";
+import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
 import { WriteQueue } from "./services/writeQueue.js";
@@ -37,7 +39,8 @@ async function bootstrap(): Promise<void> {
 
   const entities = new EntityService();
   const market = new MarketService(marketRepo.readTradingOpen);
-  const writes = new WriteQueue(settlementRepo.save);
+  // One queue for orders, cancels and feed items, so they are saved in the order they happened.
+  const writes = new WriteQueue(saveWrite.save);
   const orders = new OrderService(entities, () => market.isOpen, writes);
   unsaved = () => writes.size;
 
@@ -48,6 +51,15 @@ async function bootstrap(): Promise<void> {
     await orders.rehydrate(stockId);
   }
   await market.refresh();
+  const feed = new FeedService({
+    writes,
+    entities,
+    companies: await stockRepo.findAll(),
+    lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
+    isTradingOpen: () => market.isOpen,
+  });
+  // Enough rows to remember the latest requests, of which the latest items are kept.
+  feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
 
   const auth = new AuthService({
     entities,
@@ -62,7 +74,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, market });
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");

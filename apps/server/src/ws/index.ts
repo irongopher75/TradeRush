@@ -2,13 +2,16 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import type { TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
+import type { FeedService } from "../services/feedService.js";
 import type { OrderService } from "../services/orderService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
+import { registerAdminHandlers } from "./handlers/admin.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
 import type { MarketServer } from "./types.js";
 
 export interface WsDeps {
   orders: OrderService;
+  feed: FeedService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };
@@ -26,8 +29,11 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
   io.use((socket, next) => {
     try {
       socket.data = deps.verifyToken(socket.handshake.auth.token);
-      // A token for an entity this server does not hold is as good as none.
-      deps.orders.portfolio(socket.data.entityId);
+      // An organizer has no entity. Everyone else needs one this server holds.
+      if (socket.data.role !== "admin") {
+        if (!socket.data.entityId) throw new Error("no entity");
+        deps.orders.portfolio(socket.data.entityId);
+      }
       next();
     } catch {
       // Set only once the token has verified, so this server's own records are what is missing.
@@ -43,10 +49,19 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
 
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
+    if (role === "admin") {
+      socket.join(roleRoom(role));
+      socket.emit("market:status", { tradingOpen: deps.market.isOpen });
+      socket.emit("feed:recent", deps.feed.recent());
+      registerAdminHandlers(io, socket, deps);
+      return;
+    }
+    if (!entityId) return;
     socket.join([roleRoom(role), entityRoom(entityId)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));
     socket.emit("orders:open", deps.orders.openOrders(entityId));
+    socket.emit("feed:recent", deps.feed.recent());
 
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.

@@ -1,0 +1,47 @@
+/* Held at the height of one control, with or without a headline in it. */
+.strip {
+  display: grid;
+  min-height: var(--size-control);
+}
+
+/* Padding, corners, hover and focus come from the shared button. */
+.button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* The held place, edged like a separator so it reads as a slot and not as a button. */
+.waiting {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: var(--stroke) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.button > * {
+  flex: none;
+}
+
+.symbol {
+  font-weight: var(--weight-strong);
+}
+
+/* One line, however long: the rest is cut with an ellipsis. */
+.button > .headline {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unread {
+  display: flex;
+}

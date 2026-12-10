@@ -1,0 +1,118 @@
+/* A grid of one, so the card fills its column. */
+.panel {
+  display: grid;
+  position: relative;
+}
+
+/* The unread count and `Not live`, over the empty end of the title's line. */
+.marks {
+  display: flex;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  gap: var(--space-1);
+}
+
+/* Its own scroll, so fifty items neither stretch the floor's row nor push My shares off a phone. */
+.list {
+  max-height: var(--height-feed);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  overflow-wrap: anywhere;
+  scrollbar-gutter: stable;
+}
+
+/* Focusable, so a keyboard can scroll it where the browser does not offer that itself. */
+.list:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
+
+/* Spaced and divided like the rows of the tables below the floor. */
+.item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-1) 0;
+}
+
+.item:first-child {
+  padding-top: 0;
+}
+
+.item + .item {
+  border-top: var(--stroke) solid var(--border-subtle);
+}
+
+.item p {
+  margin: 0;
+}
+
+/* Centred, not on the baseline: the badge's border would add a pixel to the line. */
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: calc(var(--size-caption) * var(--line-body) + 2 * var(--stroke));
+  font-size: var(--size-caption);
+}
+
+.symbol {
+  font-weight: var(--weight-strong);
+}
+
+.time {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.headline {
+  margin: 0;
+  font-size: var(--size-body);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-body);
+}
+
+.body,
+.empty {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.empty {
+  margin: 0;
+}
+
+.dividend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--size-caption);
+}
+
+.receipt {
+  font-weight: var(--weight-strong);
+}
+
+/*
+ * A new item lights up and fades back, like a price that ticks. A neutral fill, not the accent:
+ * accent-colored words would read as a link.
+ */
+.item[data-flash="new"] {
+  animation: arrive var(--time-flash) ease-in;
+}
+
+@keyframes arrive {
+  from {
+    background: var(--surface-fill);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item[data-flash="new"] {
+    animation: none;
+  }
+}

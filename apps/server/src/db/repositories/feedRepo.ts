@@ -1,0 +1,80 @@
+import type { DividendPreview, FeedItem, FeedType } from "@trade-rush/shared";
+import { prisma } from "../client.js";
+import type { Entity } from "../../domain/entities/entity.js";
+
+/** How the request that made an item was answered, kept so a retry after a restart gets it again. */
+export interface FeedAnswer {
+  requestId: string;
+  /** Dividends only. */
+  credits?: { entityId: string; amount: number }[];
+  preview?: DividendPreview;
+}
+
+/**
+ * One feed item and its answer, and for a dividend each credited entity in its state after the
+ * credit.
+ */
+export interface FeedWrite {
+  item: FeedItem;
+  credits: Entity[];
+  answer: FeedAnswer;
+}
+
+const FEED_TYPES: FeedType[] = ["news", "rumour", "dividend"];
+
+/**
+ * Saves a feed item as ONE statement, so all of it is saved or none of it: its `EventLog` row and
+ * the cash of every credited entity (absolute values, as in memory). A missing entity fails the
+ * statement. If the row is already saved (an earlier attempt committed, but its reply was lost), it
+ * writes nothing and succeeds.
+ */
+export async function saveFeed({ item, credits, answer }: FeedWrite): Promise<void> {
+  const { id, type, postedAt, ...fields } = item;
+  const input = JSON.stringify({
+    id,
+    type,
+    payload: { ...fields, ...answer },
+    createdAt: new Date(postedAt).toISOString(),
+    credits: credits.map(({ id: entityId, cash }) => ({ id: entityId, cash })),
+  });
+  // A timestamp(3) column reads an ISO string's wall time and ignores its Z, so this stays UTC.
+  await prisma.$queryRaw`
+    WITH input AS (
+      SELECT ${input}::jsonb AS j
+      -- Already saved: every part below reads from here, so then none of them writes.
+      WHERE NOT EXISTS (SELECT 1 FROM "EventLog" WHERE "id" = ${id})
+    ),
+    logged AS (
+      INSERT INTO "EventLog" ("id", "type", "payload", "createdAt")
+      SELECT j->>'id', j->>'type', j->'payload', (j->>'createdAt')::timestamp(3)
+      FROM input
+    ),
+    credited AS (
+      UPDATE "Entity" AS row SET "cash" = c."cash"
+      FROM input, jsonb_to_recordset(j->'credits') AS c("id" text, "cash" numeric(14,2))
+      WHERE row."id" = c."id"
+      RETURNING 1
+    )
+    -- Built from the count, so the planner cannot raise it early: a failed cast fails the statement.
+    SELECT CASE
+      WHEN (SELECT count(*) FROM credited) = jsonb_array_length(j->'credits') THEN 1
+      ELSE ('feed write matched ' || (SELECT count(*) FROM credited) || ' of '
+        || jsonb_array_length(j->'credits') || ' entities')::int
+    END AS ok
+    FROM input`;
+}
+
+/** The latest `limit` feed items, oldest first, each with its answer (absent on rows saved without one). */
+export async function findRecent(limit: number): Promise<{ item: FeedItem; answer?: FeedAnswer }[]> {
+  const rows = await prisma.eventLog.findMany({
+    where: { type: { in: FEED_TYPES } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+  return rows.reverse().map(({ id, type, payload, createdAt }) => {
+    const { requestId, credits, preview, ...fields } = payload as unknown as Omit<FeedItem, "id" | "type" | "postedAt"> &
+      Partial<FeedAnswer>;
+    const item: FeedItem = { ...fields, id, type: type as FeedType, postedAt: createdAt.getTime() };
+    return requestId === undefined ? { item } : { item, answer: { requestId, credits, preview } };
+  });
+}

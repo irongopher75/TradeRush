@@ -12,7 +12,7 @@ import { availableTo, type Entity } from "../domain/entities/entity.js";
 import type { EntityService } from "./entityService.js";
 import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
-import * as settlementRepo from "../db/repositories/settlementRepo.js";
+import * as saveWrite from "../db/repositories/saveWrite.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
 import { WriteQueue } from "./writeQueue.js";
 
@@ -48,7 +48,7 @@ export class OrderService {
   constructor(
     private entities: EntityService,
     private isTradingOpen: () => boolean,
-    private writes = new WriteQueue<settlementRepo.Write>(settlementRepo.save),
+    private writes = new WriteQueue<saveWrite.Write>(saveWrite.save),
   ) {}
 
   getBook(stockId: string): OrderBook {

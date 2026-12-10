@@ -44,3 +44,14 @@ export async function updatePinHash(teamCode: string, pinHash: string): Promise<
   const { count } = await prisma.user.updateMany({ where: { teamCode }, data: { pinHash } });
   return count > 0;
 }
+
+/** False, with nothing written, if the team code is already taken. */
+export async function createOrganizer(params: { teamCode: string; pinHash: string }): Promise<boolean> {
+  try {
+    await prisma.user.create({ data: { ...params, role: "admin" } });
+    return true;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return false;
+    throw error;
+  }
+}
