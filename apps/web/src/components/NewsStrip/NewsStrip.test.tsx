@@ -65,16 +65,17 @@ describe("NewsStrip", () => {
     expect(screen.getByRole("button").querySelector("b")).toBeNull();
   });
 
-  it("keeps its place, with nothing in it, until there is an item", () => {
+  it("keeps its place, saying what will appear there, until there is an item", () => {
     const { container, rerender, onOpen } = setup({ latest: null });
     const holder = container.firstElementChild;
 
     expect(holder).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(holder).toBeEmptyDOMElement();
+    expect(holder).toHaveTextContent("The latest news appears here.");
 
     rerender(<NewsStrip latest={latest} unread={1} companies={companies} onOpen={onOpen} />);
     expect(container.firstElementChild).toBe(holder);
     expect(screen.getByRole("button")).toBeInTheDocument();
+    expect(holder).not.toHaveTextContent("The latest news appears here.");
   });
 });

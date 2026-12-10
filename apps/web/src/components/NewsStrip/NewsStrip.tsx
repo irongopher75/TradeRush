@@ -18,6 +18,8 @@ export function NewsStrip({ latest, unread, companies, onOpen }: NewsStripProps)
   return (
     // Always the height of the button, so nothing below moves when the first item arrives.
     <div className={styles.strip}>
+      {/* True while the feed loads and while it is empty, so one line serves both. */}
+      {!latest && <p className={styles.waiting}>The latest news appears here.</p>}
       {latest && (
         <Button variant="secondary" className={styles.button} onClick={onOpen}>
           <Badge tone="neutral">{FEED_LABELS[latest.type]}</Badge>

@@ -14,6 +14,18 @@
   white-space: nowrap;
 }
 
+/* The held place, edged like a separator so it reads as a slot and not as a button. */
+.waiting {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0 var(--space-2);
+  border: var(--stroke) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
 .button > * {
   flex: none;
 }

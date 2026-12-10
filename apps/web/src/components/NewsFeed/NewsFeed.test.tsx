@@ -88,6 +88,14 @@ describe("NewsFeed", () => {
     expect(card().querySelectorAll("[data-placeholder]").length).toBeGreaterThan(0);
   });
 
+  it("can be scrolled from the keyboard once it has items", () => {
+    const { update } = setup({ items: null });
+    expect(within(card()).getByRole("list")).not.toHaveAttribute("tabindex");
+
+    update({ items: [news] });
+    expect(within(card()).getByRole("list")).toHaveAttribute("tabindex", "0");
+  });
+
   it("says when there is no news yet", () => {
     setup({ items: [] });
 

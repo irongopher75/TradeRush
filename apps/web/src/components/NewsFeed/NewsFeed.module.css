@@ -24,6 +24,12 @@
   scrollbar-gutter: stable;
 }
 
+/* Focusable, so a keyboard can scroll it where the browser does not offer that itself. */
+.list:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
+
 /* Spaced and divided like the rows of the tables below the floor. */
 .item {
   display: flex;
@@ -91,19 +97,22 @@
   font-weight: var(--weight-strong);
 }
 
-/* A new item's headline lights up and fades back, like a price that ticks. */
-.item[data-flash="new"] .headline {
+/*
+ * A new item lights up and fades back, like a price that ticks. A neutral fill, not the accent:
+ * accent-colored words would read as a link.
+ */
+.item[data-flash="new"] {
   animation: arrive var(--time-flash) ease-in;
 }
 
 @keyframes arrive {
   from {
-    color: var(--accent);
+    background: var(--surface-fill);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .item[data-flash="new"] .headline {
+  .item[data-flash="new"] {
     animation: none;
   }
 }

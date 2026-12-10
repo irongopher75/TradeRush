@@ -133,7 +133,8 @@ function Items({
   }
 
   return (
-    <ul className={styles.list} aria-busy={!items}>
+    // Focusable so a keyboard can scroll it: its items hold nothing that takes the focus.
+    <ul className={styles.list} aria-busy={!items} tabIndex={items ? 0 : undefined}>
       {items
         ? [...items]
             .reverse()
