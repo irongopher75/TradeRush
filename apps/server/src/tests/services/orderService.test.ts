@@ -300,4 +300,50 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       expect(orders.resting()).toEqual([resting]);
     });
   });
+
+  describe("events", () => {
+    it("calls every executed listener after memory is committed and the write pushed, even past one that throws", async () => {
+      const { orders, entities, order, ids, writes } = await setup();
+      const push = vi.spyOn(writes, "push");
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const seen: string[] = [];
+      orders.onExecuted(() => {
+        throw new Error("boom");
+      });
+      orders.onExecuted((result) => {
+        // Memory and the queue already hold the order when a listener runs.
+        seen.push(`${result.order.id} ${push.mock.calls.length} ${entities.get(ids.bob!).cash}`);
+      });
+      await orders.submitOrder(order("alice", "buy", 1, 100));
+
+      const result = orders.place(order("bob", "sell", 1, 100));
+
+      expect(seen.at(-1)).toBe(`${result.order.id} 2 1100`);
+      expect(result.trades).toHaveLength(1);
+      expect(logged).toHaveBeenCalledTimes(2);
+    });
+
+    it("calls no executed listener for a refused order", async () => {
+      const { orders, order } = await setup();
+      const listener = vi.fn();
+      orders.onExecuted(listener);
+      expect(() => orders.place(order("alice", "sell", 1, 100))).toThrow(OrderRejected);
+      expect(listener).not.toHaveBeenCalled();
+    });
+
+    it("calls every cancelled listener with the cancelled order, sync and async alike", async () => {
+      const { orders, order, ids, stockId } = await setup();
+      const cancelled: string[] = [];
+      orders.onCancelled((cancel) => cancelled.push(cancel.id));
+      const first = orders.place(order("bob", "sell", 1, 120)).order;
+      const second = orders.place(order("bob", "sell", 1, 130)).order;
+
+      expect(orders.cancel(stockId, first.id, ids.bob!).status).toBe("cancelled");
+      await orders.cancelOrder(stockId, second.id, ids.bob!);
+      expect(() => orders.cancel(stockId, first.id, ids.bob!)).toThrow(OrderRejected);
+
+      expect(cancelled).toEqual([first.id, second.id]);
+      expect(orders.resting()).toEqual([]);
+    });
+  });
 });

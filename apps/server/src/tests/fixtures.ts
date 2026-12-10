@@ -5,6 +5,7 @@ import * as saveWrite from "../db/repositories/saveWrite.js";
 import type { Order } from "../domain/engine/types.js";
 import { BankService } from "../services/bankService.js";
 import { EntityService } from "../services/entityService.js";
+import { MarginCallService } from "../services/marginCallService.js";
 import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
 import { RequestMemory } from "../services/requestMemory.js";
 import { WriteQueue } from "../services/writeQueue.js";
@@ -92,5 +93,15 @@ export function bankFor(market: Awaited<ReturnType<typeof createMarket>>): BankS
     resting: () => market.orders.resting(),
     isBot: () => false,
     requests: new RequestMemory(),
+  });
+}
+
+/** Margin calls over a test market's ledger, prices as `bankFor`. Not started: tests call `check`. */
+export function callsFor(market: Awaited<ReturnType<typeof createMarket>>): MarginCallService {
+  return new MarginCallService({
+    orders: market.orders,
+    entities: market.entities,
+    writes: market.writes,
+    priceOf: (stockId) => market.orders.recentTrades(stockId).at(-1)?.price ?? 100,
   });
 }

@@ -4,7 +4,9 @@ import type { TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { FeedService } from "../services/feedService.js";
+import type { MarginCallService } from "../services/marginCallService.js";
 import type { OrderService } from "../services/orderService.js";
+import { broadcastCancelled, broadcastExecuted, broadcastMarginCall } from "../realtime/broadcast.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
 import { registerLoanHandlers } from "./handlers/loans.js";
@@ -15,6 +17,7 @@ export interface WsDeps {
   orders: OrderService;
   feed: FeedService;
   bank: BankService;
+  calls: MarginCallService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };
@@ -45,6 +48,15 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     }
   });
 
+  // Every order and cancel, whoever made it (a team, a margin call, a bot), reaches every screen from here.
+  deps.orders.onExecuted((result) => broadcastExecuted(io, deps.orders, result));
+  deps.orders.onCancelled((order) => broadcastCancelled(io, deps.orders, order));
+  deps.calls.onNotice((entityId, notice) => broadcastMarginCall(io, deps.orders, entityId, notice));
+  // A ratio moved by prices alone: the Bank card follows within a check.
+  deps.calls.onRatioChange((entityId) =>
+    io.to(entityRoom(entityId)).emit("portfolio:update", deps.orders.portfolio(entityId)),
+  );
+
   // The hold on a stock in the participant's screen lifts when this arrives.
   deps.orders.onSaved((entityId) =>
     io.to(entityRoom(entityId)).emit("portfolio:update", deps.orders.portfolio(entityId)),
@@ -65,6 +77,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     socket.emit("portfolio:update", deps.orders.portfolio(entityId));
     socket.emit("orders:open", deps.orders.openOrders(entityId));
     socket.emit("feed:recent", deps.feed.recent());
+    // A call made while this team was away is still told.
+    socket.emit("margin:recent", deps.calls.recent(entityId));
 
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.
@@ -80,7 +94,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.leave(stockRoom(stockId));
     });
 
-    registerOrderHandlers(io, socket, deps);
+    registerOrderHandlers(socket, deps);
     registerLoanHandlers(io, socket, deps);
   });
 

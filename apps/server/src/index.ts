@@ -13,6 +13,7 @@ import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
+import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
 import { RequestMemory } from "./services/requestMemory.js";
@@ -45,13 +46,15 @@ async function bootstrap(): Promise<void> {
   const writes = new WriteQueue(saveWrite.save);
   const companies = await stockRepo.findAll();
   const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
-  // The bank reads prices and resting orders from `orders` only once both are built.
+  const priceOf = (stockId: string) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0;
+  // The bank reads prices, resting orders and calls from `orders` and `calls` only once all are built.
   const bank: BankService = new BankService({
     entities,
     writes,
-    priceOf: (stockId) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0,
+    priceOf,
     resting: () => orders.resting(),
     isBot: () => false,
+    inCall: (entityId) => calls.inCall(entityId),
     requests: new RequestMemory(),
   });
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
@@ -60,6 +63,12 @@ async function bootstrap(): Promise<void> {
     risk: (entity, resting) => bank.risk(entity, resting),
   });
   unsaved = () => writes.size;
+  const calls = new MarginCallService({ orders, entities, writes, priceOf });
+  // Only a trade moves a price, so only a trade can start a call. An order that traded nothing must
+  // not: a forced order that finds no one would otherwise schedule the next check forever.
+  orders.onExecuted(({ trades }) => {
+    if (trades.length > 0) calls.schedule();
+  });
 
   for (const entity of await entityRepo.loadAll()) {
     entities.hydrate(entity);
@@ -98,11 +107,14 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, market });
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");
   });
+
+  // Booted: every ledger is loaded, so the first check sees each team as saved.
+  const stopCalls = calls.start();
 
   httpServer.listen(env.port, () => {
     console.log(`server listening on :${env.port}`);
@@ -115,6 +127,8 @@ async function bootstrap(): Promise<void> {
     stopping = true;
     console.log(`${reason}: taking no more orders, saving ${writes.size} writes.`);
     stopWatching();
+    // No forced order may be placed after this: each would be a write the drain below might miss.
+    stopCalls();
     // Disconnects every client and closes the HTTP server, so no order can arrive after this.
     io.close().catch((error: unknown) => console.error("Closing connections failed:", error));
     const lost = await writes.drain(SHUTDOWN_DRAIN_MS);

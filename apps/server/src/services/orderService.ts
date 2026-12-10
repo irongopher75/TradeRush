@@ -71,6 +71,8 @@ export interface SubmitOrderResult {
 export class OrderService {
   private books = new Map<string, OrderBook>();
   private trades = new Map<string, Trade[]>();
+  private executed: ((result: SubmitOrderResult) => void)[] = [];
+  private cancelled: ((order: Order) => void)[] = [];
 
   constructor(
     private entities: EntityService,
@@ -100,6 +102,19 @@ export class OrderService {
       if (waitMs > 0) saving[stockId] = waitMs;
     }
     return { ...entity, availableCash: cash, availableHoldings: holdings, saving, risk: this.rules.risk(entity, resting) };
+  }
+
+  /**
+   * Called at the end of every accepted order, whoever sent it (a team, a margin call, a bot), after
+   * memory is committed and the write pushed. Synchronous, inside `place`.
+   */
+  onExecuted(listener: (result: SubmitOrderResult) => void): void {
+    this.executed.push(listener);
+  }
+
+  /** Called at the end of every cancel, as `onExecuted`. */
+  onCancelled(listener: (order: Order) => void): void {
+    this.cancelled.push(listener);
   }
 
   /** Called with an entity once a stock of theirs has nothing left unsaved. */
@@ -136,13 +151,27 @@ export class OrderService {
   }
 
   async cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
+    return this.cancel(stockId, orderId, entityId);
+  }
+
+  /** Synchronous, as `place`. Allowed while the stock is halted or the market closed. */
+  cancel(stockId: string, orderId: string, entityId: string): Order {
     const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
     if (!order || order.entityId !== entityId) {
       throw new OrderRejected(ORDER_NOT_OPEN);
     }
     this.books.set(stockId, updatedBook);
     this.writes.push({ cancelled: order }, [savingKey(entityId, stockId)]);
+    notify(this.cancelled, order);
     return order;
+  }
+
+  /** Throws OrderRejected unless a new order in this stock could be accepted now: open, known, not halted. */
+  assertTradable(stockId: string): void {
+    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
+    // Its write could never be saved, and would hold up every write behind it.
+    if (!this.books.has(stockId)) throw new OrderRejected("No such company.");
+    this.rules.assertTradable(stockId);
   }
 
   /** Every resting order in every book. */
@@ -157,10 +186,7 @@ export class OrderService {
    * Synchronous, so it runs whole between any two other changes to the ledger.
    */
   place(order: Order): SubmitOrderResult {
-    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
-    // Its write could never be saved, and would hold up every write behind it.
-    if (!this.books.has(order.stockId)) throw new OrderRejected("No such company.");
-    this.rules.assertTradable(order.stockId);
+    this.assertTradable(order.stockId);
     // Ahead of the funds check, so bad input is reported as bad input.
     assertValidOrder(order);
     const resting = this.resting();
@@ -207,6 +233,19 @@ export class OrderService {
       },
     }, keys);
 
-    return { order: result.order, trades: settledTrades };
+    const placed = { order: result.order, trades: settledTrades };
+    notify(this.executed, placed);
+    return placed;
+  }
+}
+
+/** Memory is already changed, so a listener's failure is logged and never reaches the sender or the rest. */
+function notify<T>(listeners: ((value: T) => void)[], value: T): void {
+  for (const listener of listeners) {
+    try {
+      listener(value);
+    } catch (error) {
+      console.error("An order listener failed:", error);
+    }
   }
 }

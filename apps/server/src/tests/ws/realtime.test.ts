@@ -9,7 +9,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; order?: { id: string } };
 type Status = { tradingOpen: boolean };
@@ -51,6 +51,7 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
         resting: () => [],
       }),
       bank: bankFor(market),
+      calls: callsFor(market),
       market: { isOpen: false },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -322,6 +323,41 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
       expect(seen.some((portfolio) => portfolio.saving[stockId]! > 0)).toBe(true);
       expect(seen.at(-1)!.saving).toEqual({});
     }
+  });
+
+  it("sends an order placed without any socket to every subscriber and both parties", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const bob = await join("bob");
+    market!.orders.place(market!.order("bob", "sell", 1, 100));
+    // Each socket gets the book after the resting order first, then the trade's.
+    await Promise.all([alice, bob].map(({ socket }) => next(socket, "book:update")));
+
+    const books = [alice, bob].map(({ socket }) => next<BookSnapshot>(socket, "book:update"));
+    const trades = [alice, bob].map(({ socket }) => next<{ quantity: number }>(socket, "trade:executed"));
+    const portfolios = [alice, bob].map(({ socket }) => next<PortfolioSnapshot>(socket, "portfolio:update"));
+    const { trades: settled } = market!.orders.place(market!.order("alice", "buy", 1));
+
+    expect(settled).toHaveLength(1);
+    for (const book of await Promise.all(books)) expect(book).toEqual(market!.orders.snapshot(stockId));
+    for (const trade of await Promise.all(trades)) expect(trade.quantity).toBe(1);
+    const [alicePortfolio, bobPortfolio] = await Promise.all(portfolios);
+    expect(alicePortfolio!.cash).toBe(market!.entities.get(market!.ids.alice!).cash);
+    expect(bobPortfolio!.cash).toBe(market!.entities.get(market!.ids.bob!).cash);
+  });
+
+  it("sends a cancel made without any socket to the book and the owner", async () => {
+    const stockId = market!.stockId;
+    const alice = await join("alice");
+    const resting = market!.orders.place(market!.order("alice", "buy", 1, 1.5)).order;
+    await next(alice.socket, "orders:open");
+
+    const book = next<BookSnapshot>(alice.socket, "book:update");
+    const open = next<{ id: string }[]>(alice.socket, "orders:open");
+    market!.orders.cancel(stockId, resting.id, market!.ids.alice!);
+
+    expect((await book).bids.some((level) => level.price === 1.5)).toBe(false);
+    expect((await open).some((order) => order.id === resting.id)).toBe(false);
   });
 
   it("ignores an unsubscribe that does not name a stock", async () => {
