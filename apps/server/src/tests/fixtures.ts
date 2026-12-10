@@ -4,7 +4,7 @@ import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
 import type { Order } from "../domain/engine/types.js";
 import { EntityService } from "../services/entityService.js";
-import { OrderService } from "../services/orderService.js";
+import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
 import { WriteQueue } from "../services/writeQueue.js";
 
 /** Several serial round trips to a remote database need more than vitest's 5s default. */
@@ -12,12 +12,13 @@ export const NETWORK_TIMEOUT_MS = 60000;
 
 /**
  * One throwaway stock plus entities in the real database, with cleanup. `write` stands in for
- * saving, to delay or fail it.
+ * saving, to delay or fail it; `rules` for halts, short sales and risk.
  */
 export async function createMarket(
   traders: { name: string; cash: number; shares: number }[],
   isTradingOpen: () => boolean = () => true,
   write: (entry: saveWrite.Write) => Promise<void> = saveWrite.save,
+  rules: OrderRules = OPEN_RULES,
 ) {
   const suffix = randomUUID();
   const stock = await prisma.stock.create({
@@ -32,7 +33,7 @@ export async function createMarket(
   });
   const entities = new EntityService();
   const writes = new WriteQueue(write);
-  const orders = new OrderService(entities, isTradingOpen, writes);
+  const orders = new OrderService(entities, isTradingOpen, writes, rules);
   await orders.rehydrate(stock.id);
   const ids: Record<string, string> = {};
 

@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "../../db/client.js";
+import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
+import { OPEN_RULES } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
@@ -11,7 +13,7 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await market.cleanup();
   }, NETWORK_TIMEOUT_MS);
 
-  async function setup(write?: (entry: saveWrite.Write) => Promise<void>) {
+  async function setup(write?: (entry: saveWrite.Write) => Promise<void>, shorts = false) {
     market = await createMarket(
       [
         { name: "alice", cash: 10_000, shares: 0 },
@@ -20,6 +22,7 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
       ],
       undefined,
       write,
+      shorts ? { ...OPEN_RULES, shortPolicy: () => ({ enabled: true, priceOf: () => 100 }) } : OPEN_RULES,
     );
     return market;
   }
@@ -132,5 +135,21 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
     expect(await statements(() => orders.cancelOrder(stockId, ask.id, ids.bob!))).toHaveLength(1);
     expect(await prisma.order.findUnique({ where: { id: ask.id } })).toMatchObject({ status: "cancelled" });
+  });
+
+  it("saves a short position as a negative quantity, and reads it back the same", async () => {
+    const { orders, order, entities, ids, stockId } = await setup(undefined, true);
+    await orders.submitOrder(order("alice", "buy", 25, 100));
+    await orders.submitOrder(order("bob", "sell", 15, 100));
+    await orders.submitOrder(order("carol", "sell", 10, 100));
+    await orders.submitOrder(order("bob", "sell", 5, 90)); // a second short sale, resting
+    await orders.flush();
+
+    const mine = new Set(Object.values(ids));
+    const loaded = (await entityRepo.loadAll()).filter((entity) => mine.has(entity.id));
+    expect(loaded.find((entity) => entity.id === ids.bob)).toMatchObject({ holdings: { [stockId]: -5 }, averageCost: { [stockId]: 100 }, cash: 2500 });
+    expect(loaded.sort((a, b) => a.id.localeCompare(b.id))).toEqual(
+      [...mine].sort().map((id) => entities.get(id)),
+    );
   });
 });

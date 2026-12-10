@@ -10,6 +10,7 @@ import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
 import { broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
+import { BankService } from "./services/bankService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { MarketService } from "./services/marketService.js";
@@ -41,7 +42,21 @@ async function bootstrap(): Promise<void> {
   const market = new MarketService(marketRepo.readTradingOpen);
   // One queue for orders, cancels and feed items, so they are saved in the order they happened.
   const writes = new WriteQueue(saveWrite.save);
-  const orders = new OrderService(entities, () => market.isOpen, writes);
+  const companies = await stockRepo.findAll();
+  const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
+  // The bank reads prices and resting orders from `orders` only once both are built.
+  const bank: BankService = new BankService({
+    entities,
+    writes,
+    priceOf: (stockId) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0,
+    resting: () => orders.resting(),
+    isBot: () => false,
+  });
+  const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
+    assertTradable: () => undefined,
+    shortPolicy: (entityId) => bank.shortPolicy(entityId),
+    risk: (entity, resting) => bank.risk(entity, resting),
+  });
   unsaved = () => writes.size;
 
   for (const entity of await entityRepo.loadAll()) {
@@ -54,7 +69,7 @@ async function bootstrap(): Promise<void> {
   const feed = new FeedService({
     writes,
     entities,
-    companies: await stockRepo.findAll(),
+    companies,
     lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
     isTradingOpen: () => market.isOpen,
   });

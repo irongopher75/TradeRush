@@ -40,7 +40,7 @@ export function canAffordBuy(entity: Entity, cost: number): boolean {
   return cost <= buyingPower(entity);
 }
 
-/** No short-selling until Phase 6: an entity can only sell what it holds. */
+/** Whether the holding covers the sale; a sell past it is a short sale, which only validation may allow. */
 export function canAffordSell(entity: Entity, stockId: string, quantity: number): boolean {
   return holdingOf(entity, stockId) >= quantity;
 }
@@ -54,10 +54,16 @@ function applyFill(
   const signedCash = params.side === "buy" ? -notional : notional;
   const held = holdingOf(entity, params.stockId);
   const quantity = held + signedQuantity;
-  // A buy re-weights the average (4 decimals, as stored); a sell keeps it until nothing is held.
+  // Average price of the position, long or short, 4 decimals as stored. Growing it (a buy when long,
+  // a sell when short) re-weights; reducing keeps it; reaching 0 clears it; crossing 0 in one fill
+  // starts the new side at the fill price.
+  const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
   let average = entity.averageCost[params.stockId] ?? 0;
-  if (params.side === "buy") average = Math.round(((held * average + notional) / quantity) * 10_000) / 10_000;
-  else if (quantity === 0) average = 0;
+  if (quantity === 0) average = 0;
+  else if (Math.sign(quantity) !== Math.sign(held)) average = round4(params.price);
+  else if (Math.abs(quantity) > Math.abs(held)) {
+    average = round4((Math.abs(held) * average + notional) / Math.abs(quantity));
+  }
   return {
     ...entity,
     cash: roundMoney(entity.cash + signedCash),
@@ -72,9 +78,9 @@ export interface Settlement {
 }
 
 /**
- * Settles one trade between a buyer and a seller. Validates both sides
- * before touching either, so the settlement is all-or-nothing: either both
- * entities update, or the function throws and neither does.
+ * Settles one trade between a buyer and a seller, all-or-nothing: either both entities update, or
+ * the function throws and neither does. The buyer's cash is checked; the seller's holding is not,
+ * as a sell past it is a short sale that order validation already allowed (or refused).
  */
 export function settleTrade(
   buyer: Entity,
@@ -89,11 +95,6 @@ export function settleTrade(
   const cost = roundMoney(params.price * params.quantity);
   if (!canAffordBuy(buyer, cost)) {
     throw new Error(`Entity ${buyer.id} cannot afford trade: cash ${buyer.cash} < cost ${cost}`);
-  }
-  if (!canAffordSell(seller, params.stockId, params.quantity)) {
-    throw new Error(
-      `Entity ${seller.id} cannot sell ${params.quantity} of ${params.stockId}: holds ${holdingOf(seller, params.stockId)}`,
-    );
   }
   return {
     buyer: applyFill(buyer, { ...params, side: "buy" }),

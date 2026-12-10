@@ -3,13 +3,13 @@ import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
-import { OrderService } from "../../services/orderService.js";
+import { NO_MARGIN_RISK, OPEN_RULES, OrderService, type OrderRules } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let market: Awaited<ReturnType<typeof createMarket>>;
 
-  async function setup(isTradingOpen?: () => boolean) {
+  async function setup(isTradingOpen?: () => boolean, rules?: OrderRules) {
     market = await createMarket(
       [
         { name: "alice", cash: 1000, shares: 0 },
@@ -17,6 +17,8 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
         { name: "carol", cash: 1000, shares: 0 },
       ],
       isTradingOpen,
+      undefined,
+      rules,
     );
     return market;
   }
@@ -235,5 +237,67 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await restarted.rehydrate(stockId);
 
     expect(restarted.recentTrades(stockId).map((trade) => trade.price)).toEqual([100, 101, 102, 103]);
+  });
+
+  describe("rules", () => {
+    const shorts: OrderRules = { ...OPEN_RULES, shortPolicy: () => ({ enabled: true, priceOf: () => 100 }) };
+
+    it("with a short policy on, a seller of 10 sells 15 and holds -5, saved as -5", async () => {
+      const { orders, entities, order, ids, stockId } = await setup(undefined, shorts);
+      await orders.submitOrder(order("alice", "buy", 15, 60));
+
+      const { trades } = await orders.submitOrder(order("bob", "sell", 15, 60));
+
+      expect(trades).toHaveLength(1);
+      expect(entities.get(ids.bob!)).toMatchObject({ cash: 1900, holdings: { [stockId]: -5 }, averageCost: { [stockId]: 60 } });
+      expect(entities.get(ids.alice!)).toMatchObject({ cash: 100, holdings: { [stockId]: 15 } });
+      await orders.flush();
+      const position = await prisma.position.findUnique({ where: { entityId_stockId: { entityId: ids.bob!, stockId } } });
+      expect(position?.quantity).toBe(-5);
+      expect(position?.averageCost.toNumber()).toBe(60);
+      expect((await prisma.entity.findUnique({ where: { id: ids.bob! } }))?.cash.toNumber()).toBe(1900);
+    });
+
+    it("with OPEN_RULES the same sell is refused and nothing changes", async () => {
+      const { orders, entities, order, ids, stockId } = await setup();
+      await orders.submitOrder(order("alice", "buy", 15, 60));
+      const bookBefore = orders.getBook(stockId);
+      const bobBefore = entities.get(ids.bob!);
+
+      await expect(orders.submitOrder(order("bob", "sell", 15, 60))).rejects.toThrow(
+        new OrderRejected("You cannot sell 15 shares: you have 10 free."),
+      );
+      expect(orders.getBook(stockId)).toEqual(bookBefore);
+      expect(entities.get(ids.bob!)).toEqual(bobBefore);
+    });
+
+    it("refuses a halted stock before any other check, changing nothing", async () => {
+      const halted: OrderRules = {
+        ...shorts,
+        assertTradable: () => {
+          throw new OrderRejected("Halted.");
+        },
+      };
+      const { orders, entities, order, ids, stockId, writes } = await setup(undefined, halted);
+      const push = vi.spyOn(writes, "push");
+      const bobBefore = entities.get(ids.bob!);
+
+      // Malformed too: the halt is reported first.
+      expect(() => orders.place(order("bob", "sell", 1.5, 100))).toThrow(new OrderRejected("Halted."));
+      expect(() => orders.place(order("bob", "sell", 1, 100))).toThrow(new OrderRejected("Halted."));
+      expect(push).not.toHaveBeenCalled();
+      expect(orders.getBook(stockId).asks).toHaveLength(0);
+      expect(entities.get(ids.bob!)).toBe(bobBefore);
+    });
+
+    it("carries rules.risk in the portfolio, given the entity and every resting order", async () => {
+      const risk = vi.fn(() => ({ ...NO_MARGIN_RISK, marginOn: true }));
+      const { orders, entities, order, ids } = await setup(undefined, { ...OPEN_RULES, risk });
+      const { order: resting } = await orders.submitOrder(order("bob", "sell", 2, 100));
+
+      expect(orders.portfolio(ids.bob!).risk.marginOn).toBe(true);
+      expect(risk).toHaveBeenLastCalledWith(entities.get(ids.bob!), [resting]);
+      expect(orders.resting()).toEqual([resting]);
+    });
   });
 });
