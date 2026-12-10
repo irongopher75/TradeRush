@@ -13,6 +13,7 @@ const company = (id: string, name: string, openingPrice: number, lastPrice: numb
     profile: "",
     openingPrice,
     lastPrice,
+    halt: null,
   }) satisfies CompanyRow;
 
 const rows = [
@@ -42,6 +43,23 @@ describe("CompanyList", () => {
     expect(screen.getByText("+5.00%")).toHaveAttribute("data-trend", "up");
     expect(screen.getByText("-5.00%")).toHaveAttribute("data-trend", "down");
     expect(screen.getByText("0.00%")).toHaveAttribute("data-trend", "flat");
+  });
+
+  it("marks a halted company with when it resumes on this device's clock, in place of its sector", () => {
+    const at = new Date(2026, 0, 5, 14, 5).getTime();
+    const halted = { ...rows[0]!, halt: { stockId: "nexo", until: at + 2000, reason: "breaker" as const } };
+    render(list({ rows: [halted, rows[1]!], clockOffset: 2000 }));
+
+    expect(row("Nexora")).toHaveTextContent("Halted until 14:05");
+    expect(row("Nexora")).not.toHaveTextContent("Nexora sector");
+    expect(row("Apex")).not.toHaveTextContent("Halted");
+  });
+
+  it("marks an open-ended halt as Halted", () => {
+    const halted = { ...rows[0]!, halt: { stockId: "nexo", until: null, reason: "manual" as const } };
+    render(list({ rows: [halted] }));
+    expect(row("Nexora")).toHaveTextContent("Halted");
+    expect(row("Nexora")).not.toHaveTextContent("Halted until");
   });
 
   it("colors a change too small to show as no change", () => {

@@ -1,14 +1,14 @@
 import { useRef, type Ref } from "react";
-import type { Company } from "@trade-rush/shared";
+import type { Company, Halt } from "@trade-rush/shared";
 import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useFlash } from "../../hooks/useFlash";
 import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { changeFrom, trendOf } from "../../lib/calc";
-import { formatMoney, formatSignedPercent } from "../../lib/format";
+import { formatMoney, formatSignedPercent, formatTime } from "../../lib/format";
 import styles from "./CompanyList.module.css";
 
-/** `lastPrice` is null until it is known. */
-export type CompanyRow = Company & { lastPrice: number | null };
+/** `lastPrice` is null until it is known; `halt` is null while it trades. */
+export type CompanyRow = Company & { lastPrice: number | null; halt: Halt | null };
 
 export interface CompanyListProps {
   /** Null while loading. */
@@ -17,6 +17,8 @@ export interface CompanyListProps {
   selectedId: string | null;
   /** Whether the prices are being kept up to date. */
   live: boolean;
+  /** The server's clock less this one's, to show when a halt ends in this device's time. */
+  clockOffset?: number;
   onSelect: (id: string) => void;
   /** Loads the companies again after a failure. */
   onRetry: () => void;
@@ -26,11 +28,12 @@ const COMPANY_COUNT = 6;
 
 interface RowProps {
   company: CompanyRow;
+  clockOffset: number;
   selected: boolean;
   onSelect: (id: string) => void;
 }
 
-function Row({ company, selected, onSelect }: RowProps) {
+function Row({ company, clockOffset, selected, onSelect }: RowProps) {
   const flash = useFlash(company.lastPrice);
   const { lastPrice, openingPrice } = company;
   // To the hundredth of a percent that is shown, so a shown zero is not colored.
@@ -47,7 +50,18 @@ function Row({ company, selected, onSelect }: RowProps) {
       >
         <span className={styles.company}>
           <span className={styles.name}>{company.name}</span>
-          <span className={styles.sector}>{company.sector}</span>
+          {/* In the sector's place, so the row does not grow. */}
+          <span className={styles.sector}>
+            {company.halt ? (
+              <Badge tone="warn">
+                {company.halt.until === null
+                  ? "Halted"
+                  : `Halted until ${formatTime(company.halt.until - clockOffset)}`}
+              </Badge>
+            ) : (
+              company.sector
+            )}
+          </span>
         </span>
         <span className={styles.quote}>
           <span key={flash.count} data-figure data-flash={flash.direction}>
@@ -67,7 +81,15 @@ function Row({ company, selected, onSelect }: RowProps) {
 
 type RowsProps = CompanyListProps & { retryRef: Ref<HTMLButtonElement> };
 
-function Rows({ rows, error, selectedId, onSelect, onRetry, retryRef }: RowsProps) {
+function Rows({
+  rows,
+  error,
+  selectedId,
+  clockOffset = 0,
+  onSelect,
+  onRetry,
+  retryRef,
+}: RowsProps) {
   if (error) {
     return (
       <>
@@ -89,6 +111,7 @@ function Rows({ rows, error, selectedId, onSelect, onRetry, retryRef }: RowsProp
             <Row
               key={company.id}
               company={company}
+              clockOffset={clockOffset}
               selected={company.id === selectedId}
               onSelect={onSelect}
             />

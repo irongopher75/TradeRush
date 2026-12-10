@@ -4,3 +4,12 @@
   color: var(--warn);
   font-size: var(--size-caption);
 }
+
+/* A short's badge before its count, exactly one line tall, so its border adds nothing to the row. */
+.short {
+  display: inline-flex;
+  height: calc(var(--size-body) * var(--line-tight));
+  margin-right: var(--space-1);
+  vertical-align: text-bottom;
+  align-items: center;
+}

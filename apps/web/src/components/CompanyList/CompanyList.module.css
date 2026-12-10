@@ -65,7 +65,11 @@
   font-size: var(--size-caption);
 }
 
+/* Tall enough for a halt's badge, which takes the sector's place, so no row grows when one shows. */
 .sector {
+  display: flex;
+  align-items: center;
+  min-height: calc(var(--size-caption) * var(--line-body) + 2 * var(--stroke));
   color: var(--text-muted);
 }
 

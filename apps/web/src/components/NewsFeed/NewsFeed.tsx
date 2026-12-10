@@ -106,7 +106,9 @@ function Item({ item, symbol, waiting, receipt, lit }: ItemProps) {
           </span>
           {receipt !== undefined && (
             <strong className={styles.receipt}>
-              You received <span data-figure>{formatMoney(receipt)}</span>
+              {/* What a short paid is the dividend it owed: no loss to colour. */}
+              {receipt < 0 ? "You paid" : "You received"}{" "}
+              <span data-figure>{formatMoney(Math.abs(receipt))}</span>
             </strong>
           )}
         </p>

@@ -4,15 +4,16 @@ import {
   MAX_ORDER_QUANTITY,
   type BookSnapshot,
   type Company,
+  type Halt,
   type Order,
   type OrderSide,
   type OrderType,
   type PortfolioSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
+import { Badge, Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
 import { savingText } from "../../hooks/useSaving";
-import { formatMoney, formatShares } from "../../lib/format";
+import { formatCountdown, formatMoney, formatShares } from "../../lib/format";
 import {
   LOADING_PORTFOLIO,
   OFFLINE,
@@ -20,6 +21,7 @@ import {
   offersFor,
   quoteOrder,
   selfCross,
+  shortSale,
   shortfall,
 } from "../../lib/order";
 import styles from "./OrderTicket.module.css";
@@ -38,6 +40,10 @@ export interface OrderTicketProps {
   portfolio: PortfolioSnapshot | null;
   /** Null until the server has said. */
   tradingOpen: boolean | null;
+  /** This company's halt, if it is halted. */
+  halt: Halt | null;
+  /** The server's time now, in ms, kept up to date while a halt counts down. */
+  now: number;
   connected: boolean;
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
@@ -69,6 +75,13 @@ function toPrice(text: string): number {
   return price > 0 && price <= MAX_ORDER_PRICE ? price : NaN;
 }
 
+/** Why a halted company cannot be traded, and for how long, never counting below nothing. */
+function haltText(name: string, { until }: Halt, now: number): string {
+  if (until === null) return `Trading in ${name} is halted by the organizers.`;
+  const left = until - now;
+  return `Trading in ${name} is halted. It resumes in ${left > 0 ? formatCountdown(left) : "a moment"}.`;
+}
+
 function Ticket({
   company,
   headingRef,
@@ -77,6 +90,8 @@ function Ticket({
   ownOrders,
   portfolio,
   tradingOpen,
+  halt,
+  now,
   connected,
   saving,
   sending,
@@ -107,6 +122,10 @@ function Ticket({
   const marketNote = tradingOpen ? marketBlock : undefined;
   const short =
     draft && portfolio ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, lastPrice) : undefined;
+  const sale =
+    draft && portfolio?.risk.marginOn && lastPrice !== null
+      ? shortSale(draft, portfolio, lastPrice)
+      : undefined;
 
   const reason = !connected
     ? OFFLINE
@@ -114,7 +133,9 @@ function Ticket({
       ? "Trading has not started yet."
       : tradingOpen === null
         ? "Checking whether trading is open."
-        : !portfolio
+        : halt
+          ? haltText(company.name, halt, now)
+          : !portfolio
           ? LOADING_PORTFOLIO
           : sending
             ? `Your last order in ${company.name} is still being sent.`
@@ -159,7 +180,7 @@ function Ticket({
   return (
     <Card title={`Trade ${company.name}`} titleRef={headingRef}>
       <form onSubmit={submit} noValidate>
-        <fieldset className={styles.fields} disabled={tradingOpen !== true}>
+        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null}>
           <div role="group" aria-label="Buy or sell" className={styles.sides}>
             {SIDES.map(({ value, label }) => (
               <Button
@@ -195,7 +216,10 @@ function Ticket({
             )}
           </div>
           <p className={styles.free} data-live={connected}>
-            <span className={styles.caption}>{side === "buy" ? "Cash free" : "Shares free"}</span>
+            <span className={styles.freeLabel}>
+              {side === "buy" ? "Cash free" : "Shares free"}
+              {sale && <Badge tone="neutral">Short sale</Badge>}
+            </span>
             <span data-figure>{free ?? placeholder}</span>
             {free === null && spokenLoading}
           </p>
@@ -206,7 +230,10 @@ function Ticket({
             autoComplete="off"
             value={quantityText}
             onChange={(event) => setQuantityText(event.target.value)}
-            hint={short?.figures}
+            hint={
+              short?.figures ??
+              (sale && !short ? `You can short about ${formatMoney(sale.allowanceLeft)} more.` : undefined)
+            }
             error={quantityError}
           />
           {type === "limit" && (
