@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BORROW_CLOSED, INTEREST_RATE, LOAN_LIMIT, SHORT_LIMIT } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
+import * as feedRepo from "../../db/repositories/feedRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import type { Write } from "../../db/repositories/saveWrite.js";
 import type { Order } from "../../domain/engine/types.js";
@@ -11,7 +12,7 @@ import { BankService } from "../../services/bankService.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected } from "../../domain/market/news.js";
 import { EntityService } from "../../services/entityService.js";
-import { RequestMemory } from "../../services/requestMemory.js";
+import { REMEMBERED_REQUESTS, RequestMemory } from "../../services/requestMemory.js";
 import { WriteQueue } from "../../services/writeQueue.js";
 import { NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
@@ -115,7 +116,7 @@ describe("BankService loans", () => {
     const { bank, entities, pushed } = withTeam();
     const before = entities.get("team");
 
-    expect(bank.borrow("team", { amount: 10_000 })).toEqual({ amount: 10_000 });
+    expect(bank.borrow("team", { requestId: "b1", amount: 10_000 })).toEqual({ amount: 10_000, fresh: true });
 
     const after = entities.get("team");
     expect(after).toMatchObject({ cash: 11_000, debt: 10_000 });
@@ -125,6 +126,7 @@ describe("BankService loans", () => {
         feed: {
           item: { id: expect.any(String), type: "loan", postedAt: expect.any(Number), details: { entityId: "team", amount: 10_000 } },
           credits: [after],
+          answer: { requestId: "b1" },
         },
       },
       keys: [],
@@ -132,11 +134,11 @@ describe("BankService loans", () => {
   });
 
   it.each([
-    ["the switch is off", {}, { amount: 100 }, BORROW_CLOSED, false],
-    ["the amount is not whole paise", {}, { amount: 1.005 }, "Enter an amount above ₹0, in whole paise.", true],
-    ["the amount is not above 0", {}, { amount: 0 }, "Enter an amount above ₹0, in whole paise.", true],
-    ["the amount is missing", {}, {}, "Enter an amount above ₹0, in whole paise.", true],
-    ["the debt would pass the limit", { debt: LOAN_LIMIT - 100 }, { amount: 100.01 }, "You can borrow up to ₹100.00 more.", true],
+    ["the switch is off", {}, { requestId: "r", amount: 100 }, BORROW_CLOSED, false],
+    ["the amount is not whole paise", {}, { requestId: "r", amount: 1.005 }, "Enter an amount above ₹0, in whole paise.", true],
+    ["the amount is not above 0", {}, { requestId: "r", amount: 0 }, "Enter an amount above ₹0, in whole paise.", true],
+    ["the amount is missing", {}, { requestId: "r" }, "Enter an amount above ₹0, in whole paise.", true],
+    ["the debt would pass the limit", { debt: LOAN_LIMIT - 100 }, { requestId: "r", amount: 100.01 }, "You can borrow up to ₹100.00 more.", true],
   ])("refuses a loan when %s, changing nothing", (_case, overrides, payload, message, on) => {
     const { bank, entities, pushed } = withTeam(overrides);
     bank.setMarginOn(on);
@@ -152,14 +154,14 @@ describe("BankService loans", () => {
     entities.hydrate(entity({ id: "bot" }));
     bank.setMarginOn(true);
 
-    expect(() => bank.borrow("bot", { amount: 100 })).toThrow(OrderRejected);
+    expect(() => bank.borrow("bot", { requestId: randomUUID(), amount: 100 })).toThrow(OrderRejected);
     expect(entities.get("bot").debt).toBe(0);
     expect(pushed).toEqual([]);
   });
 
   it("lets a team borrow right up to the limit", () => {
     const { bank, entities } = withTeam({ debt: LOAN_LIMIT - 0.01 });
-    bank.borrow("team", { amount: 0.01 });
+    bank.borrow("team", { requestId: randomUUID(), amount: 0.01 });
     expect(entities.get("team").debt).toBe(LOAN_LIMIT);
   });
 
@@ -167,13 +169,14 @@ describe("BankService loans", () => {
     const { bank, entities, pushed } = withTeam({ cash: 5000, debt: 3000 });
     bank.setMarginOn(false);
 
-    expect(bank.repay("team", { amount: 1000 })).toEqual({ amount: 1000 });
+    expect(bank.repay("team", { requestId: "p1", amount: 1000 })).toEqual({ amount: 1000, fresh: true });
     expect(entities.get("team")).toMatchObject({ cash: 4000, debt: 2000 });
     expect(pushed).toEqual([{
       entry: {
         feed: {
           item: { id: expect.any(String), type: "repay", postedAt: expect.any(Number), details: { entityId: "team", amount: 1000 } },
           credits: [entities.get("team")],
+          answer: { requestId: "p1" },
         },
       },
       keys: [],
@@ -183,11 +186,11 @@ describe("BankService loans", () => {
   it("caps a repayment at the debt and at free cash, where a resting buy's cash is not free", () => {
     const buy: Order = { ...restingSell(10), side: "buy", price: 100 }; // ₹1,000 reserved
     const capped = withTeam({ cash: 5000, debt: 300 });
-    expect(capped.bank.repay("team", { amount: 1000 })).toEqual({ amount: 300 });
+    expect(capped.bank.repay("team", { requestId: randomUUID(), amount: 1000 })).toEqual({ amount: 300, fresh: true });
     expect(capped.entities.get("team")).toMatchObject({ cash: 4700, debt: 0 });
 
     const reserved = withTeam({ cash: 1500, debt: 3000 }, { resting: [buy] });
-    expect(reserved.bank.repay("team", { amount: 3000 })).toEqual({ amount: 500 });
+    expect(reserved.bank.repay("team", { requestId: randomUUID(), amount: 3000 })).toEqual({ amount: 500, fresh: true });
     expect(reserved.entities.get("team")).toMatchObject({ cash: 1000, debt: 2500 });
   });
 
@@ -197,9 +200,88 @@ describe("BankService loans", () => {
   ])("refuses a repayment when %s, changing nothing", (_case, overrides, message) => {
     const { bank, entities, pushed } = withTeam(overrides);
     const before = entities.get("team");
-    expect(() => bank.repay("team", { amount: 10 })).toThrow(new OrderRejected(message));
+    expect(() => bank.repay("team", { requestId: randomUUID(), amount: 10 })).toThrow(new OrderRejected(message));
     expect(entities.get("team")).toBe(before);
     expect(pushed).toEqual([]);
+  });
+});
+
+describe("BankService loan request ids", () => {
+  function twoTeams() {
+    const made = setup();
+    made.entities.hydrate(entity({ id: "a", cash: 1000, debt: 500 }));
+    made.entities.hydrate(entity({ id: "b", cash: 1000, debt: 500 }));
+    made.bank.setMarginOn(true);
+    return made;
+  }
+
+  it.each(["borrow", "repay"] as const)("applies a resent %s once, answering the repeat with the first result", (kind) => {
+    const { bank, entities, pushed } = twoTeams();
+    const first = bank[kind]("a", { requestId: "r1", amount: 100 });
+    const after = entities.get("a");
+
+    // A resend, even with another amount, is answered with what the first did.
+    expect(bank[kind]("a", { requestId: "r1", amount: 300 })).toEqual({ ...first, fresh: false });
+    expect(entities.get("a")).toBe(after);
+    expect(pushed).toHaveLength(1);
+  });
+
+  it("never answers one team with another team's request id", () => {
+    const { bank, entities, pushed } = twoTeams();
+    bank.borrow("a", { requestId: "same", amount: 100 });
+
+    expect(bank.borrow("b", { requestId: "same", amount: 200 })).toEqual({ amount: 200, fresh: true });
+    expect(entities.get("b")).toMatchObject({ cash: 1200, debt: 700 });
+    expect(pushed).toHaveLength(2);
+  });
+
+  it("keeps a borrow and a repay with the same id apart", () => {
+    const { bank, entities } = twoTeams();
+    bank.borrow("a", { requestId: "same", amount: 100 });
+    expect(bank.repay("a", { requestId: "same", amount: 50 })).toEqual({ amount: 50, fresh: true });
+    expect(entities.get("a")).toMatchObject({ cash: 1050, debt: 550 });
+  });
+
+  it("does not remember a refusal, so the same id may succeed later", () => {
+    const { bank, entities } = twoTeams();
+    bank.setMarginOn(false);
+    expect(() => bank.borrow("a", { requestId: "r1", amount: 100 })).toThrow(new OrderRejected(BORROW_CLOSED));
+    bank.setMarginOn(true);
+    expect(bank.borrow("a", { requestId: "r1", amount: 100 })).toEqual({ amount: 100, fresh: true });
+    expect(entities.get("a").debt).toBe(600);
+  });
+
+  it.each([
+    ["missing", { amount: 100 }],
+    ["empty", { requestId: "", amount: 100 }],
+    ["over 64 characters", { requestId: "x".repeat(65), amount: 100 }],
+    ["not text", { requestId: 7, amount: 100 }],
+  ])("refuses a request id that is %s, as a plain refusal, changing nothing", (_case, payload) => {
+    const { bank, entities, pushed } = twoTeams();
+    const before = entities.get("a");
+    for (const kind of ["borrow", "repay"] as const) {
+      expect(() => bank[kind]("a", payload)).toThrow(new OrderRejected("A request id of 1 to 64 characters is required."));
+    }
+    expect(entities.get("a")).toBe(before);
+    expect(pushed).toEqual([]);
+  });
+
+  it("accepts a request id of exactly 64 characters", () => {
+    const { bank } = twoTeams();
+    expect(bank.borrow("a", { requestId: "x".repeat(64), amount: 1 }).fresh).toBe(true);
+  });
+
+  it("after a restart answers a resend from the saved rows, for that team only", () => {
+    const { bank, entities, pushed } = twoTeams();
+    bank.loadLoans("loan", [{ requestId: "r1", answer: { entityId: "a", amount: 100 } }]);
+    bank.loadLoans("repay", [{ requestId: "r2", answer: { entityId: "a", amount: 40 } }]);
+
+    expect(bank.borrow("a", { requestId: "r1", amount: 100 })).toEqual({ amount: 100, fresh: false });
+    expect(bank.repay("a", { requestId: "r2", amount: 40 })).toEqual({ amount: 40, fresh: false });
+    expect(entities.get("a")).toMatchObject({ cash: 1000, debt: 500 });
+    expect(pushed).toEqual([]);
+    expect(bank.borrow("b", { requestId: "r1", amount: 100 }).fresh).toBe(true);
+    expect(bank.repay("a", { requestId: "r1", amount: 10 }).fresh).toBe(true);
   });
 });
 
@@ -289,7 +371,7 @@ describe("BankService interest", () => {
 
     expect(entities.get("team").debt).toBe(LOAN_LIMIT * (1 + INTEREST_RATE));
     expect(bank.risk(entities.get("team"), []).borrowable).toBe(0);
-    expect(() => bank.borrow("team", { amount: 0.01 })).toThrow(OrderRejected);
+    expect(() => bank.borrow("team", { requestId: randomUUID(), amount: 0.01 })).toThrow(OrderRejected);
   });
 });
 
@@ -315,8 +397,8 @@ describe("BankService writes saved", { timeout: NETWORK_TIMEOUT_MS }, () => {
     });
     bank.setMarginOn(true);
 
-    bank.borrow(id, { amount: 10_000.5 });
-    bank.repay(id, { amount: 2500.25 });
+    bank.borrow(id, { requestId: randomUUID(), amount: 10_000.5 });
+    bank.repay(id, { requestId: randomUUID(), amount: 2500.25 });
     bank.interest({ requestId: `TEST-${randomUUID()}` });
     await writes.flush();
 
@@ -332,5 +414,35 @@ describe("BankService writes saved", { timeout: NETWORK_TIMEOUT_MS }, () => {
     for (const write of recorded) await saveWrite.save(write);
     expect(await row()).toEqual(memory);
     expect(await prisma.eventLog.count({ where: { id: { in: recorded.map((w) => ("feed" in w ? w.feed.item.id : "")) } } })).toBe(3);
+  });
+
+  it("answers a loan or repayment resent after a restart from the saved rows, applying nothing", async () => {
+    const entities = new EntityService();
+    entities.hydrate(await entityRepo.create(id, "Test entity", 1000));
+    const writes = new WriteQueue<Write>(async (write) => {
+      recorded.push(write);
+      await saveWrite.save(write);
+    });
+    const deps = { entities, writes, priceOf: () => PRICE, resting: () => [], isBot: () => false };
+    const before = new BankService({ ...deps, requests: new RequestMemory() });
+    before.setMarginOn(true);
+    const [borrowId, repayId] = [`TEST-${randomUUID()}`, `TEST-${randomUUID()}`];
+    before.borrow(id, { requestId: borrowId, amount: 700 });
+    before.repay(id, { requestId: repayId, amount: 200 });
+    await writes.flush();
+
+    // A new server: the ledger as saved, the requests from the saved rows.
+    const restarted = new EntityService();
+    restarted.hydrate((await entityRepo.loadAll()).find((row) => row.id === id)!);
+    const after = new BankService({ ...deps, entities: restarted, requests: new RequestMemory() });
+    after.setMarginOn(true);
+    after.loadLoans("loan", await feedRepo.findAnswers("loan", REMEMBERED_REQUESTS));
+    after.loadLoans("repay", await feedRepo.findAnswers("repay", REMEMBERED_REQUESTS));
+
+    expect(after.borrow(id, { requestId: borrowId, amount: 700 })).toEqual({ amount: 700, fresh: false });
+    expect(after.repay(id, { requestId: repayId, amount: 200 })).toEqual({ amount: 200, fresh: false });
+    expect(restarted.get(id)).toMatchObject({ cash: 1500, debt: 500 });
+    await writes.flush();
+    expect(recorded).toHaveLength(2);
   });
 });

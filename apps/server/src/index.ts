@@ -80,6 +80,10 @@ async function bootstrap(): Promise<void> {
   feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
   // A retried interest request is answered, not charged again, also after a restart.
   bank.loadInterest(await feedRepo.findAnswers("interest", REMEMBERED_REQUESTS));
+  // Likewise a resent loan or repayment is answered, not applied again.
+  for (const type of ["loan", "repay"] as const) {
+    bank.loadLoans(type, await feedRepo.findAnswers(type, REMEMBERED_REQUESTS));
+  }
 
   const auth = new AuthService({
     entities,

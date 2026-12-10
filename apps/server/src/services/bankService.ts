@@ -15,9 +15,9 @@ import {
 import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
 import { availableTo, roundMoney, type Entity } from "../domain/entities/entity.js";
-import { isRecord, parseRequestId } from "../domain/market/news.js";
+import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js";
 import type { EntityService } from "./entityService.js";
-import type { RequestMemory } from "./requestMemory.js";
+import { REMEMBERED_REQUESTS, RequestMemory } from "./requestMemory.js";
 import type { WriteQueue } from "./writeQueue.js";
 
 export interface InterestOutcome {
@@ -33,6 +33,8 @@ export interface InterestOutcome {
  */
 export class BankService {
   private on = false;
+  /** Loans and repayments by team and request id; apart from `requests`, so neither crowds out the other. */
+  private loans = new RequestMemory(2 * REMEMBERED_REQUESTS);
 
   constructor(
     private deps: {
@@ -73,21 +75,54 @@ export class BankService {
     };
   }
 
-  /** Adds `amount` to cash and to debt together. Throws OrderRejected; a bot never borrows. */
-  borrow(entityId: string, payload: unknown): { amount: number } {
+  /**
+   * Adds `amount` to cash and to debt together. Throws OrderRejected; a bot never borrows. A resend
+   * with the same request id from the same team returns the first answer, not fresh, and applies nothing.
+   */
+  borrow(entityId: string, payload: unknown): { amount: number; fresh: boolean } {
     if (this.deps.isBot(entityId)) throw new OrderRejected("A market bot cannot borrow.");
-    const entity = this.deps.entities.get(entityId);
-    const amount = parseBorrow(amountOf(payload), entity.debt, this.on);
-    this.apply("loan", entity, amount);
-    return { amount };
+    return this.once("loan", entityId, payload, (requestId) => {
+      const entity = this.deps.entities.get(entityId);
+      const amount = parseBorrow(amountOf(payload), entity.debt, this.on);
+      this.apply("loan", entity, amount, requestId);
+      return { amount };
+    });
   }
 
-  /** Pays debt from free cash (cash a resting buy has reserved is not free), capped at both. */
-  repay(entityId: string, payload: unknown): { amount: number } {
-    const entity = this.deps.entities.get(entityId);
-    const amount = parseRepay(amountOf(payload), entity.debt, availableTo(entity, this.deps.resting()).cash);
-    this.apply("repay", entity, -amount);
-    return { amount };
+  /** Pays debt from free cash (cash a resting buy has reserved is not free), capped at both. Resends as `borrow`. */
+  repay(entityId: string, payload: unknown): { amount: number; fresh: boolean } {
+    return this.once("repay", entityId, payload, (requestId) => {
+      const entity = this.deps.entities.get(entityId);
+      const amount = parseRepay(amountOf(payload), entity.debt, availableTo(entity, this.deps.resting()).cash);
+      this.apply("repay", entity, -amount, requestId);
+      return { amount };
+    });
+  }
+
+  /** At boot: loans or repayments saved before a restart, oldest first, so a resend applies nothing. */
+  loadLoans(type: "loan" | "repay", saved: { requestId: string; answer: object }[]): void {
+    for (const { requestId, answer } of saved) {
+      const { entityId, amount } = answer as { entityId?: unknown; amount?: unknown };
+      if (typeof entityId !== "string" || typeof amount !== "number") continue;
+      this.loans.remember(`${loanKind(type, entityId)}:${requestId}`, { amount });
+    }
+  }
+
+  /** Remembered per team, so one team's request id never answers another's. */
+  private once(
+    type: "loan" | "repay",
+    entityId: string,
+    payload: unknown,
+    act: (requestId: string) => { amount: number },
+  ): { amount: number; fresh: boolean } {
+    try {
+      parseRequestId(payload);
+    } catch (error) {
+      // A team's refusal, worded as the organizer's would be.
+      if (error instanceof FeedRejected) throw new OrderRejected(error.message);
+      throw error;
+    }
+    return this.loans.once(loanKind(type, entityId), payload, act);
   }
 
   /**
@@ -128,11 +163,11 @@ export class BankService {
     };
   }
 
-  /** `change` to cash and debt alike, in memory and as one write. */
-  private apply(type: "loan" | "repay", entity: Entity, change: number): void {
+  /** `change` to cash and debt alike, in memory and as one write that keeps the request id. */
+  private apply(type: "loan" | "repay", entity: Entity, change: number, requestId: string): void {
     const updated = { ...entity, cash: roundMoney(entity.cash + change), debt: roundMoney(entity.debt + change) };
     this.deps.entities.commit([updated]);
-    this.push(type, { entityId: entity.id, amount: Math.abs(change) }, [updated]);
+    this.push(type, { entityId: entity.id, amount: Math.abs(change) }, [updated], { requestId });
   }
 
   /** Names no keys: no stock's position changes. */
@@ -143,3 +178,5 @@ export class BankService {
 }
 
 const amountOf = (payload: unknown): unknown => (isRecord(payload) ? payload.amount : undefined);
+/** The entity id is encoded, so it holds no ":" and the key's parts can never run together. */
+const loanKind = (type: "loan" | "repay", entityId: string): string => `${type}:${encodeURIComponent(entityId)}`;

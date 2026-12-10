@@ -139,6 +139,8 @@ export interface HaltUpdate {
 }
 
 export interface LoanPayload {
+  /** 1 to 64 characters, made once per request: a resend with the same id is answered, not applied again. */
+  requestId: string;
   amount: number;
 }
 

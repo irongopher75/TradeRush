@@ -75,11 +75,11 @@ describe("loans over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
     bank.setMarginOn(true);
 
     let portfolio = nextPortfolio(alice);
-    expect(await send(alice, "loan:borrow", { amount: 2500.75 })).toEqual({ ok: true, amount: 2500.75 });
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-b1", amount: 2500.75 })).toEqual({ ok: true, amount: 2500.75 });
     expect(await portfolio).toMatchObject({ cash: 3500.75, debt: 2500.75 });
 
     portfolio = nextPortfolio(alice);
-    expect(await send(alice, "loan:repay", { amount: 5000 })).toEqual({ ok: true, amount: 2500.75 });
+    expect(await send(alice, "loan:repay", { requestId: "TEST-p1", amount: 5000 })).toEqual({ ok: true, amount: 2500.75 });
     expect(await portfolio).toMatchObject({ cash: 1000, debt: 0 });
 
     await market!.orders.flush();
@@ -91,10 +91,25 @@ describe("loans over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const alice = await team();
     bank.setMarginOn(false);
 
-    expect(await send(alice, "loan:borrow", { amount: 100 })).toEqual({ ok: false, error: BORROW_CLOSED });
-    expect(await send(alice, "loan:borrow", { amount: "100" })).toEqual({ ok: false, error: "Malformed request." });
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-b2", amount: 100 })).toEqual({ ok: false, error: BORROW_CLOSED });
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-b3", amount: "100" })).toEqual({ ok: false, error: "Malformed request." });
     expect(await send(alice, "loan:repay", null)).toEqual({ ok: false, error: "Malformed request." });
+    expect(await send(alice, "loan:borrow", { amount: 100 })).toEqual({ ok: false, error: "Malformed request." });
     expect(market!.entities.get(market!.ids.alice!)).toMatchObject({ cash: 1000, debt: 0 });
+  });
+
+  it("answers a resent request with the first result and applies it once", async () => {
+    const alice = await team();
+    bank.setMarginOn(true);
+    const before = market!.entities.get(market!.ids.alice!);
+
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-again", amount: 300 })).toEqual({ ok: true, amount: 300 });
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-again", amount: 300 })).toEqual({ ok: true, amount: 300 });
+    expect(market!.entities.get(market!.ids.alice!)).toMatchObject({ cash: before.cash + 300, debt: before.debt + 300 });
+
+    expect(await send(alice, "loan:repay", { requestId: "TEST-again", amount: 300 })).toEqual({ ok: true, amount: 300 });
+    expect(await send(alice, "loan:repay", { requestId: "TEST-again", amount: 300 })).toEqual({ ok: true, amount: 300 });
+    expect(market!.entities.get(market!.ids.alice!)).toMatchObject({ cash: before.cash, debt: before.debt });
   });
 
   it("logs an internal failure and never tells the team to simply try again", async () => {
@@ -104,7 +119,7 @@ describe("loans over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
       throw new Error("boom");
     });
 
-    expect(await send(alice, "loan:borrow", { amount: 100 })).toEqual({
+    expect(await send(alice, "loan:borrow", { requestId: "TEST-b4", amount: 100 })).toEqual({
       ok: false,
       error: "Your request could not be completed. Check your Bank card before trying again.",
     });
@@ -117,7 +132,7 @@ describe("loans over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
     bank.setMarginOn(true);
     const borrow = vi.spyOn(bank, "borrow");
 
-    const answered = await organizer.timeout(1000).emitWithAck("loan:borrow", { amount: 100 }).then(() => true, () => false);
+    const answered = await organizer.timeout(1000).emitWithAck("loan:borrow", { requestId: "TEST-b5", amount: 100 }).then(() => true, () => false);
 
     expect(answered).toBe(false);
     expect(borrow).not.toHaveBeenCalled();

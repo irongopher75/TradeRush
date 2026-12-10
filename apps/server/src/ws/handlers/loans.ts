@@ -8,9 +8,11 @@ import type { MarketServer, MarketSocket } from "../types.js";
 // Never "try again": a loan may have been made whose answer was lost.
 const LOAN_FAILED = "Your request could not be completed. Check your Bank card before trying again.";
 
-// Payloads come from the network, so their declared types are not guaranteed. The bank checks the amount.
+// Payloads come from the network, so their declared types are not guaranteed. The bank checks the values.
 function isLoanPayload(value: unknown): value is LoanPayload {
-  return typeof value === "object" && value !== null && typeof (value as Record<string, unknown>).amount === "number";
+  if (typeof value !== "object" || value === null) return false;
+  const { requestId, amount } = value as Record<string, unknown>;
+  return typeof requestId === "string" && typeof amount === "number";
 }
 
 /** A participant's borrow and repay. Registered for participants only. */
