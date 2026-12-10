@@ -1,5 +1,4 @@
 import { createServer } from "node:http";
-import { FEED_RECENT_LIMIT } from "@trade-rush/shared";
 import { createApp } from "./api/app.js";
 import { env } from "./config/env.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
@@ -12,7 +11,7 @@ import { acquireServerLock } from "./db/serverLock.js";
 import { broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { EntityService } from "./services/entityService.js";
-import { FeedService } from "./services/feedService.js";
+import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
 import { WriteQueue } from "./services/writeQueue.js";
@@ -59,7 +58,8 @@ async function bootstrap(): Promise<void> {
     lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
     isTradingOpen: () => market.isOpen,
   });
-  feed.load(await feedRepo.findRecent(FEED_RECENT_LIMIT));
+  // Enough rows to remember the latest requests, of which the latest items are kept.
+  feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
 
   const auth = new AuthService({
     entities,

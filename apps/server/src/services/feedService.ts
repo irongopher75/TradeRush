@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { FEED_RECENT_LIMIT, money, type Company, type DividendPreview, type FeedItem } from "@trade-rush/shared";
+import type { FeedAnswer } from "../db/repositories/feedRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { Entity } from "../domain/entities/entity.js";
 import { parsePerShare, planDividend } from "../domain/market/dividends.js";
@@ -14,7 +15,7 @@ export interface DividendOutcome {
 import type { WriteQueue } from "./writeQueue.js";
 
 /** Organizer requests remembered, so a retry of one of these is answered rather than acted on again. */
-const REMEMBERED_REQUESTS = 200;
+export const REMEMBERED_REQUESTS = 200;
 
 /**
  * The feed of news, rumours and dividends. Keeps the latest items in memory, assigns ids and times,
@@ -41,9 +42,17 @@ export class FeedService {
     this.stockIds = new Set(this.companies.keys());
   }
 
-  /** At boot: the saved items, oldest first. */
-  load(items: FeedItem[]): void {
-    this.items = items.slice(-FEED_RECENT_LIMIT);
+  /**
+   * At boot: the saved items, oldest first, with their answers. A request answered before the
+   * restart is answered the same way again, not acted on.
+   */
+  load(saved: { item: FeedItem; answer?: FeedAnswer }[]): void {
+    this.items = saved.map(({ item }) => item).slice(-FEED_RECENT_LIMIT);
+    for (const { item, answer } of saved) {
+      if (!answer) continue;
+      const { requestId, ...rest } = answer;
+      this.remember(`${item.type}:${requestId}`, { item, ...rest });
+    }
   }
 
   /** Up to FEED_RECENT_LIMIT items, oldest first. */
@@ -53,10 +62,10 @@ export class FeedService {
 
   /** Throws FeedRejected for a bad post. A repeated request id returns the first item, not fresh. */
   post(type: "news" | "rumour", payload: unknown): { item: FeedItem; fresh: boolean } {
-    return this.once(type, payload, () => {
+    return this.once(type, payload, (requestId) => {
       const { stockId, headline, body } = parsePost(payload, this.stockIds);
       const item: FeedItem = { id: randomUUID(), type, stockId, headline, body, postedAt: Date.now() };
-      this.publish(item, []);
+      this.publish(item, [], { requestId });
       return { item };
     });
   }
@@ -73,10 +82,10 @@ export class FeedService {
       parseRequestId(payload);
       return { ...this.planDividend(payload).outcome, fresh: false };
     }
-    return this.once("dividend", payload, () => {
+    return this.once("dividend", payload, (requestId) => {
       const { outcome, entities } = this.planDividend(payload as Record<string, unknown>);
       this.deps.entities.commit(entities);
-      this.publish(outcome.item, entities);
+      this.publish(outcome.item, entities, { requestId, credits: outcome.credits, preview: outcome.preview });
       return outcome;
     });
   }
@@ -110,19 +119,24 @@ export class FeedService {
    * its first answer is returned. Looked up before anything is checked, so a retry gets the first
    * answer even if the same request would now be refused. A refusal is not remembered.
    */
-  private once<T extends object>(kind: string, payload: unknown, act: () => T): T & { fresh: boolean } {
-    const key = `${kind}:${parseRequestId(payload)}`;
+  private once<T extends object>(kind: string, payload: unknown, act: (requestId: string) => T): T & { fresh: boolean } {
+    const requestId = parseRequestId(payload);
+    const key = `${kind}:${requestId}`;
     const first = this.answered.get(key) as T | undefined;
     if (first) return { ...first, fresh: false };
-    const answer = act();
-    this.answered.set(key, answer);
-    if (this.answered.size > REMEMBERED_REQUESTS) this.answered.delete(this.answered.keys().next().value!);
+    const answer = act(requestId);
+    this.remember(key, answer);
     return { ...answer, fresh: true };
   }
 
-  /** Keeps the item and queues it, with any credited entities, as one write naming no keys. */
-  private publish(item: FeedItem, credits: Entity[]): void {
+  private remember(key: string, answer: object): void {
+    this.answered.set(key, answer);
+    if (this.answered.size > REMEMBERED_REQUESTS) this.answered.delete(this.answered.keys().next().value!);
+  }
+
+  /** Keeps the item and queues it, with any credited entities and its answer, as one write naming no keys. */
+  private publish(item: FeedItem, credits: Entity[], answer: FeedAnswer): void {
     this.items = [...this.items, item].slice(-FEED_RECENT_LIMIT);
-    this.deps.writes.push({ feed: { item, credits } });
+    this.deps.writes.push({ feed: { item, credits, answer } });
   }
 }

@@ -5,9 +5,10 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import type { AdminResult, Company, DividendReceipt, FeedItem, PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
+import * as feedRepo from "../../db/repositories/feedRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { signToken, verifyToken } from "../../services/authService.js";
-import { FeedService } from "../../services/feedService.js";
+import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -25,6 +26,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   let port: number;
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   let feed: FeedService;
+  let feedDeps: ConstructorParameters<typeof FeedService>[0];
   const sockets: ClientSocket[] = [];
   const posted = new Set<string>();
   /** Saving waits for this while it is set. */
@@ -45,13 +47,14 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
     const company: Company = {
       id: market.stockId, symbol: "TEST", name: "Test stock", sector: "Test", risk: "low", profile: "Test", openingPrice: 100,
     };
-    feed = new FeedService({
+    feedDeps = {
       writes: market.writes,
       entities: market.entities,
       companies: [company],
-      lastPrice: (stockId) => market!.orders.recentTrades(stockId).at(-1)?.price,
+      lastPrice: (stockId: string) => market!.orders.recentTrades(stockId).at(-1)?.price,
       isTradingOpen: () => true,
-    });
+    };
+    feed = new FeedService(feedDeps);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -80,8 +83,11 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   }
 
   /** Connects and waits for the feed every connecting socket is sent. */
-  async function connect(token: string): Promise<{ socket: ClientSocket; recent: FeedItem[]; received: string[] }> {
-    const socket = ioClient(`http://localhost:${port}`, { auth: { token }, forceNew: true });
+  async function connect(
+    token: string,
+    at = port,
+  ): Promise<{ socket: ClientSocket; recent: FeedItem[]; received: string[] }> {
+    const socket = ioClient(`http://localhost:${at}`, { auth: { token }, forceNew: true });
     sockets.push(socket);
     const received: string[] = [];
     socket.onAny((event) => received.push(event));
@@ -251,6 +257,43 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       expect(again).toEqual(first);
       expect(market!.entities.get(ids.bob!).cash).toBe(cashBefore + 1);
       expect(holder.received.filter((event) => event === "dividend:received")).toHaveLength(1);
+    });
+
+    it("answers a retry that reaches a restarted server with the first outcome, paying nothing", async () => {
+      const { stockId, ids } = market!;
+      const organizer = await connect(adminToken());
+      const payload = { requestId: randomUUID(), stockId, perShare: 0.5 };
+      const first = await send(organizer.socket, "admin:dividend", payload);
+      await market!.orders.flush();
+      const cashAfter = market!.entities.get(ids.bob!).cash;
+
+      // A restart: a new feed loaded from the saved rows, behind a new socket server.
+      const restarted = new FeedService(feedDeps);
+      restarted.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
+      const server = createServer();
+      const io2 = createSocketServer(server, {
+        orders: market!.orders, feed: restarted, market: { isOpen: true },
+        verifyToken: (token) => verifyToken(token, SECRET), corsOrigin: "*",
+      });
+      await new Promise<void>((resolve) => server.listen(0, resolve));
+      const at = (server.address() as { port: number }).port;
+      try {
+        const organizer2 = await connect(adminToken(), at);
+        const holder = await connect(participantToken(ids.bob!), at);
+        holder.received.length = 0;
+
+        const again = await send(organizer2.socket, "admin:dividend", payload);
+        await new Promise((resolve) => setTimeout(resolve, 300));
+
+        expect(again).toEqual(first);
+        expect(restarted.dividend(payload)).toMatchObject({ credits: [{ entityId: ids.bob, amount: 5 }], fresh: false });
+        expect(holder.received).toEqual([]);
+        expect(market!.entities.get(ids.bob!).cash).toBe(cashAfter);
+        expect(market!.writes.size).toBe(0);
+      } finally {
+        io2.close();
+        server.close();
+      }
     });
 
     it("refuses with the reason, and never invites a blind retry after an unexpected failure", async () => {

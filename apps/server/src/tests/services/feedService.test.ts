@@ -58,7 +58,7 @@ describe("FeedService posts", () => {
       body: "Body",
       postedAt: 1_700_000_000_000,
     });
-    expect(pushed).toEqual([{ entry: { feed: { item, credits: [] } }, keys: [] }]);
+    expect(pushed).toEqual([{ entry: { feed: { item, credits: [], answer: { requestId: "r1" } } }, keys: [] }]);
     expect(feed.recent()).toEqual([item]);
   });
 
@@ -97,7 +97,7 @@ describe("FeedService posts", () => {
     const saved: FeedItem[] = Array.from({ length: FEED_RECENT_LIMIT + 1 }, (_, n) => ({
       id: `id${n}`, type: "news", headline: `h${n}`, postedAt: n,
     }));
-    feed.load(saved);
+    feed.load(saved.map((item) => ({ item })));
     const next = feed.post("rumour", post()).item;
 
     expect(feed.recent()).toEqual([...saved.slice(2), next]);
@@ -107,10 +107,10 @@ describe("FeedService posts", () => {
     const { writes, pushed } = recorder();
     const { feed } = setup(writes);
 
-    const { item } = feed.post("rumour", post());
+    const { item } = feed.post("rumour", post("r2"));
 
     expect(item.type).toBe("rumour");
-    expect(pushed).toEqual([{ entry: { feed: { item, credits: [] } }, keys: [] }]);
+    expect(pushed).toEqual([{ entry: { feed: { item, credits: [], answer: { requestId: "r2" } } }, keys: [] }]);
   });
 
   it("refuses a bad post and changes nothing", () => {
@@ -195,9 +195,16 @@ describe("FeedService dividends", () => {
       preview: { holders: 2, shares: 30, total: 3 },
       fresh: true,
     });
-    expect(pushed).toEqual([
-      { entry: { feed: { item: result.item, credits: [entities.get("a"), entities.get("b")] } }, keys: [] },
-    ]);
+    expect(pushed).toEqual([{
+      entry: {
+        feed: {
+          item: result.item,
+          credits: [entities.get("a"), entities.get("b")],
+          answer: { requestId: expect.any(String), credits: result.credits, preview: result.preview },
+        },
+      },
+      keys: [],
+    }]);
     expect(feed.recent().at(-1)).toEqual(result.item);
   });
 

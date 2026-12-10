@@ -1,11 +1,23 @@
-import type { FeedItem, FeedType } from "@trade-rush/shared";
+import type { DividendPreview, FeedItem, FeedType } from "@trade-rush/shared";
 import { prisma } from "../client.js";
 import type { Entity } from "../../domain/entities/entity.js";
 
-/** One feed item, and for a dividend each credited entity in its state after the credit. */
+/** How the request that made an item was answered, kept so a retry after a restart gets it again. */
+export interface FeedAnswer {
+  requestId: string;
+  /** Dividends only. */
+  credits?: { entityId: string; amount: number }[];
+  preview?: DividendPreview;
+}
+
+/**
+ * One feed item and its answer, and for a dividend each credited entity in its state after the
+ * credit.
+ */
 export interface FeedWrite {
   item: FeedItem;
   credits: Entity[];
+  answer: FeedAnswer;
 }
 
 const FEED_TYPES: FeedType[] = ["news", "rumour", "dividend"];
@@ -16,12 +28,12 @@ const FEED_TYPES: FeedType[] = ["news", "rumour", "dividend"];
  * statement. If the row is already saved (an earlier attempt committed, but its reply was lost), it
  * writes nothing and succeeds.
  */
-export async function saveFeed({ item, credits }: FeedWrite): Promise<void> {
-  const { id, type, postedAt, ...payload } = item;
+export async function saveFeed({ item, credits, answer }: FeedWrite): Promise<void> {
+  const { id, type, postedAt, ...fields } = item;
   const input = JSON.stringify({
     id,
     type,
-    payload,
+    payload: { ...fields, ...answer },
     createdAt: new Date(postedAt).toISOString(),
     credits: credits.map(({ id: entityId, cash }) => ({ id: entityId, cash })),
   });
@@ -52,17 +64,17 @@ export async function saveFeed({ item, credits }: FeedWrite): Promise<void> {
     FROM input`;
 }
 
-/** The latest `limit` feed items, oldest first. */
-export async function findRecent(limit: number): Promise<FeedItem[]> {
+/** The latest `limit` feed items, oldest first, each with its answer (absent on rows saved without one). */
+export async function findRecent(limit: number): Promise<{ item: FeedItem; answer?: FeedAnswer }[]> {
   const rows = await prisma.eventLog.findMany({
     where: { type: { in: FEED_TYPES } },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: limit,
   });
-  return rows.reverse().map(({ id, type, payload, createdAt }) => ({
-    ...(payload as Omit<FeedItem, "id" | "type" | "postedAt">),
-    id,
-    type: type as FeedType,
-    postedAt: createdAt.getTime(),
-  }));
+  return rows.reverse().map(({ id, type, payload, createdAt }) => {
+    const { requestId, credits, preview, ...fields } = payload as unknown as Omit<FeedItem, "id" | "type" | "postedAt"> &
+      Partial<FeedAnswer>;
+    const item: FeedItem = { ...fields, id, type: type as FeedType, postedAt: createdAt.getTime() };
+    return requestId === undefined ? { item } : { item, answer: { requestId, credits, preview } };
+  });
 }
