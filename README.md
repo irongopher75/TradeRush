@@ -51,9 +51,30 @@ settings (`apps/server/.env`):
 pnpm --filter @trade-rush/server organizer:create "<organizer name>"
 ```
 
-It asks for the passphrase twice and does not show it. The news, rumour and dividend commands use
-this login. Do not use organizer login on a public address until login rate limiting exists
-(Phase 10).
+It asks for the passphrase twice and does not show it. Do not use organizer login on a public
+address until login rate limiting exists (Phase 10).
+
+### News, rumours and dividends
+
+Organizers post to every participant's screen from a terminal. Participants can only read. Each
+command logs in, shows exactly what it will send, and asks before sending:
+
+```bash
+pnpm --filter @trade-rush/server news:post "<headline>" [--company SYM] [--body "<text>"]
+pnpm --filter @trade-rush/server rumour:post "<headline>" [--company SYM] [--body "<text>"]
+pnpm --filter @trade-rush/server dividend:pay <SYM> <amount per share>
+```
+
+- The server address is `SERVER_URL` (default `http://localhost:4000`). Set `ORGANIZER_NAME` and
+  `ORGANIZER_PASSPHRASE` to skip the prompts. Never put the passphrase in a shared shell history.
+- Headlines run to 140 characters and bodies to 500, as plain text. News and rumours work at any
+  time, even before the market opens. Rumours are shown as unconfirmed and never move a price.
+- A dividend pays the amount per share, in whole paise and no more than the company's last price,
+  to every holder, counting shares held in open sell orders. It is refused until trading has
+  opened, and shows holders and the total first. It cannot be undone.
+- If the connection drops, the tool resends the same request and the server never pays twice. If it
+  prints "Unknown. Check the feed before trying again.", look at the feed before running it again:
+  a new run is a new request.
 
 ### Before the event
 
