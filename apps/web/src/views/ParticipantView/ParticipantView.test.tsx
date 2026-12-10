@@ -1,8 +1,10 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
+import type { Company, FeedItem, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
 import { useSocket } from "../../hooks/useSocket";
+import { addItem, feedStore, resetFeed, setRecent } from "../../store/feedStore";
+import { stubIntersection } from "../../test/intersection";
 import { applyBook, patchMarket, resetMarket, type MarketState } from "../../store/marketStore";
 import { sessionStore } from "../../store/sessionStore";
 import { ParticipantView } from "./ParticipantView";
@@ -66,6 +68,15 @@ const companyRow = (name: string) =>
 const heading = (name: string) => screen.getByRole("heading", { name });
 const review = () => screen.getByRole("button", { name: "Review order" });
 const scrollTo = vi.fn();
+const scrollIntoView = vi.fn();
+const flash: FeedItem = {
+  id: "f1",
+  type: "news",
+  stockId: "nexo",
+  headline: "Nexora wins a state contract",
+  postedAt: 0,
+};
+const strip = () => screen.getByRole("button", { name: /Nexora wins a state contract/ });
 
 /** As the stylesheet does from 900px. */
 const widen = () => {
@@ -80,9 +91,12 @@ beforeEach(async () => {
   await traversal();
   window.history.replaceState(null, "");
   resetMarket();
+  resetFeed();
   vi.clearAllMocks();
   vi.mocked(useSocket).mockReturnValue(actions);
   vi.stubGlobal("scrollTo", scrollTo);
+  stubIntersection();
+  Element.prototype.scrollIntoView = scrollIntoView;
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -97,6 +111,7 @@ describe("ParticipantView", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Companies",
+      "News",
       "Nexora",
       "Trade Nexora",
       "My shares",
@@ -278,6 +293,7 @@ describe("ParticipantView", () => {
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Companies",
+      "News",
       "Offers",
       "Trade",
       "My shares",
@@ -469,15 +485,15 @@ describe("ParticipantView", () => {
   }
 
   it("reads out one Loading for each part still loading", () => {
-    // Header, companies, my shares and open orders. Offers and ticket explain themselves.
-    expect(spoken(setup({}).container)).toEqual({ loading: 4, heard: 0 });
+    // Header, companies, news, my shares and open orders. Offers and ticket explain themselves.
+    expect(spoken(setup({}).container)).toEqual({ loading: 5, heard: 0 });
   });
 
   it("reads out one Loading in the offers and the ticket too", () => {
     const { container } = setup({ companies });
 
     // As above, with the offers and the ticket now there to load.
-    expect(spoken(container)).toEqual({ loading: 6, heard: 0 });
+    expect(spoken(container)).toEqual({ loading: 7, heard: 0 });
   });
 
   it("announces trading opening, but not that it was already open", () => {
@@ -504,5 +520,67 @@ describe("ParticipantView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Go back" }));
 
     expect(heading("Trade Nexora")).toHaveFocus();
+  });
+
+  describe("news", () => {
+    it("puts the strip between the header and the floor, and the card under the companies", () => {
+      setup();
+      act(() => setRecent([flash]));
+
+      const header = screen.getByRole("banner");
+      expect(header.nextElementSibling).toContainElement(strip());
+      const companiesCard = screen.getByRole("region", { name: "Companies" });
+      const news = screen.getByRole("region", { name: "News" });
+      expect(companiesCard.compareDocumentPosition(news)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(news.compareDocumentPosition(screen.getByRole("region", { name: "My shares" }))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it("shows the latest item and the unread count in the strip", () => {
+      setup();
+      act(() => setRecent([]));
+      act(() => addItem(flash));
+
+      expect(strip()).toHaveTextContent("1 new");
+      expect(feedStore.get().unread).toBe(1);
+    });
+
+    it("on a wide screen, moves to the News card's heading from the strip", async () => {
+      setup();
+      widen();
+      act(() => setRecent([flash]));
+
+      await userEvent.click(strip());
+
+      expect(heading("News")).toHaveFocus();
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(window.history.state).toBeNull();
+    });
+
+    it("on a phone showing a company, returns to the list first, then moves to the News card", async () => {
+      setup();
+      act(() => setRecent([flash]));
+      await userEvent.click(companyRow("Crest"));
+      expect(page()).toHaveAttribute("data-detail", "true");
+
+      await userEvent.click(strip());
+
+      await waitFor(() => expect(page()).toHaveAttribute("data-detail", "false"));
+      // A frame later, once the browser has put the list's scroll back.
+      await waitFor(() => expect(heading("News")).toHaveFocus());
+      expect(scrollIntoView).toHaveBeenCalled();
+      expect(window.history.state).toBeNull();
+    });
+
+    it("on a phone on the list, moves straight to the News card", async () => {
+      setup();
+      act(() => setRecent([flash]));
+
+      await userEvent.click(strip());
+
+      expect(heading("News")).toHaveFocus();
+      expect(page()).toHaveAttribute("data-detail", "false");
+    });
   });
 });

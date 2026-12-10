@@ -56,6 +56,9 @@
   /* The company column of the tables under the floor: its name plus that room. */
   --width-ledger-company: 32%;
 
+  /* The most the news list grows before it scrolls on its own. */
+  --height-feed: 400px;
+
   /* The least height of anything tapped or typed into. */
   --size-control: 44px;
 

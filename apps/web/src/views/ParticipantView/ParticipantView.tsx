@@ -4,6 +4,8 @@ import { Button, Card } from "@trade-rush/ui";
 import { CompanyList } from "../../components/CompanyList/CompanyList";
 import { ConfirmOrder } from "../../components/ConfirmOrder/ConfirmOrder";
 import { Holdings } from "../../components/Holdings/Holdings";
+import { NewsFeed } from "../../components/NewsFeed/NewsFeed";
+import { NewsStrip } from "../../components/NewsStrip/NewsStrip";
 import { OpenOrders } from "../../components/OpenOrders/OpenOrders";
 import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
@@ -16,6 +18,7 @@ import { useSocket } from "../../hooks/useSocket";
 import { holdingRows } from "../../lib/calc";
 import { countShares } from "../../lib/order";
 import { useStore } from "../../store/createStore";
+import { feedStore, markSeen } from "../../store/feedStore";
 import { marketStore } from "../../store/marketStore";
 import { logout } from "../../store/sessionStore";
 import styles from "./ParticipantView.module.css";
@@ -34,14 +37,26 @@ export function ParticipantView({ session }: { session: Session }) {
   const { portfolio, openOrders, priced, value } = usePortfolio();
   const saving = useSaving();
   const sending = useStore(marketStore, (state) => state.sending);
+  const feed = useStore(feedStore, (state) => state);
 
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const newsHeading = useRef<HTMLHeadingElement>(null);
+  /** Set while the list is being brought back for the News card, which then takes the focus. */
+  const toNews = useRef(false);
   /** The stylesheet shows the way back only where the company replaces the list. */
   const narrow = () => getComputedStyle(back.current!).display !== "none";
+  const showNews = () => {
+    newsHeading.current!.scrollIntoView({ block: "start" });
+    newsHeading.current!.focus({ preventScroll: true });
+  };
   const { pickedId, detail, open, close, keep } = useCompanyHistory(() => {
-    if (narrow()) list.current!.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+    if (toNews.current) {
+      toNews.current = false;
+      // After the browser has put back the list's own scroll position, which it does on Back.
+      requestAnimationFrame(showNews);
+    } else if (narrow()) list.current!.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
   });
   const [draft, setDraft] = useState<SubmitOrderPayload | null>(null);
   const closeDraft = useCallback(() => setDraft(null), []);
@@ -105,6 +120,13 @@ export function ParticipantView({ session }: { session: Session }) {
     window.scrollTo(0, 0);
   }
 
+  /** On a phone showing a company, the list comes back first: the card sits under it. */
+  function openNews() {
+    if (!(detail && narrow())) return showNews();
+    toNews.current = true;
+    close();
+  }
+
   const cancelOpen = (order: Order) => cancel({ stockId: order.stockId, orderId: order.id });
 
   return (
@@ -115,6 +137,12 @@ export function ParticipantView({ session }: { session: Session }) {
         cashFree={portfolio?.availableCash ?? null}
         connected={connected}
         onLogout={logout}
+      />
+      <NewsStrip
+        latest={feed.items?.at(-1) ?? null}
+        unread={feed.unread}
+        companies={companies}
+        onOpen={openNews}
       />
       <div className={styles.floor}>
         <div ref={list} className={styles.companies} data-live={connected}>
@@ -130,6 +158,15 @@ export function ParticipantView({ session }: { session: Session }) {
             selectedId={selected?.id ?? null}
             onSelect={select}
             onRetry={reloadCompanies}
+          />
+          <NewsFeed
+            items={feed.items}
+            companies={companies}
+            receipts={feed.receipts}
+            unread={feed.unread}
+            connected={connected}
+            onSeen={markSeen}
+            headingRef={newsHeading}
           />
         </div>
         <div className={styles.offers}>

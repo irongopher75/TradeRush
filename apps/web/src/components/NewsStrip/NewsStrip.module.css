@@ -1,0 +1,35 @@
+/* Held at the height of one control, with or without a headline in it. */
+.strip {
+  display: grid;
+  min-height: var(--size-control);
+}
+
+/* Padding, corners, hover and focus come from the shared button. */
+.button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.button > * {
+  flex: none;
+}
+
+.symbol {
+  font-weight: var(--weight-strong);
+}
+
+/* One line, however long: the rest is cut with an ellipsis. */
+.button > .headline {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.unread {
+  display: flex;
+}

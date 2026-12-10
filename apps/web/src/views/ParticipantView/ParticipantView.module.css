@@ -65,6 +65,11 @@
     grid-template-columns: var(--columns-floor);
   }
 
+  /* Where the other columns run longer, the news card takes the extra, not the company list. */
+  .companies {
+    grid-template-rows: auto 1fr;
+  }
+
   .back {
     display: none;
   }
