@@ -82,7 +82,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const selected = find(pickedId) ?? companies?.[0];
   const { book, lastPrice } = useOrderBook(selected?.id ?? "");
   const drafted = find(draft?.stockId);
-  const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
+  const { book: draftedBook, lastPrice: draftedPrice } = useOrderBook(draft?.stockId ?? "");
 
   // Whether trading was ever seen shut, so that its opening is news and not just a fact.
   const [wasShut, setWasShut] = useState(false);
@@ -197,6 +197,7 @@ export function ParticipantView({ session }: { session: Session }) {
               company={selected}
               headingRef={ticketHeading}
               book={book}
+              lastPrice={lastPrice}
               ownOrders={openOrders ?? []}
               portfolio={portfolio}
               tradingOpen={tradingOpen}
@@ -253,6 +254,7 @@ export function ParticipantView({ session }: { session: Session }) {
           draft={draft}
           company={drafted}
           book={draftedBook}
+          lastPrice={draftedPrice}
           ownOrders={openOrders ?? []}
           portfolio={portfolio}
           connected={connected}

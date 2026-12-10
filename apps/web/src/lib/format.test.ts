@@ -1,5 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatTime, formatShares, formatSignedMoney, formatSignedPercent } from "./format";
+import {
+  formatCountdown,
+  formatMoney,
+  formatRatio,
+  formatShares,
+  formatSignedMoney,
+  formatSignedPercent,
+  formatTime,
+} from "./format";
+
+describe("formatRatio", () => {
+  it("reads to two decimals with a times sign", () => {
+    expect(formatRatio(1.6234)).toBe("1.62×");
+    expect(formatRatio(1.5)).toBe("1.50×");
+    expect(formatRatio(12)).toBe("12.00×");
+  });
+});
+
+describe("formatCountdown", () => {
+  it("reads minutes and seconds, counting a part second as a whole one", () => {
+    expect(formatCountdown(45_000)).toBe("0:45");
+    expect(formatCountdown(245_000)).toBe("4:05");
+    expect(formatCountdown(44_200)).toBe("0:45");
+    expect(formatCountdown(3_600_000)).toBe("60:00");
+  });
+
+  it("never reads below nothing", () => {
+    expect(formatCountdown(0)).toBe("0:00");
+    expect(formatCountdown(-5000)).toBe("0:00");
+  });
+});
 
 describe("formatMoney", () => {
   it("groups the Indian way with two decimals", () => {

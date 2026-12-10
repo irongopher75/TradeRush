@@ -30,6 +30,8 @@ export interface OrderTicketProps {
   headingRef?: Ref<HTMLHeadingElement>;
   /** Null while loading. */
   book: BookSnapshot | null;
+  /** The company's last price, as the server values a short sale. Null while loading. */
+  lastPrice: number | null;
   /** May span every company. */
   ownOrders: Order[];
   /** Null while loading. */
@@ -71,6 +73,7 @@ function Ticket({
   company,
   headingRef,
   book,
+  lastPrice,
   ownOrders,
   portfolio,
   tradingOpen,
@@ -103,7 +106,7 @@ function Ticket({
   // Before the market opens there are no offers to speak of; the ticket says why it is shut.
   const marketNote = tradingOpen ? marketBlock : undefined;
   const short =
-    draft && portfolio ? shortfall(draft, quoteOrder(draft, offers).total, portfolio) : undefined;
+    draft && portfolio ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, lastPrice) : undefined;
 
   const reason = !connected
     ? OFFLINE

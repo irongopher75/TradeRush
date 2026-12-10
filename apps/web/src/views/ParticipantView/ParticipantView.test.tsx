@@ -11,7 +11,13 @@ import { ParticipantView } from "./ParticipantView";
 
 vi.mock("../../hooks/useSocket", () => ({ useSocket: vi.fn() }));
 
-const actions = { submit: vi.fn(), cancel: vi.fn(), reloadCompanies: vi.fn() };
+const actions = {
+  submit: vi.fn(),
+  cancel: vi.fn(),
+  borrow: vi.fn(),
+  repay: vi.fn(),
+  reloadCompanies: vi.fn(),
+};
 const company = (id: string, name: string, openingPrice: number): Company => ({
   id,
   name,

@@ -43,6 +43,11 @@ describe("portfolioValue", () => {
     expect(portfolioValue(two, { a: 210, b: 100 })).toBe(84700);
   });
 
+  it("takes away the debt and counts a short as owed", () => {
+    const short = { ...portfolio, cash: 10000, debt: 2000, holdings: { a: -10 } };
+    expect(portfolioValue(short, { a: 100 })).toBe(7000);
+  });
+
   it("is exact to the paisa", () => {
     expect(portfolioValue({ ...portfolio, cash: 0, holdings: { a: 3 } }, { a: 1.1 })).toBe(3.3);
   });

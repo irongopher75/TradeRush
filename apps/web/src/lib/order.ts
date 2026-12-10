@@ -1,6 +1,7 @@
 /** What the order ticket and its confirm step both need to know about an order. */
 import {
   selfCrossMessage,
+  shortLimitMessage,
   type BookSnapshot,
   type Order,
   type OrderSide,
@@ -61,17 +62,44 @@ export interface Shortfall {
 }
 
 /**
+ * The part of a sell past the free holding, which is sold short, and the short allowance left after
+ * it (below 0 when it is over). Undefined for a sell within the free holding, or a buy. `price` is
+ * the last price, as the server values shorts.
+ */
+export function shortSale(
+  order: SubmitOrderPayload,
+  portfolio: PortfolioSnapshot,
+  price: number,
+): { shortQuantity: number; allowanceLeft: number } | undefined {
+  if (order.side !== "sell") return undefined;
+  const free = portfolio.availableHoldings[order.stockId] ?? 0;
+  const shortQuantity = order.quantity - Math.max(0, free);
+  if (shortQuantity <= 0) return undefined;
+  return {
+    shortQuantity,
+    allowanceLeft: toPaise(portfolio.risk.shortAllowance - shortQuantity * price),
+  };
+}
+
+/**
  * The shortfall of an order, if it has one. The server counts cash and shares already promised to
- * open orders as spent, and so does this.
+ * open orders as spent, and so does this. A sell past the free holding is a short sale while
+ * margin trading is on, judged at `price`, the last price (null while it loads).
  */
 export function shortfall(
   order: SubmitOrderPayload,
   total: number,
   portfolio: PortfolioSnapshot,
+  price: number | null,
 ): Shortfall | undefined {
   if (order.side === "sell") {
     const free = portfolio.availableHoldings[order.stockId] ?? 0;
     if (order.quantity <= free) return undefined;
+    if (portfolio.risk.marginOn) {
+      if (price === null) return { message: "Loading the price." };
+      const { allowanceLeft } = shortSale(order, portfolio, price)!;
+      return allowanceLeft < 0 ? { message: shortLimitMessage(portfolio.risk.shortAllowance) } : undefined;
+    }
     return {
       message:
         free > 0

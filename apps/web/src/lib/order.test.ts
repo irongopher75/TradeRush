@@ -1,0 +1,94 @@
+import { describe, expect, it } from "vitest";
+import {
+  SHORT_LIMIT,
+  shortLimitMessage,
+  type PortfolioSnapshot,
+  type RiskSnapshot,
+  type SubmitOrderPayload,
+} from "@trade-rush/shared";
+import { shortSale, shortfall } from "./order";
+
+const risk = (patch: Partial<RiskSnapshot> = {}): RiskSnapshot => ({
+  marginOn: true,
+  ratio: null,
+  loanLimit: 100000,
+  borrowable: 100000,
+  shortLimit: SHORT_LIMIT,
+  shortAllowance: 5000,
+  inCall: false,
+  ...patch,
+});
+
+const portfolio = (free: number, patch: Partial<RiskSnapshot> = {}): PortfolioSnapshot => ({
+  id: "me",
+  cash: 1000,
+  debt: 0,
+  holdings: { a: free },
+  averageCost: { a: 100 },
+  availableCash: 1000,
+  availableHoldings: { a: free },
+  saving: {},
+  risk: risk(patch),
+});
+
+const sell = (quantity: number): SubmitOrderPayload => ({
+  stockId: "a",
+  side: "sell",
+  type: "market",
+  quantity,
+});
+
+describe("shortSale", () => {
+  it("is nothing for a sell within the free holding, or a buy", () => {
+    expect(shortSale(sell(10), portfolio(10), 100)).toBeUndefined();
+    expect(shortSale({ ...sell(50), side: "buy" }, portfolio(0), 100)).toBeUndefined();
+  });
+
+  it("counts only the shares past the free holding as short", () => {
+    expect(shortSale(sell(30), portfolio(10), 100)).toEqual({ shortQuantity: 20, allowanceLeft: 3000 });
+  });
+
+  it("counts every share as short when the free holding is already short", () => {
+    expect(shortSale(sell(10), portfolio(-5), 100)).toEqual({ shortQuantity: 10, allowanceLeft: 4000 });
+  });
+
+  it("goes below nothing when the sale is over the allowance", () => {
+    expect(shortSale(sell(51), portfolio(0), 100)?.allowanceLeft).toBe(-100);
+  });
+});
+
+describe("shortfall for a sell over the free holding", () => {
+  it("keeps the old refusals while margin trading is off", () => {
+    expect(shortfall(sell(30), 0, portfolio(10, { marginOn: false }), 100)).toEqual({
+      message: "You can sell up to 10 shares.",
+    });
+    expect(shortfall(sell(30), 0, portfolio(0, { marginOn: false }), 100)).toEqual({
+      message: "You have no shares of this company free to sell.",
+    });
+  });
+
+  it("passes a short sale within the allowance", () => {
+    expect(shortfall(sell(30), 0, portfolio(0), 100)).toBeUndefined();
+  });
+
+  it("passes a short sale landing exactly on the allowance", () => {
+    expect(shortfall(sell(50), 0, portfolio(0), 100)).toBeUndefined();
+  });
+
+  it("refuses a short sale one paisa over, in the server's words", () => {
+    expect(shortfall(sell(50), 0, portfolio(0, { shortAllowance: 4999.99 }), 100)).toEqual({
+      message: shortLimitMessage(4999.99),
+    });
+    expect(shortfall(sell(1), 0, portfolio(0, { shortAllowance: 0 }), 100)).toEqual({
+      message: shortLimitMessage(0),
+    });
+  });
+
+  it("waits for the price before judging a short sale", () => {
+    expect(shortfall(sell(1), 0, portfolio(0), null)).toEqual({ message: "Loading the price." });
+  });
+
+  it("never stops a sell within the free holding", () => {
+    expect(shortfall(sell(10), 0, portfolio(10, { shortAllowance: 0 }), null)).toBeUndefined();
+  });
+});

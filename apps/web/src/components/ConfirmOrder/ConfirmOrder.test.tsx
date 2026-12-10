@@ -76,6 +76,7 @@ function setup(props: Partial<ConfirmOrderProps> = {}, wait = 500) {
     draft: marketBuy,
     company,
     book: offers(100),
+    lastPrice: 100,
     ownOrders: [],
     portfolio,
     connected: true,

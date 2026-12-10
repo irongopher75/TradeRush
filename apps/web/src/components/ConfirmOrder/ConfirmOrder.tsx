@@ -27,6 +27,8 @@ export interface ConfirmOrderProps {
   /** The draft's company, as are `book`'s offers. Given another before sending, this closes. */
   company: Company;
   book: BookSnapshot | null;
+  /** The company's last price, as the server values a short sale. Null while loading. */
+  lastPrice: number | null;
   /** May span every company. */
   ownOrders: Order[];
   portfolio: PortfolioSnapshot | null;
@@ -158,6 +160,7 @@ export function ConfirmOrder({
   draft,
   company,
   book,
+  lastPrice,
   ownOrders,
   portfolio,
   connected,
@@ -193,7 +196,7 @@ export function ConfirmOrder({
   const { shares, total } = quoteOrder(order, offers);
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
-  const short = portfolio ? shortfall(order, total, portfolio) : undefined;
+  const short = portfolio ? shortfall(order, total, portfolio, lastPrice) : undefined;
   const block = !connected
     ? OFFLINE
     : !portfolio

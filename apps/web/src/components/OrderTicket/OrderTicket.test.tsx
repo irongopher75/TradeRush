@@ -57,6 +57,7 @@ function setup(props: Partial<OrderTicketProps> = {}) {
   const all: OrderTicketProps = {
     company,
     book,
+    lastPrice: 100,
     ownOrders: [],
     portfolio,
     tradingOpen: true,
