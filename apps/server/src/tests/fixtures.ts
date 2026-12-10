@@ -3,8 +3,10 @@ import { prisma } from "../db/client.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
 import type { Order } from "../domain/engine/types.js";
+import { BankService } from "../services/bankService.js";
 import { EntityService } from "../services/entityService.js";
 import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
+import { RequestMemory } from "../services/requestMemory.js";
 import { WriteQueue } from "../services/writeQueue.js";
 
 /** Several serial round trips to a remote database need more than vitest's 5s default. */
@@ -79,4 +81,16 @@ export async function createMarket(
   }
 
   return { stockId: stock.id, entities, orders, writes, ids, order, cleanup };
+}
+
+/** A bank over a test market's ledger, margin switch off, prices at the fixture's opening price. */
+export function bankFor(market: Awaited<ReturnType<typeof createMarket>>): BankService {
+  return new BankService({
+    entities: market.entities,
+    writes: market.writes,
+    priceOf: (stockId) => market.orders.recentTrades(stockId).at(-1)?.price ?? 100,
+    resting: () => market.orders.resting(),
+    isBot: () => false,
+    requests: new RequestMemory(),
+  });
 }

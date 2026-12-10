@@ -176,5 +176,19 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
       await feedRepo.saveFeed({ item: dividend, credits: [{ ...a, cash: 0, debt: 15 }], answer });
       expect(await ledgerOf(a.id)).toEqual({ cash: 0, debt: 15 });
     });
+
+    it("finds the answers of one type, oldest first, skipping rows saved without one", async () => {
+      const at = Date.now() + 180_000;
+      const charged = [1, 2].map((n) => ({ ...event({ total: n, debtors: 1 }), type: "interest" as const, postedAt: at + n }));
+      await feedRepo.saveFeed({ item: charged[0]!, credits: [], answer: { requestId: "interest-a" } });
+      await feedRepo.saveFeed({ item: { ...event({ total: 9, debtors: 9 }), type: "interest", postedAt: at + 3 }, credits: [] });
+      await feedRepo.saveFeed({ item: charged[1]!, credits: [], answer: { requestId: "interest-b" } });
+      await feedRepo.saveFeed({ item: { ...event({ amount: 1 }), postedAt: at + 4 }, credits: [] });
+
+      expect(await feedRepo.findAnswers("interest", 3)).toEqual([
+        { requestId: "interest-a", answer: { total: 1, debtors: 1 } },
+        { requestId: "interest-b", answer: { total: 2, debtors: 1 } },
+      ]);
+    });
   });
 });

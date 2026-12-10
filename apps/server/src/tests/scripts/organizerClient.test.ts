@@ -12,7 +12,7 @@ import { AuthError, signToken, verifyToken } from "../../services/authService.js
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PASSPHRASE = "a long enough passphrase";
@@ -44,6 +44,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       companies: [company],
       lastPrice: () => undefined,
       isTradingOpen: () => true,
+      resting: () => market!.orders.resting(),
     });
     const app = createApp({
       auth: {
@@ -65,6 +66,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
     io = createSocketServer(httpServer, {
       orders: market.orders,
       feed,
+      bank: bankFor(market),
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
       corsOrigin: "*",

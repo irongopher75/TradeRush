@@ -9,7 +9,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; order?: { id: string } };
 type Status = { tradingOpen: boolean };
@@ -48,7 +48,9 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
         companies: [],
         lastPrice: () => undefined,
         isTradingOpen: () => false,
+        resting: () => [],
       }),
+      bank: bankFor(market),
       market: { isOpen: false },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

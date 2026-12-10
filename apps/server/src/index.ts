@@ -15,6 +15,7 @@ import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
+import { RequestMemory } from "./services/requestMemory.js";
 import { WriteQueue } from "./services/writeQueue.js";
 import { createSocketServer } from "./ws/index.js";
 
@@ -51,6 +52,7 @@ async function bootstrap(): Promise<void> {
     priceOf: (stockId) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0,
     resting: () => orders.resting(),
     isBot: () => false,
+    requests: new RequestMemory(),
   });
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
     assertTradable: () => undefined,
@@ -72,9 +74,12 @@ async function bootstrap(): Promise<void> {
     companies,
     lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
     isTradingOpen: () => market.isOpen,
+    resting: () => orders.resting(),
   });
   // Enough rows to remember the latest requests, of which the latest items are kept.
   feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
+  // A retried interest request is answered, not charged again, also after a restart.
+  bank.loadInterest(await feedRepo.findAnswers("interest", REMEMBERED_REQUESTS));
 
   const auth = new AuthService({
     entities,
@@ -89,7 +94,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, market });
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");

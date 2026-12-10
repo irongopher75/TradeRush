@@ -88,3 +88,19 @@ export async function findRecent(limit: number): Promise<{ item: FeedItem; answe
     return requestId === undefined ? { item } : { item, answer: { requestId, credits, preview } };
   });
 }
+
+/** The latest `limit` answers to requests that made a ledger event of this type, oldest first. */
+export async function findAnswers(
+  type: LedgerEventType,
+  limit: number,
+): Promise<{ requestId: string; answer: object }[]> {
+  const rows = await prisma.eventLog.findMany({
+    where: { type },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
+  });
+  return rows.reverse().flatMap(({ payload }) => {
+    const { requestId, ...answer } = payload as Record<string, unknown>;
+    return typeof requestId === "string" ? [{ requestId, answer }] : [];
+  });
+}

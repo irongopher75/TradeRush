@@ -2,16 +2,19 @@ import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
 import type { TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
+import type { BankService } from "../services/bankService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { OrderService } from "../services/orderService.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
+import { registerLoanHandlers } from "./handlers/loans.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
 import type { MarketServer } from "./types.js";
 
 export interface WsDeps {
   orders: OrderService;
   feed: FeedService;
+  bank: BankService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };
@@ -78,6 +81,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     });
 
     registerOrderHandlers(io, socket, deps);
+    registerLoanHandlers(io, socket, deps);
   });
 
   return io;
