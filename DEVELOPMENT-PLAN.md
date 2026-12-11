@@ -11,10 +11,9 @@ the merge. Do not start a phase while an earlier one is half finished.
 
 ## Before Phase 7: finish Phase 6
 
-1. Push the audit fix (`48a207f`) and mark the phase ready again.
-2. Gemini re-audits.
-3. Owner confirms, then the coordinator merges it into `main`.
-4. Redeploy the server and web app and check both.
+1. Gemini re-audits (the fix, `48a207f`, is pushed).
+2. Owner confirms, then the coordinator merges it into `main`.
+3. Redeploy the server and web app and check both.
 
 ## Phase 7: mergers and demerges
 

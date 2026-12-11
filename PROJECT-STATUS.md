@@ -29,8 +29,8 @@ feature count.
 Phase 6 lives on the branch `phase-6-margin-shorting-circuit-breakers-bot-tra`.
 
 The audit (11 December) found three display faults: an empty margin-call message, profit shown on a
-short sale, and a negative "Shares free". All three are fixed in commit `48a207f`. That commit has
-not been pushed or re-audited yet.
+short sale, and a negative "Shares free". All three are fixed in commit `48a207f`. The branch is
+pushed and waiting for the second audit.
 
 ## Read first
 
