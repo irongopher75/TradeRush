@@ -210,6 +210,19 @@ export async function setMargin(args: string[]): Promise<void> {
   await confirmAndSend(url, token, "admin:margin", { requestId: randomUUID(), on }, shown);
 }
 
+/** bots:set: `on|off`. */
+export async function setBots(args: string[]): Promise<void> {
+  const [word, ...extra] = args;
+  if ((word !== "on" && word !== "off") || extra.length > 0) throw new Error("Usage: pnpm bots:set on|off");
+  const { url, token } = await authenticate();
+  const on = word === "on";
+  const shown = on
+    ? "Market bots: ON — both trade again through the same order path as teams."
+    : "Market bots: OFF — both stop trading and their waiting orders are cancelled.";
+  const payload: BotsPayload = { requestId: randomUUID(), on };
+  await confirmAndSend(url, token, "admin:bots", payload, shown);
+}
+
 /** `SYM` or `all`, checked against the server's companies before anything is sent. */
 async function target(url: string, token: string, symbol: string): Promise<{ stockId?: string; what: string }> {
   if (symbol.toLowerCase() === "all") return { what: "all companies" };

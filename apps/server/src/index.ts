@@ -8,9 +8,11 @@ import * as feedRepo from "./db/repositories/feedRepo.js";
 import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
-import { broadcastMarketStatus } from "./realtime/broadcast.js";
+import { BOT_TICK_MS } from "./config/constants.js";
+import { broadcastFeedItem, broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
+import { BotService } from "./services/botService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { HaltService } from "./services/haltService.js";
@@ -48,13 +50,13 @@ async function bootstrap(): Promise<void> {
   const companies = await stockRepo.findAll();
   const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
   const priceOf = (stockId: string) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0;
-  // The bank reads prices, resting orders and calls from `orders` and `calls` only once all are built.
+  // The bank reads prices, resting orders, calls and bots from `orders`, `calls` and `bots` only once all are built.
   const bank: BankService = new BankService({
     entities,
     writes,
     priceOf,
     resting: () => orders.resting(),
-    isBot: () => false,
+    isBot: (entityId) => bots.isBot(entityId),
     inCall: (entityId) => calls.inCall(entityId),
     requests: new RequestMemory(),
   });
@@ -109,6 +111,18 @@ async function bootstrap(): Promise<void> {
     bank.loadLoans(type, await feedRepo.findAnswers(type, REMEMBERED_REQUESTS));
   }
 
+  // Bot rows loaded above are the bots: none is created again after a restart.
+  const bots: BotService = new BotService({
+    orders,
+    entities,
+    feed,
+    companies,
+    priceOf,
+    writes,
+    requests: new RequestMemory(),
+  });
+  bots.restore((await feedRepo.findLatest("bots_switch"))?.on !== false);
+
   const auth = new AuthService({
     entities,
     secret: env.jwtSecret,
@@ -122,11 +136,31 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, market });
+
+  // The bots' rows are created (once, awaited) before they tick; a failed creation is tried again.
+  let stopBots: () => void = () => undefined;
+  let botsRetry: NodeJS.Timeout | undefined;
+  let botsStopped = false;
+  const startBots = (): void => {
+    bots
+      .ensureCreated()
+      .then((notice) => {
+        if (botsStopped) return;
+        if (notice) broadcastFeedItem(io, notice);
+        stopBots = bots.start();
+      })
+      .catch((error: unknown) => {
+        console.error("Creating the market bots failed, trying again:", error);
+        if (!botsStopped) botsRetry = setTimeout(startBots, BOT_TICK_MS);
+      });
+  };
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");
+    startBots();
   });
+  if (market.isOpen) startBots();
 
   // Booted: every ledger is loaded, so the first check sees each team as saved.
   const stopCalls = calls.start();
@@ -145,6 +179,10 @@ async function bootstrap(): Promise<void> {
     // No forced order may be placed after this: each would be a write the drain below might miss.
     stopCalls();
     halts.stop();
+    // No bot order either.
+    botsStopped = true;
+    clearTimeout(botsRetry);
+    stopBots();
     // Disconnects every client and closes the HTTP server, so no order can arrive after this.
     io.close().catch((error: unknown) => console.error("Closing connections failed:", error));
     const lost = await writes.drain(SHUTDOWN_DRAIN_MS);

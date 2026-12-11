@@ -23,7 +23,8 @@
     "margin:set": "tsx src/scripts/marginSet.ts",
     "market:halt": "tsx src/scripts/marketHalt.ts",
     "market:resume": "tsx src/scripts/marketResume.ts",
-    "bank:interest": "tsx src/scripts/bankInterest.ts"
+    "bank:interest": "tsx src/scripts/bankInterest.ts",
+    "bots:set": "tsx src/scripts/botsSet.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",

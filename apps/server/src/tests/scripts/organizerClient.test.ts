@@ -7,12 +7,14 @@ import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { chargeInterest, haltMarket, login, resumeMarket, runTool, send, setMargin } from "../../scripts/organizerClient.js";
+import { chargeInterest, haltMarket, login, resumeMarket, runTool, send, setBots, setMargin } from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
+import { BotService } from "../../services/botService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { AuthError, signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
+import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -42,6 +44,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   const packets: { event: string; payload: Record<string, unknown> }[] = [];
   let bank: BankService;
   let halts: HaltService;
+  let bots: BotService;
 
   beforeAll(async () => {
     market = await createMarket([{ name: "alice", cash: 1000, shares: 0 }], () => true, saveWrite.save);
@@ -80,6 +83,12 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
     };
     bank = bankFor(market);
     halts = haltsFor(market, feed);
+    // Never created here: only the switch is exercised, with ids no real bot has.
+    bots = new BotService({
+      orders: market.orders, entities: market.entities, feed, companies: [company],
+      priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
+      ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
+    });
     httpServer = createServer(app);
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -87,6 +96,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       bank,
       calls: callsFor(market),
       halts,
+      bots,
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
       corsOrigin: "*",
@@ -281,6 +291,31 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       await expect(run(() => resumeMarket(["XYZ"]))).rejects.toThrow('No company has the symbol "XYZ".');
       await expect(run(() => resumeMarket([]))).rejects.toThrow("Usage: pnpm market:resume <SYM|all>");
       expect(packets).toEqual([]);
+    });
+
+    it("bots:set off shows what it will do, asks, and sends one request id, reused on a retry; on turns them back on", async () => {
+      const { printed, sent } = await run(() => setBots(["off"]), { drop: 1 });
+
+      expect(printed).toEqual([
+        "Market bots: OFF — both stop trading and their waiting orders are cancelled.",
+        "The market bots are off.",
+      ]);
+      expect(sent).toEqual([1, 2].map(() => ({ event: "admin:bots", payload: { requestId: sent[0]!.payload.requestId, on: false } })));
+      expect(bots.on).toBe(false);
+
+      expect((await run(() => setBots(["on"]))).printed).toEqual([
+        "Market bots: ON — both trade again through the same order path as teams.",
+        "The market bots are on.",
+      ]);
+      expect(bots.on).toBe(true);
+    });
+
+    it("bots:set refuses a wrong word, and sends nothing when not confirmed", async () => {
+      await expect(run(() => setBots(["maybe"]))).rejects.toThrow("Usage: pnpm bots:set on|off");
+      await expect(run(() => setBots(["off", "now"]))).rejects.toThrow("Usage: pnpm bots:set on|off");
+      await expect(run(() => setBots(["off"]), { yes: false })).rejects.toThrow("Not sent.");
+      expect(packets).toEqual([]);
+      expect(bots.on).toBe(true);
     });
 
     it("bank:interest previews, then charges only once INTEREST is typed, with one request id throughout", async () => {

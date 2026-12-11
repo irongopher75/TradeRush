@@ -3,6 +3,7 @@ import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected, isRecord } from "../../domain/market/news.js";
 import { broadcastDividend, broadcastEntityUpdate, broadcastFeedItem, broadcastPortfolios } from "../../realtime/broadcast.js";
 import type { BankService } from "../../services/bankService.js";
+import type { BotService } from "../../services/botService.js";
 import type { FeedService } from "../../services/feedService.js";
 import type { HaltService } from "../../services/haltService.js";
 import type { OrderService } from "../../services/orderService.js";
@@ -18,7 +19,7 @@ const INTEREST_FAILED = "The interest could not be confirmed. Check debts before
 export function registerAdminHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService },
+  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService; bots?: BotService },
 ): void {
   /**
    * Runs an organizer request and answers it. Only a FeedRejected or OrderRejected message reaches
@@ -70,6 +71,9 @@ export function registerAdminHandlers(
   );
   // Each halt and resume reaches every screen through HaltService.onChange (ws/index.ts).
   socket.on("admin:halt", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: deps.halts.halt(payload).done })));
+  // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
+  const { bots } = deps;
+  if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {
       const { charges, preview, fresh } = deps.bank.interest(payload);

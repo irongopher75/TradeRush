@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma } from "../client.js";
 import type { Entity } from "../../domain/entities/entity.js";
 
@@ -22,6 +23,29 @@ export async function create(id: string, name: string, startingCash: number): Pr
     include: { positions: true },
   });
   return toDomainEntity(row);
+}
+
+/**
+ * Creates entities with fixed ids and their positions in one transaction, skipping any row that is
+ * already there, so a repeat (a restart, a second call) changes nothing. True only if the entities
+ * were created now.
+ */
+export async function createFixed(
+  entities: { id: string; name: string; cash: number; positions: { stockId: string; quantity: number; averageCost: number }[] }[],
+): Promise<boolean> {
+  const counts = await prisma.$transaction([
+    ...entities.map(({ id, name, cash }) => prisma.$executeRaw`
+      INSERT INTO "Entity" ("id", "name", "cash", "debt") VALUES (${id}, ${name}, ${cash}, 0)
+      ON CONFLICT ("id") DO NOTHING`),
+    ...entities.flatMap(({ id, positions }) =>
+      positions.map(({ stockId, quantity, averageCost }) => prisma.$executeRaw`
+        INSERT INTO "Position" ("id", "entityId", "stockId", "quantity", "averageCost")
+        VALUES (${randomUUID()}, ${id}, ${stockId}, ${quantity}, ${averageCost})
+        ON CONFLICT ("entityId", "stockId") DO NOTHING`),
+    ),
+  ]);
+  // The first counts are the entities' inserts, 1 each when created now.
+  return counts.slice(0, entities.length).every((count) => count === 1);
 }
 
 export async function loadAll(): Promise<Entity[]> {

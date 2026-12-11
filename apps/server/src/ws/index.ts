@@ -3,6 +3,7 @@ import { Server } from "socket.io";
 import type { TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
+import type { BotService } from "../services/botService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { HaltService } from "../services/haltService.js";
 import type { MarginCallService } from "../services/marginCallService.js";
@@ -25,6 +26,8 @@ export interface WsDeps {
   bank: BankService;
   calls: MarginCallService;
   halts: HaltService;
+  /** The market bots' switch (`admin:bots`); absent where a test does not use it, which then gets no answer. */
+  bots?: BotService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };

@@ -9,8 +9,10 @@ import * as feedRepo from "../../db/repositories/feedRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { signToken, verifyToken } from "../../services/authService.js";
 import type { BankService } from "../../services/bankService.js";
+import { BotService } from "../../services/botService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
 import type { HaltService } from "../../services/haltService.js";
+import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -31,6 +33,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   let feedDeps: ConstructorParameters<typeof FeedService>[0];
   let bank: BankService;
   let halts: HaltService;
+  let bots: BotService;
   const sockets: ClientSocket[] = [];
   const posted = new Set<string>();
   /** Saving waits for this while it is set. */
@@ -74,6 +77,12 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
     feed = new FeedService(feedDeps);
     bank = bankFor(market);
     halts = haltsFor(market, feed);
+    // Never created here: only the switch is exercised, with ids no real bot has.
+    bots = new BotService({
+      orders: market.orders, entities: market.entities, feed, companies: [company],
+      priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
+      ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
+    });
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -81,6 +90,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       bank,
       calls: callsFor(market),
       halts,
+      bots,
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -432,10 +442,24 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       expect(market!.entities.get(market!.ids.alice!).debt).toBe(306);
     });
 
+    it("turns the bots off and on, answering a repeated request once with the first answer", async () => {
+      const organizer = await connect(adminToken());
+      const off = { requestId: randomUUID(), on: false };
+
+      expect(await send(organizer.socket, "admin:bots", off)).toEqual({ ok: true, done: "The market bots are off." });
+      expect(bots.on).toBe(false);
+      expect(await send(organizer.socket, "admin:bots", { requestId: randomUUID(), on: true })).toEqual({ ok: true, done: "The market bots are on." });
+      expect(await send(organizer.socket, "admin:bots", off)).toEqual({ ok: true, done: "The market bots are off." });
+      expect(bots.on).toBe(true);
+      expect(await send(organizer.socket, "admin:bots", { requestId: randomUUID(), on: "no" })).toEqual({
+        ok: false, error: "Say whether the market bots are on or off.",
+      });
+    });
+
     it("refuses an unexpected failure with a message that never invites a blind retry", async () => {
       const organizer = await connect(adminToken());
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-      for (const [method, target] of [["setMargin", bank], ["interest", bank], ["halt", halts]] as const) {
+      for (const [method, target] of [["setMargin", bank], ["interest", bank], ["halt", halts], ["setOn", bots]] as const) {
         vi.spyOn(target as unknown as Record<string, () => never>, method).mockImplementationOnce(() => {
           throw new Error("bug");
         });
@@ -450,21 +474,25 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       expect(await send(organizer.socket, "admin:halt", { requestId: randomUUID(), action: "halt" })).toEqual({
         ok: false, error: "The change could not be confirmed. Check the market before trying again.",
       });
-      expect(logged).toHaveBeenCalledTimes(3);
+      expect(await send(organizer.socket, "admin:bots", { requestId: randomUUID(), on: false })).toEqual({
+        ok: false, error: "The change could not be confirmed. Check the market before trying again.",
+      });
+      expect(logged).toHaveBeenCalledTimes(4);
       vi.restoreAllMocks();
     });
 
     it("does nothing for a participant's token", async () => {
       const { socket } = await team("bob");
-      const before = { on: bank.marginOn, halts: halts.snapshot().halts, ledger: market!.entities.all() };
+      const before = { on: bank.marginOn, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() };
       for (const [event, payload] of [
         ["admin:margin", { requestId: randomUUID(), on: true }],
+        ["admin:bots", { requestId: randomUUID(), on: false }],
         ["admin:halt", { requestId: randomUUID(), action: "halt" }],
         ["admin:interest", { requestId: randomUUID() }],
       ] as const) {
         expect(await socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true)).toBe(true);
       }
-      expect({ on: bank.marginOn, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
+      expect({ on: bank.marginOn, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
     });
   });
 });
