@@ -124,22 +124,25 @@ event.
 | Longest timed manual halt | 180 minutes | `MANUAL_HALT_MAX_MINUTES` (shared) |
 | Bot capital | each bot gets (teams / 10) times a team's start in cash and shares | `BOT_TEAMS_PER_START` (server) |
 | Bot pace | one decision per bot every 5 seconds | `BOT_TICK_MS` (server) |
-| Bot order size | at most 0.5% of its capital, or one share if that is more | `BOT_ORDER_SHARE` (server) |
+| Bot order size | at most 0.5% of its capital, or one share if that is more, and never more than its free cash or shares | `BOT_ORDER_SHARE` (server) |
 
 - A sale of more shares than a team holds is a short sale: held shares are sold first and the excess
   is short.
 - A margin call repays debt from cash first, then buys back shorts and sells the largest holdings,
   using ordinary market orders. A halted company waits until it resumes.
 - The two market bots, Momentum and Contrarian, trade through the same orders as teams. They cannot
-  borrow or sell short, and a notice in the feed tells participants about them. Their rows are
-  `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot" are
-  refused.
+  borrow or sell short, never trade a halted company or a closed market, and have no login. A notice
+  in the feed tells participants about them, posted once when they are created. Their rows are
+  `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
+  case, are refused.
 
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
 - The bots are created once, the first time the server sees the market open, and their capital is
-  sized from the number of teams registered then. With no teams they are not created.
+  sized from the number of teams registered then. With no teams they are not created. A restart
+  keeps them as they are and never creates them again. If creating them fails, the server logs it
+  and tries again every 5 seconds.
 - Halts are memory only: a restart resumes trading.
 - Logins last 4 hours. Anyone who registered earlier than that has to log in again.
 - Run the server in the same region as the database. Orders are confirmed at once and saved just
