@@ -20,17 +20,14 @@ feature count.
 | 3 | Realtime and persistence | Merged (audit fixes merged as well) |
 | 4 | Participant web app | Audit passed, merged |
 | 5 | News, rumours, dividends | Audit passed, merged |
-| 6 | Margin, shorting, circuit breakers, bots | **Audit failed once; fixes made, to be re-audited. Not in `main`.** |
+| 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
 | 7 | Mergers and demerges | Not started |
 | 8 | Organizer panels and big screen | Not started |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
 
-Phase 6 lives on the branch `phase-6-margin-shorting-circuit-breakers-bot-tra`.
-
-The audit (11 December) found three display faults: an empty margin-call message, profit shown on a
-short sale, and a negative "Shares free". All three are fixed in commit `48a207f`. The branch is
-pushed and waiting for the second audit.
+The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
+short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
 
 ## Read first
 

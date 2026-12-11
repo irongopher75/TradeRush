@@ -9,11 +9,10 @@ file and `CLAUDE.md` disagree, `CLAUDE.md` wins.
 Rules for every phase: tests first, the verify step passes, Gemini audits it, and the owner confirms
 the merge. Do not start a phase while an earlier one is half finished.
 
-## Before Phase 7: finish Phase 6
+## Before Phase 7
 
-1. Gemini re-audits (the fix, `48a207f`, is pushed).
-2. Owner confirms, then the coordinator merges it into `main`.
-3. Redeploy the server and web app and check both.
+Phase 6 is merged. Redeploy the server (Render does not deploy by itself) and the web app, and
+check that both run the same version.
 
 ## Phase 7: mergers and demerges
 
