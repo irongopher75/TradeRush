@@ -7,7 +7,7 @@ import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { chargeInterest, haltMarket, login, resumeMarket, runTool, send, setBots, setMargin } from "../../scripts/organizerClient.js";
+import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setMargin } from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
@@ -316,6 +316,19 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       await expect(run(() => setBots(["off"]), { yes: false })).rejects.toThrow("Not sent.");
       expect(packets).toEqual([]);
       expect(bots.on).toBe(true);
+    });
+
+    it("dividend:pay shows the charge to shorts with one rupee sign, and pays nothing unless the symbol is typed", async () => {
+      const alice = market!.ids.alice!;
+      const before = market!.entities.get(alice);
+      market!.entities.commit([{ ...before, holdings: { [market!.stockId]: -5 } }]);
+      try {
+        await expect(run(() => payDividend(["TEST", "2"]), { typed: "no" })).rejects.toThrow("Not sent.");
+        expect(printed).toContain("Shorts:     1, charged ₹10.00");
+        expect(packets.map((packet) => packet.payload.preview)).toEqual([true]);
+      } finally {
+        market!.entities.commit([before]);
+      }
     });
 
     it("bank:interest previews, then charges only once INTEREST is typed, with one request id throughout", async () => {

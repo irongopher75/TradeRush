@@ -181,7 +181,7 @@ export async function payDividend(args: string[]): Promise<void> {
   console.log(`Holders:    ${holders}`);
   console.log(`Total paid: ${money(total)}`);
   // Short positions pay the dividend: from free cash, the rest added to their debt.
-  if (shorts > 0) console.log(`Shorts:     ${shorts}, charged ₹${money(charged)}`);
+  if (shorts > 0) console.log(`Shorts:     ${shorts}, charged ${money(charged)}`);
   console.log("This pays real simulated cash and cannot be undone.");
   if ((await ask(`Type ${company.symbol} to pay: `)).trim() !== company.symbol) throw new Error("Not sent.");
   report(await send(url, token, "admin:dividend", payload), `Paid ${money(perShare)} per share to ${holders} holders (${money(total)}).`);
