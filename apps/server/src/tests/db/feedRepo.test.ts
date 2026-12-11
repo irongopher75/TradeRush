@@ -177,6 +177,16 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
       expect(await ledgerOf(a.id)).toEqual({ cash: 0, debt: 15 });
     });
 
+    it("finds the payload of the newest row of one type", async () => {
+      const at = Date.now() + 240_000;
+      const [older, newer] = [true, false].map((on, n) => ({ ...event({ on }), type: "margin_switch" as const, postedAt: at + n }));
+      // Saved newest first, so the answer cannot be the order of saving.
+      await feedRepo.saveFeed({ item: newer!, credits: [], answer: { requestId: "switch-b" } });
+      await feedRepo.saveFeed({ item: older!, credits: [], answer: { requestId: "switch-a" } });
+
+      expect(await feedRepo.findLatest("margin_switch")).toEqual({ on: false, requestId: "switch-b" });
+    });
+
     it("finds the answers of one type, oldest first, skipping rows saved without one", async () => {
       const at = Date.now() + 180_000;
       const charged = [1, 2].map((n) => ({ ...event({ total: n, debtors: 1 }), type: "interest" as const, postedAt: at + n }));

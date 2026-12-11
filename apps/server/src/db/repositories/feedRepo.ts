@@ -104,3 +104,9 @@ export async function findAnswers(
     return typeof requestId === "string" ? [{ requestId, answer }] : [];
   });
 }
+
+/** The payload of the newest row of this type, or null when there is none. */
+export async function findLatest(type: LedgerEventType): Promise<Record<string, unknown> | null> {
+  const row = await prisma.eventLog.findFirst({ where: { type }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });
+  return row ? (row.payload as Record<string, unknown>) : null;
+}

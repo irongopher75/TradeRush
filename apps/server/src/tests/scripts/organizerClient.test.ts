@@ -1,18 +1,24 @@
 import { createServer } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { login, send } from "../../scripts/organizerClient.js";
+import { chargeInterest, haltMarket, login, resumeMarket, runTool, send, setMargin } from "../../scripts/organizerClient.js";
+import { ask, confirm } from "../../scripts/prompt.js";
+import type { BankService } from "../../services/bankService.js";
+import type { HaltService } from "../../services/haltService.js";
 import { AuthError, signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+
+// The tools ask on the terminal; here the test answers.
+vi.mock("../../scripts/prompt.js", () => ({ ask: vi.fn(), confirm: vi.fn() }));
 
 const SECRET = "test-secret";
 const PASSPHRASE = "a long enough passphrase";
@@ -32,6 +38,10 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   /** How many of the next answers the server swallows, so the client hears nothing. */
   let dropAnswers = 0;
   const requestIds: string[] = [];
+  /** Every organizer request the server received, answered or not. */
+  const packets: { event: string; payload: Record<string, unknown> }[] = [];
+  let bank: BankService;
+  let halts: HaltService;
 
   beforeAll(async () => {
     market = await createMarket([{ name: "alice", cash: 1000, shares: 0 }], () => true, saveWrite.save);
@@ -62,13 +72,21 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       listCompanies: async () => [company],
       corsOrigin: "*",
     });
+    // Every row the tools make is deleted afterwards.
+    const push = market.writes.push.bind(market.writes);
+    market.writes.push = (entry, keys) => {
+      if ("feed" in entry) posted.add(entry.feed.item.id);
+      push(entry, keys);
+    };
+    bank = bankFor(market);
+    halts = haltsFor(market, feed);
     httpServer = createServer(app);
     io = createSocketServer(httpServer, {
       orders: market.orders,
       feed,
-      bank: bankFor(market),
+      bank,
       calls: callsFor(market),
-      halts: haltsFor(market),
+      halts,
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
       corsOrigin: "*",
@@ -78,6 +96,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       socket.use((packet, next) => {
         const payload = packet[1] as { requestId?: string } | undefined;
         if (payload?.requestId) requestIds.push(payload.requestId);
+        if (payload?.requestId) packets.push({ event: packet[0], payload: payload as Record<string, unknown> });
         const ack = packet[2];
         if (typeof ack === "function" && dropAnswers > 0) {
           dropAnswers -= 1;
@@ -95,6 +114,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   }, NETWORK_TIMEOUT_MS);
 
   afterAll(async () => {
+    halts?.stop();
     observer?.disconnect();
     io?.close();
     httpServer?.close();
@@ -164,5 +184,121 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
 
   it("throws the server's refusal when the token is not accepted", async () => {
     await expect(send(url, "not a token", "admin:news", payload(), FAST)).rejects.toThrow("Log in again");
+  });
+
+  describe("tools", () => {
+    let printed: string[];
+    const env = { ...process.env };
+
+    beforeAll(() => {
+      Object.assign(process.env, { SERVER_URL: url, ORGANIZER_NAME: "Org", ORGANIZER_PASSPHRASE: PASSPHRASE });
+    });
+    afterAll(() => {
+      for (const key of ["SERVER_URL", "ORGANIZER_NAME", "ORGANIZER_PASSPHRASE"]) {
+        if (env[key] === undefined) delete process.env[key];
+        else process.env[key] = env[key];
+      }
+    });
+
+    /** Runs a tool with `answers` typed at its prompts; returns what it printed and what it sent. */
+    async function run(tool: () => Promise<void>, { yes = true, typed = "", drop = 0 } = {}) {
+      vi.mocked(confirm).mockResolvedValue(yes);
+      vi.mocked(ask).mockResolvedValue(typed);
+      printed = [];
+      const log = vi.spyOn(console, "log").mockImplementation((line: string) => void printed.push(line));
+      packets.length = 0;
+      dropAnswers = drop;
+      try {
+        await tool();
+      } finally {
+        log.mockRestore();
+        dropAnswers = 0;
+      }
+      return { printed, sent: [...packets] };
+    }
+
+    it("margin:set on shows what it will do, asks, and sends one request id, reused on a retry", async () => {
+      const { printed, sent } = await run(() => setMargin(["on"]), { drop: 1 });
+
+      expect(printed).toEqual([
+        "Margin trading: ON — teams may borrow up to ₹1,00,000 and short up to ₹50,000.",
+        "Margin trading is on.",
+      ]);
+      expect(sent).toEqual([1, 2].map(() => ({ event: "admin:margin", payload: { requestId: sent[0]!.payload.requestId, on: true } })));
+      expect(bank.marginOn).toBe(true);
+
+      await run(() => setMargin(["off"]));
+      expect(bank.marginOn).toBe(false);
+    });
+
+    it("margin:set sends nothing when not confirmed", async () => {
+      await expect(run(() => setMargin(["on"]), { yes: false })).rejects.toThrow("Not sent.");
+      expect(packets).toEqual([]);
+      expect(bank.marginOn).toBe(false);
+    });
+
+    it("a wrong on|off word prints the usage and exits non-zero, sending nothing", async () => {
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      await run(() => runTool(() => setMargin(["maybe"])));
+
+      expect(errors).toHaveBeenCalledWith("Usage: pnpm margin:set on|off");
+      expect(process.exitCode).toBe(1);
+      expect(packets).toEqual([]);
+      process.exitCode = 0;
+      errors.mockRestore();
+    });
+
+    it("market:halt and market:resume send what they show, for one company and for all", async () => {
+      const stockId = market!.stockId;
+      const halt = await run(() => haltMarket(["test", "5"]));
+      expect(halt.printed).toEqual(["Halt TEST (Test stock) for 5 minutes.", "Halted TEST (Test stock) for 5 minutes."]);
+      expect(halt.sent).toEqual([{ event: "admin:halt", payload: { requestId: expect.any(String), action: "halt", stockId, minutes: 5 } }]);
+
+      const resume = await run(() => resumeMarket(["TEST"]));
+      expect(resume.printed).toEqual(["Resume TEST (Test stock).", "Resumed TEST (Test stock)."]);
+      expect(resume.sent).toEqual([{ event: "admin:halt", payload: { requestId: expect.any(String), action: "resume", stockId } }]);
+
+      const all = await run(() => haltMarket(["all"]), { drop: 1 });
+      expect(all.printed).toEqual(["Halt all companies until resumed.", "Halted all companies until resumed."]);
+      expect(all.sent.map((packet) => packet.payload)).toEqual([1, 2].map(() => ({ requestId: all.sent[0]!.payload.requestId, action: "halt" })));
+
+      expect((await run(() => resumeMarket(["all"]))).printed).toEqual(["Resume all companies.", "Resumed all companies."]);
+      expect(halts.snapshot().halts).toEqual([]);
+    });
+
+    it.each([
+      [["XYZ"], 'No company has the symbol "XYZ".'],
+      [[], "Usage: pnpm market:halt <SYM|all> [minutes]"],
+      [["TEST", "1.5"], "Usage: pnpm market:halt <SYM|all> [minutes]"],
+      [["TEST", "0"], "Usage: pnpm market:halt <SYM|all> [minutes]"],
+      [["TEST", "181"], "Usage: pnpm market:halt <SYM|all> [minutes]"],
+    ])("market:halt %j refuses before sending anything", async (args, message) => {
+      await expect(run(() => haltMarket(args))).rejects.toThrow(message);
+      expect(packets).toEqual([]);
+    });
+
+    it("market:resume refuses an unknown symbol or a missing one before sending anything", async () => {
+      await expect(run(() => resumeMarket(["XYZ"]))).rejects.toThrow('No company has the symbol "XYZ".');
+      await expect(run(() => resumeMarket([]))).rejects.toThrow("Usage: pnpm market:resume <SYM|all>");
+      expect(packets).toEqual([]);
+    });
+
+    it("bank:interest previews, then charges only once INTEREST is typed, with one request id throughout", async () => {
+      const alice = market!.ids.alice!;
+      market!.entities.commit([{ ...market!.entities.get(alice), debt: 100 }]);
+
+      await expect(run(() => chargeInterest([]), { typed: "yes" })).rejects.toThrow("Not sent.");
+      expect(printed).toContain("Debtors: 1, interest ₹2.00 (2%)");
+      expect(packets.map((packet) => packet.payload.preview)).toEqual([true]);
+      expect(market!.entities.get(alice).debt).toBe(100);
+
+      const { printed: shown, sent } = await run(() => chargeInterest([]), { typed: "INTEREST", drop: 1 });
+      expect(shown).toEqual(["Debtors: 1, interest ₹2.00 (2%)", "This adds to each team's debt and cannot be undone.", "Charged ₹2.00 interest (2%) to 1 team in debt."]);
+      const { requestId } = sent[0]!.payload;
+      // The preview's answer was lost and resent; the charge reuses the same id.
+      expect(sent.map((packet) => packet.payload)).toEqual([{ requestId, preview: true }, { requestId, preview: true }, { requestId }]);
+      expect(market!.entities.get(alice).debt).toBe(102);
+      await expect(run(() => chargeInterest(["now"]))).rejects.toThrow("Usage: pnpm bank:interest");
+    });
   });
 });

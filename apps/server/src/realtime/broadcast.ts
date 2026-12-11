@@ -44,6 +44,14 @@ export function broadcastMarginCall(io: MarketServer, orders: OrderService, enti
   broadcastEntityUpdate(io, orders, entityId);
 }
 
+/** Each connected team its own portfolio, after a change that touches every team (the margin switch). */
+export function broadcastPortfolios(io: MarketServer, orders: OrderService): void {
+  for (const socket of io.sockets.sockets.values()) {
+    const { entityId, role } = socket.data;
+    if (entityId && role !== "admin") socket.emit("portfolio:update", orders.portfolio(entityId));
+  }
+}
+
 export function broadcastMarketStatus(io: MarketServer, tradingOpen: boolean): void {
   io.emit("market:status", { tradingOpen });
 }

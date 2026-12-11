@@ -57,6 +57,25 @@ export class BankService {
     this.on = on;
   }
 
+  /**
+   * The organizer's switch: `{ requestId, on }`, saved as one margin_switch write (latest wins at
+   * boot). Throws FeedRejected. A repeated request id returns the first answer and changes nothing.
+   */
+  setMargin(payload: unknown): { done: string; fresh: boolean } {
+    return this.deps.requests.once("margin", payload, (requestId) => {
+      const { on } = payload as Record<string, unknown>;
+      if (typeof on !== "boolean") throw new FeedRejected("Say whether margin trading is on or off.");
+      this.on = on;
+      this.push("margin_switch", { on }, [], { requestId });
+      return { done: `Margin trading is ${on ? "on" : "off"}.` };
+    });
+  }
+
+  /** At boot: the payload of the latest margin_switch row; none means off. */
+  restoreMargin(latest: Record<string, unknown> | null): void {
+    this.on = latest?.on === true;
+  }
+
   /** A bot never shorts. */
   shortPolicy(entityId: string): ShortPolicy {
     return { enabled: this.on && !this.deps.isBot(entityId), priceOf: this.deps.priceOf };

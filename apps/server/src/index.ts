@@ -90,6 +90,8 @@ async function bootstrap(): Promise<void> {
   // Enough rows to remember the latest requests, of which the latest items are kept.
   feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
   // A retried interest request is answered, not charged again, also after a restart.
+  // The organizer's latest switch, as it was before the restart.
+  bank.restoreMargin(await feedRepo.findLatest("margin_switch"));
   bank.loadInterest(await feedRepo.findAnswers("interest", REMEMBERED_REQUESTS));
   // Each window continues from the trades loaded above; a halt does not survive a restart.
   const halts = new HaltService({

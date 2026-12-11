@@ -66,6 +66,55 @@ describe("BankService margin switch and short policy", () => {
   });
 });
 
+describe("BankService margin switch from the organizer", () => {
+  it("turns margin on and off, each a write that keeps the request id, answering what it did", () => {
+    const { bank, pushed } = setup();
+
+    expect(bank.setMargin({ requestId: "m1", on: true })).toEqual({ done: "Margin trading is on.", fresh: true });
+    expect(bank.marginOn).toBe(true);
+    expect(bank.setMargin({ requestId: "m2", on: false })).toEqual({ done: "Margin trading is off.", fresh: true });
+    expect(bank.marginOn).toBe(false);
+    expect(pushed).toEqual(["m1", "m2"].map((requestId, n) => ({
+      entry: {
+        feed: {
+          item: { id: expect.any(String), type: "margin_switch", postedAt: expect.any(Number), details: { on: n === 0 } },
+          credits: [],
+          answer: { requestId },
+        },
+      },
+      keys: [],
+    })));
+  });
+
+  it("acts once for a repeated request id", () => {
+    const { bank, pushed } = setup();
+    bank.setMargin({ requestId: "m1", on: true });
+    bank.setMargin({ requestId: "m2", on: false });
+
+    expect(bank.setMargin({ requestId: "m1", on: true })).toEqual({ done: "Margin trading is on.", fresh: false });
+    expect(bank.marginOn).toBe(false);
+    expect(pushed).toHaveLength(2);
+  });
+
+  it.each([[{ requestId: "m1" }], [{ requestId: "m1", on: "on" }], [{ on: true }], [null]])("refuses %j, changing nothing", (payload) => {
+    const { bank, pushed } = setup();
+    expect(() => bank.setMargin(payload)).toThrow(FeedRejected);
+    expect(bank.marginOn).toBe(false);
+    expect(pushed).toEqual([]);
+  });
+
+  it.each([
+    ["the latest row says on", { on: true }, true],
+    ["the latest row says off", { on: false, requestId: "m" }, false],
+    ["there is no row", null, false],
+  ])("restores the switch at boot when %s", (_case, latest, on) => {
+    const { bank } = setup();
+    bank.setMarginOn(!on);
+    bank.restoreMargin(latest);
+    expect(bank.marginOn).toBe(on);
+  });
+});
+
 describe("BankService risk", () => {
   it("reports the switch, the ratio, what may still be borrowed and shorted, and the call", () => {
     const { bank } = setup({ inCall: ["team"] });

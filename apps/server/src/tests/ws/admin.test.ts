@@ -3,12 +3,14 @@ import type { Server as HttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
-import type { AdminResult, Company, DividendReceipt, FeedItem, PortfolioSnapshot } from "@trade-rush/shared";
+import { BORROW_CLOSED, type AdminResult, type Company, type DividendReceipt, type FeedItem, type HaltUpdate, type PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import * as feedRepo from "../../db/repositories/feedRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { signToken, verifyToken } from "../../services/authService.js";
+import type { BankService } from "../../services/bankService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
+import type { HaltService } from "../../services/haltService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -27,6 +29,8 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   let feed: FeedService;
   let feedDeps: ConstructorParameters<typeof FeedService>[0];
+  let bank: BankService;
+  let halts: HaltService;
   const sockets: ClientSocket[] = [];
   const posted = new Set<string>();
   /** Saving waits for this while it is set. */
@@ -43,7 +47,19 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
         await hold;
         return saveWrite.save(write);
       },
+      // As the server wires them: the bank's switch and risk, and the organizers' halts.
+      {
+        assertTradable: (stockId) => halts.assertTradable(stockId),
+        shortPolicy: (entityId) => bank.shortPolicy(entityId),
+        risk: (entity, resting) => bank.risk(entity, resting),
+      },
     );
+    // Every ledger row and feed item saved, whoever made it, is deleted afterwards.
+    const push = market.writes.push.bind(market.writes);
+    market.writes.push = (entry, keys) => {
+      if ("feed" in entry) posted.add(entry.feed.item.id);
+      push(entry, keys);
+    };
     const company: Company = {
       id: market.stockId, symbol: "TEST", name: "Test stock", sector: "Test", risk: "low", profile: "Test", openingPrice: 100,
     };
@@ -56,13 +72,15 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       resting: () => market!.orders.resting(),
     };
     feed = new FeedService(feedDeps);
+    bank = bankFor(market);
+    halts = haltsFor(market, feed);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
       feed,
-      bank: bankFor(market),
+      bank,
       calls: callsFor(market),
-      halts: haltsFor(market),
+      halts,
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -72,6 +90,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   }, NETWORK_TIMEOUT_MS);
 
   afterAll(async () => {
+    halts?.stop();
     sockets.forEach((socket) => socket.disconnect());
     io?.close();
     httpServer?.close();
@@ -319,6 +338,133 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       });
       expect(logged).toHaveBeenCalledTimes(1);
       vi.restoreAllMocks();
+    });
+  });
+
+  describe("margin, halts and interest", () => {
+    const team = async (name: string) => connect(participantToken(market!.ids[name]!));
+    const order = (socket: ClientSocket, side: string, quantity: number, price?: number) =>
+      socket.timeout(10_000).emitWithAck("order:submit", { stockId: market!.stockId, side, type: price === undefined ? "market" : "limit", price, quantity });
+    const loan = (socket: ClientSocket, event: string, amount: number) =>
+      socket.timeout(10_000).emitWithAck(event, { requestId: randomUUID(), amount });
+    /** The next portfolio this socket is sent that passes `test`. */
+    const portfolioWhere = (socket: ClientSocket, test: (p: PortfolioSnapshot) => boolean) =>
+      new Promise<PortfolioSnapshot>((resolve) => {
+        const check = (p: PortfolioSnapshot) => {
+          if (!test(p)) return;
+          socket.off("portfolio:update", check);
+          resolve(p);
+        };
+        socket.on("portfolio:update", check);
+      });
+
+    it("turns margin on for every team at once, so a short sale and a loan succeed", async () => {
+      const organizer = await connect(adminToken());
+      const alice = await team("alice");
+      const told = portfolioWhere(alice.socket, (p) => p.risk.marginOn);
+
+      expect(await send(organizer.socket, "admin:margin", { requestId: randomUUID(), on: true })).toEqual({ ok: true, done: "Margin trading is on." });
+      expect((await told).risk).toMatchObject({ marginOn: true, ratio: null });
+
+      // alice holds none: selling 2 is a short sale, filled by bob's buy.
+      expect(await order(alice.socket, "sell", 2, 100)).toMatchObject({ ok: true });
+      const bob = await team("bob");
+      expect(await order(bob.socket, "buy", 2, 100)).toMatchObject({ ok: true });
+      expect(await loan(alice.socket, "loan:borrow", 500)).toEqual({ ok: true, amount: 500 });
+      expect(market!.entities.get(market!.ids.alice!)).toMatchObject({ debt: 500, holdings: { [market!.stockId]: -2 } });
+    });
+
+    it("turned off, refuses new loans and short sales while repaying and covering still work", async () => {
+      const organizer = await connect(adminToken());
+      const alice = await team("alice");
+      const bob = await team("bob");
+      const told = portfolioWhere(alice.socket, (p) => !p.risk.marginOn);
+
+      expect(await send(organizer.socket, "admin:margin", { requestId: randomUUID(), on: false })).toEqual({ ok: true, done: "Margin trading is off." });
+      await told;
+
+      expect(await loan(alice.socket, "loan:borrow", 1)).toEqual({ ok: false, error: BORROW_CLOSED });
+      expect(await order(alice.socket, "sell", 1, 100)).toEqual({ ok: false, error: "You cannot sell 1 share: you have 0 free." });
+      expect(await loan(alice.socket, "loan:repay", 200)).toEqual({ ok: true, amount: 200 });
+      expect(await order(bob.socket, "sell", 2, 100)).toMatchObject({ ok: true });
+      expect(await order(alice.socket, "buy", 2)).toMatchObject({ ok: true });
+      expect(market!.entities.get(market!.ids.alice!)).toMatchObject({ debt: 300, holdings: { [market!.stockId]: 0 } });
+    });
+
+    it("halts and resumes one company and all, each answered with what was done", async () => {
+      const organizer = await connect(adminToken());
+      const alice = await team("alice");
+      const updates: HaltUpdate[] = [];
+      alice.socket.on("halt:update", (update: HaltUpdate) => updates.push(update));
+      const stockId = market!.stockId;
+      const halt = (payload: object) => send(organizer.socket, "admin:halt", { requestId: randomUUID(), ...payload });
+
+      expect(await halt({ action: "halt", stockId, minutes: 5 })).toEqual({ ok: true, done: "Halted TEST (Test stock) for 5 minutes." });
+      expect(await order(alice.socket, "buy", 1, 1)).toEqual({ ok: false, error: "Trading in Test stock is halted. It resumes in 300 seconds." });
+      expect(await halt({ action: "resume", stockId })).toEqual({ ok: true, done: "Resumed TEST (Test stock)." });
+      expect(await halt({ action: "halt" })).toEqual({ ok: true, done: "Halted all companies until resumed." });
+      expect(await order(alice.socket, "buy", 1, 1)).toEqual({
+        ok: false, error: "Trading in Test stock is halted by the organizers until they resume it.",
+      });
+      expect(await halt({ action: "resume" })).toEqual({ ok: true, done: "Resumed all companies." });
+      expect(await halt({ action: "halt", stockId, minutes: 0 })).toMatchObject({ ok: false, error: expect.stringContaining("minutes") });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+
+      expect(updates.map((update) => update.halt?.reason ?? null)).toEqual(["manual", null, "manual", null]);
+      expect(halts.snapshot().halts).toEqual([]);
+    });
+
+    it("previews interest without charging, then charges each debtor exactly once for a repeated request", async () => {
+      const organizer = await connect(adminToken());
+      const alice = await team("alice");
+      const requestId = randomUUID();
+
+      expect(await send(organizer.socket, "admin:interest", { requestId, preview: true })).toEqual({
+        ok: true, interest: { debtors: 1, total: 6 },
+      });
+      expect(market!.entities.get(market!.ids.alice!).debt).toBe(300);
+
+      const charged = portfolioWhere(alice.socket, (p) => p.debt === 306);
+      const first = await send(organizer.socket, "admin:interest", { requestId });
+      expect(first).toEqual({ ok: true, done: "Charged ₹6.00 interest (2%) to 1 team in debt." });
+      await charged;
+      expect(await send(organizer.socket, "admin:interest", { requestId })).toEqual(first);
+      expect(market!.entities.get(market!.ids.alice!).debt).toBe(306);
+    });
+
+    it("refuses an unexpected failure with a message that never invites a blind retry", async () => {
+      const organizer = await connect(adminToken());
+      const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      for (const [method, target] of [["setMargin", bank], ["interest", bank], ["halt", halts]] as const) {
+        vi.spyOn(target as unknown as Record<string, () => never>, method).mockImplementationOnce(() => {
+          throw new Error("bug");
+        });
+      }
+
+      expect(await send(organizer.socket, "admin:margin", { requestId: randomUUID(), on: true })).toEqual({
+        ok: false, error: "The change could not be confirmed. Check the market before trying again.",
+      });
+      expect(await send(organizer.socket, "admin:interest", { requestId: randomUUID() })).toEqual({
+        ok: false, error: "The interest could not be confirmed. Check debts before trying again.",
+      });
+      expect(await send(organizer.socket, "admin:halt", { requestId: randomUUID(), action: "halt" })).toEqual({
+        ok: false, error: "The change could not be confirmed. Check the market before trying again.",
+      });
+      expect(logged).toHaveBeenCalledTimes(3);
+      vi.restoreAllMocks();
+    });
+
+    it("does nothing for a participant's token", async () => {
+      const { socket } = await team("bob");
+      const before = { on: bank.marginOn, halts: halts.snapshot().halts, ledger: market!.entities.all() };
+      for (const [event, payload] of [
+        ["admin:margin", { requestId: randomUUID(), on: true }],
+        ["admin:halt", { requestId: randomUUID(), action: "halt" }],
+        ["admin:interest", { requestId: randomUUID() }],
+      ] as const) {
+        expect(await socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true)).toBe(true);
+      }
+      expect({ on: bank.marginOn, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
     });
   });
 });

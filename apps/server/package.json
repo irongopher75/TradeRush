@@ -19,7 +19,11 @@
     "organizer:create": "tsx src/scripts/organizerCreate.ts",
     "news:post": "tsx src/scripts/newsPost.ts",
     "rumour:post": "tsx src/scripts/rumourPost.ts",
-    "dividend:pay": "tsx src/scripts/dividendPay.ts"
+    "dividend:pay": "tsx src/scripts/dividendPay.ts",
+    "margin:set": "tsx src/scripts/marginSet.ts",
+    "market:halt": "tsx src/scripts/marketHalt.ts",
+    "market:resume": "tsx src/scripts/marketResume.ts",
+    "bank:interest": "tsx src/scripts/bankInterest.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",
