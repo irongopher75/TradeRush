@@ -357,6 +357,12 @@ describe("OrderTicket", () => {
     expect(review()).toHaveAccessibleDescription(alert);
   });
 
+  it("shows no shares free, not a negative number, while short", async () => {
+    setup({ portfolio: { ...portfolio, availableHoldings: { nexo: -10 } } });
+    await press("Sell");
+    expect(screen.getByText("Shares free").parentElement).toHaveTextContent("Shares free0");
+  });
+
   it.each([
     [{ nexo: 5 }, "You can sell up to 5 shares."],
     [{ nexo: 1 }, "You can sell up to 1 share."],

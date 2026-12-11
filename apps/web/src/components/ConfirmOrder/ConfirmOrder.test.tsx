@@ -180,6 +180,16 @@ describe("ConfirmOrder", () => {
     expect(confirm()).toBeEnabled();
   });
 
+  it.each([
+    ["from no shares", { nexo: 0 }],
+    ["past the shares held", { nexo: 1 }],
+    ["while already short", { nexo: -10 }],
+  ])("shows no average price or profit for a short sale %s", (_, availableHoldings) => {
+    setup({ draft: limitSell, portfolio: { ...portfolio, availableHoldings } });
+    expect(screen.queryByText("Average price paid")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Profit|Loss|Profit or loss)$/)).not.toBeInTheDocument();
+  });
+
   it("shows profit against average price on a sell", () => {
     setup({ draft: limitSell });
 

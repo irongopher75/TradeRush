@@ -71,6 +71,14 @@ describe("MarginCallNotice", () => {
     );
   });
 
+  it.each([
+    [false, "Margin call: nothing could be sold or repaid yet. Ratio 1.41× → 1.76×."],
+    [true, "Margin call over: nothing was sold or repaid. Ratio 1.41× → 1.76×."],
+  ])("writes a whole sentence when nothing was done (finished: %s)", (finished, text) => {
+    setup({ repaid: 0, sold: [], covered: [], finished });
+    expect(screen.getByRole("alert")).toHaveTextContent(text);
+  });
+
   it("is dismissed by its id, without taking the focus on arrival", async () => {
     const { onDismiss } = setup();
     expect(document.activeElement).toBe(document.body);

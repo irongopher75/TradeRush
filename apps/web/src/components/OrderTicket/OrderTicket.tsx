@@ -175,7 +175,7 @@ function Ticket({
   const free =
     side === "buy"
       ? portfolio && formatMoney(portfolio.availableCash)
-      : portfolio && formatShares(portfolio.availableHoldings[company.id] ?? 0);
+      : portfolio && formatShares(Math.max(0, portfolio.availableHoldings[company.id] ?? 0));
 
   return (
     <Card title={`Trade ${company.name}`} titleRef={headingRef}>

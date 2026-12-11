@@ -26,10 +26,14 @@ function callText(
     ...(repaid > 0 ? [`repaid ${formatMoney(repaid)}`] : []),
   ];
   const after = ratioAfter === null ? "no loan or short left" : formatRatio(ratioAfter);
+  // A team is also told when its call starts with nothing to sell, or ends because prices moved.
+  const none = finished
+    ? "Margin call over: nothing was sold or repaid"
+    : "Margin call: nothing could be sold or repaid yet";
   return [
-    `Margin call: ${steps.join(", ")}.`,
+    `${steps.length ? `Margin call: ${steps.join(", ")}` : none}.`,
     `Ratio ${formatRatio(ratioBefore)} → ${after}.`,
-    ...(finished ? [] : ["More will be sold at the next check if needed."]),
+    ...(finished || !steps.length ? [] : ["More will be sold at the next check if needed."]),
   ].join(" ");
 }
 

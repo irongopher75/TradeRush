@@ -80,6 +80,8 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
     );
   }
 
+  // A short sale has no price paid to compare with, so it shows no average or profit.
+  const short = order.quantity > (portfolio.availableHoldings[order.stockId] ?? 0);
   const average = portfolio.averageCost[order.stockId] ?? 0;
   const profit = toPaise(total - average * shares);
   const bound = market ? "about" : profit < 0 ? "at most" : "at least";
@@ -99,18 +101,22 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
           {market ? "about" : "at least"} <span data-figure>{formatMoney(total)}</span>
         </dd>
       </div>
-      <div>
-        <dt>Average price paid</dt>
-        <dd>
-          <span data-figure>{formatMoney(average)}</span>
-        </dd>
-      </div>
-      <div>
-        <dt>{profit > 0 ? "Profit" : profit < 0 ? "Loss" : "Profit or loss"}</dt>
-        <dd>
-          {bound} <span data-trend={trendOf(profit)}>{amount}</span>
-        </dd>
-      </div>
+      {!short && (
+        <>
+          <div>
+            <dt>Average price paid</dt>
+            <dd>
+              <span data-figure>{formatMoney(average)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>{profit > 0 ? "Profit" : profit < 0 ? "Loss" : "Profit or loss"}</dt>
+            <dd>
+              {bound} <span data-trend={trendOf(profit)}>{amount}</span>
+            </dd>
+          </div>
+        </>
+      )}
     </dl>
   );
 }
