@@ -6,7 +6,7 @@ import type {
   PortfolioSnapshot,
   SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { Button } from "@trade-rush/ui";
+import { Badge, Button } from "@trade-rush/ui";
 import { toPaise, trendOf } from "../../lib/calc";
 import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
 import {
@@ -16,6 +16,7 @@ import {
   noMarket,
   offersFor,
   quoteOrder,
+  shortSale,
   shortfall,
 } from "../../lib/order";
 import type { OrderResult } from "../../lib/socketClient";
@@ -203,6 +204,9 @@ export function ConfirmOrder({
       ? LOADING_PORTFOLIO
       : (noOffers ?? short?.message);
   const figures = block === short?.message ? short?.figures : undefined;
+  // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.
+  const sale =
+    portfolio?.risk.marginOn && lastPrice !== null ? shortSale(order, portfolio, lastPrice) : undefined;
   const verb = VERBS[order.side];
 
   async function send(event: MouseEvent<HTMLButtonElement>) {
@@ -238,9 +242,12 @@ export function ConfirmOrder({
       <h2 id={titleId}>
         {verb} {subject.name}
       </h2>
-      <p>
-        {countShares(order.quantity)}
-        {market ? ", market order" : ` at ${formatMoney(order.price!)} each, limit order`}
+      <p className={styles.summary}>
+        <span>
+          {countShares(order.quantity)}
+          {market ? ", market order" : ` at ${formatMoney(order.price!)} each, limit order`}
+        </span>
+        {sale && <Badge tone="neutral">Short sale</Badge>}
       </p>
       {result ? (
         <>

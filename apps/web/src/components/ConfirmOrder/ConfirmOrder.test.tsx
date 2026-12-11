@@ -110,6 +110,23 @@ async function pressEscape() {
 }
 
 describe("ConfirmOrder", () => {
+  it("says Short sale when a sell goes past the free shares with margin trading on, and only then", () => {
+    const margin = { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 50000 } };
+    const short = setup({ draft: { ...limitSell, quantity: 8 }, portfolio: margin });
+    expect(screen.getByText("Short sale")).toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
+    short.unmount();
+
+    // The draft is read once on opening, so each case opens its own dialog.
+    const held = setup({ draft: { ...limitSell, quantity: 5 }, portfolio: margin });
+    expect(screen.getByRole("heading", { name: "Sell Nexora" })).toBeInTheDocument();
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+    held.unmount();
+    // Off, it is refused, not a short sale.
+    setup({ draft: { ...limitSell, quantity: 8 }, portfolio });
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+  });
+
   it("opens as a modal dialog that names the company and the order", () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
     setup();

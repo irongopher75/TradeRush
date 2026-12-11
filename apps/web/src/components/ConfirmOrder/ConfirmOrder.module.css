@@ -17,6 +17,14 @@
   outline-offset: var(--stroke-strong);
 }
 
+/* The order, with a Short sale badge beside it when it has one. */
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .figures {
   display: flex;
   flex-direction: column;
