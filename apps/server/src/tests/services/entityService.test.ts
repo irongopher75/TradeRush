@@ -4,6 +4,8 @@ import { createOrderBook } from "../../domain/engine/orderBook.js";
 import { matchIncomingOrder } from "../../domain/engine/matcher.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { Order } from "../../domain/engine/types.js";
+import { NO_SHORTS, type ShortPolicy } from "../../domain/bank/margin.js";
+import { shortLimitMessage } from "../../config/constants.js";
 
 function makeOrder(overrides: Partial<Order> & Pick<Order, "id" | "entityId" | "side" | "quantity">): Order {
   return {
@@ -126,5 +128,52 @@ describe("EntityService", () => {
 
     expect(entities.get("alice").cash).toBeGreaterThanOrEqual(0);
     expect(entities.get("bob").cash).toBeGreaterThanOrEqual(0);
+  });
+
+  describe("short sales", () => {
+    const shorts: ShortPolicy = { enabled: true, priceOf: () => 100 };
+    function holder(): EntityService {
+      const service = new EntityService();
+      service.register("seller", 0);
+      service.get("seller").holdings["STOCK"] = 10;
+      return service;
+    }
+    const sell = (id: string, quantity: number) => makeOrder({ id, entityId: "seller", side: "sell", price: 100, quantity });
+
+    it("with NO_SHORTS a sell over the free holding is refused as before", () => {
+      expect(() => holder().validateOrder(sell("o1", 15), [], NO_SHORTS)).toThrow(
+        new OrderRejected("You cannot sell 15 shares: you have 10 free."),
+      );
+    });
+
+    it("never words a short holding as negative shares free", () => {
+      const service = holder();
+      service.get("seller").holdings["STOCK"] = -5;
+      expect(() => service.validateOrder(sell("o1", 1))).toThrow(
+        new OrderRejected("You cannot sell 1 share: you have 0 free."),
+      );
+    });
+
+    it("with a policy on, the same sell passes", () => {
+      expect(() => holder().validateOrder(sell("o1", 15), [], shorts)).not.toThrow();
+    });
+
+    it("refuses a second resting short sell that would pass the limit together with the first", () => {
+      const service = holder();
+      const first = sell("o1", 300); // 290 short: ₹29,000
+      expect(() => service.validateOrder(first, [], shorts)).not.toThrow();
+      expect(() => service.validateOrder(sell("o2", 250), [], shorts)).not.toThrow(); // alone: ₹24,000
+      expect(() => service.validateOrder(sell("o2", 250), [first], shorts)).toThrow(
+        new OrderRejected(shortLimitMessage(21_000)),
+      );
+    });
+
+    it("leaves a buy unaffected", () => {
+      const service = holder();
+      service.register("buyer", 50);
+      const buy = makeOrder({ id: "o1", entityId: "buyer", side: "buy", price: 100, quantity: 1 });
+      expect(() => service.validateOrder(buy, [], shorts)).toThrow(/cannot afford/);
+      expect(() => service.validateOrder({ ...buy, price: 50 }, [], shorts)).not.toThrow();
+    });
   });
 });

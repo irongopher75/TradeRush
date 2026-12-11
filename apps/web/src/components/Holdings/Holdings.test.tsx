@@ -32,6 +32,18 @@ describe("Holdings", () => {
     expect(screen.getByText("₹0.00")).toHaveAttribute("data-trend", "flat");
   });
 
+  it("shows a short as a negative holding with a Short badge, gaining as the price falls", () => {
+    const short = { stockId: "nexo", name: "Nexora", quantity: -10, averageCost: 200, value: -1800, gain: 200 };
+    render(<Holdings rows={[short, rows[1]!]} />);
+
+    const cells = within(row("Nexora")).getAllByRole("cell");
+    expect(cells[0]).toHaveTextContent("Short-10");
+    expect(within(cells[0]!).getByText("Short")).toBeInTheDocument();
+    expect(cells[2]).toHaveTextContent("-₹1,800.00");
+    expect(screen.getByText("+₹200.00")).toHaveAttribute("data-trend", "up");
+    expect(within(row("Apex")).queryByText("Short")).not.toBeInTheDocument();
+  });
+
   it("flashes a value that moves", () => {
     const { rerender } = render(<Holdings rows={rows} />);
     expect(screen.getByText("₹3,420.00")).not.toHaveAttribute("data-flash");

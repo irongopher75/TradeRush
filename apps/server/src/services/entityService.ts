@@ -10,6 +10,7 @@ import {
 } from "../domain/entities/entity.js";
 import type { Order, Trade } from "../domain/engine/types.js";
 import { money, OrderRejected } from "../domain/engine/rejection.js";
+import { checkShort, NO_SHORTS, type ShortPolicy } from "../domain/bank/margin.js";
 
 /**
  * In-memory entity store, the truth while the server runs. services/orderService.ts
@@ -53,13 +54,16 @@ export class EntityService {
   /**
    * Validates an order against what the entity has not already committed to
    * its resting orders. A market buy has no known price yet, so its cost is
-   * checked with `assertCanSpend` once it has been matched.
+   * checked with `assertCanSpend` once it has been matched. A sell over the free holding is a short
+   * sale: refused unless `short` is enabled, then held to the short limit.
    */
-  validateOrder(order: Order, resting: Order[] = []): void {
+  validateOrder(order: Order, resting: Order[] = [], short: ShortPolicy = NO_SHORTS): void {
     if (order.side === "sell") {
       const available = availableTo(this.get(order.entityId), resting);
+      if (short.enabled) return checkShort(available, order, short);
       if (!canAffordSell(available, order.stockId, order.quantity)) {
-        const free = available.holdings[order.stockId] ?? 0;
+        // A short holding (or one offered in full) leaves nothing free.
+        const free = Math.max(0, available.holdings[order.stockId] ?? 0);
         const wanted = order.quantity.toLocaleString("en-IN");
         const noun = order.quantity === 1 ? "share" : "shares";
         throw new OrderRejected(

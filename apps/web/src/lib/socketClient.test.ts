@@ -1,6 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SubmitOrderPayload } from "@trade-rush/shared";
-import { CANCEL_LOST, SUBMIT_LOST, cancelOrder, createMarketSocket, submitOrder } from "./socketClient";
+import {
+  BORROW_LOST,
+  CANCEL_LOST,
+  REPAY_LOST,
+  SUBMIT_LOST,
+  borrow,
+  cancelOrder,
+  createMarketSocket,
+  repay,
+  submitOrder,
+} from "./socketClient";
 
 const payload: SubmitOrderPayload = { stockId: "a", side: "buy", type: "market", quantity: 1 };
 const OFFLINE = { ok: false, error: "You are offline. Nothing was sent." };
@@ -76,6 +86,44 @@ describe("submitOrder and cancelOrder", () => {
 
     internals.onclose("transport close");
     expect(await result).toEqual({ ok: false, error: CANCEL_LOST });
+  });
+});
+
+describe("borrow and repay", () => {
+  const loan = { requestId: "r1", amount: 500 };
+
+  it("refuses while offline instead of queueing", async () => {
+    const emitWithAck = vi.fn();
+    const socket = { connected: false, emitWithAck } as never;
+    expect(await borrow(socket, loan)).toEqual(OFFLINE);
+    expect(await repay(socket, loan)).toEqual(OFFLINE);
+    expect(emitWithAck).not.toHaveBeenCalled();
+  });
+
+  it("sends the request with its id and passes the answer through", async () => {
+    const answer = { ok: true, amount: 500 };
+    const emitWithAck = vi.fn(() => Promise.resolve(answer));
+    const socket = { connected: true, emitWithAck } as never;
+    expect(await borrow(socket, loan)).toEqual(answer);
+    expect(await repay(socket, loan)).toEqual(answer);
+    expect(emitWithAck.mock.calls).toEqual([
+      ["loan:borrow", loan],
+      ["loan:repay", loan],
+    ]);
+  });
+
+  it("says to check the debt when the connection drops while waiting, and never sends it again", async () => {
+    const { socket, internals, sent } = wired();
+    const borrowed = borrow(socket, loan);
+    internals.onclose("transport close");
+    expect(await borrowed).toEqual({ ok: false, error: BORROW_LOST });
+    internals.onconnect("again");
+    expect(sent).toHaveBeenCalledTimes(1);
+
+    const { socket: other, internals: otherInternals } = wired();
+    const repaid = repay(other, loan);
+    otherInternals.onclose("transport close");
+    expect(await repaid).toEqual({ ok: false, error: REPAY_LOST });
   });
 });
 

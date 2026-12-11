@@ -1,4 +1,4 @@
-import type { BookSnapshot, PortfolioSnapshot } from "@trade-rush/shared";
+import type { BookSnapshot, PortfolioSnapshot, RiskSnapshot } from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import {
   assertNoSelfCross,
@@ -9,12 +9,39 @@ import {
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
+import { NO_SHORTS, type ShortPolicy } from "../domain/bank/margin.js";
 import type { EntityService } from "./entityService.js";
-import { ORDER_NOT_OPEN, RECENT_TRADES_LIMIT } from "../config/constants.js";
+import { LOAN_LIMIT, ORDER_NOT_OPEN, RECENT_TRADES_LIMIT, SHORT_LIMIT } from "../config/constants.js";
 import * as orderRepo from "../db/repositories/orderRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
 import * as tradeRepo from "../db/repositories/tradeRepo.js";
 import { WriteQueue } from "./writeQueue.js";
+
+/** The risk of an entity while margin trading is off and nothing is borrowed or short. */
+export const NO_MARGIN_RISK: RiskSnapshot = {
+  marginOn: false,
+  ratio: null,
+  loanLimit: LOAN_LIMIT,
+  borrowable: 0,
+  shortLimit: SHORT_LIMIT,
+  shortAllowance: 0,
+  inCall: false,
+};
+
+/** The rules an order must pass that live outside the ledger: halts, the short policy, and risk. */
+export interface OrderRules {
+  /** Throws OrderRejected while the stock is halted. */
+  assertTradable(stockId: string): void;
+  shortPolicy(entityId: string): ShortPolicy;
+  risk(entity: Entity, resting: Order[]): RiskSnapshot;
+}
+
+/** Never halted, no short sales, no margin: Phase 5 behaviour. */
+export const OPEN_RULES: OrderRules = {
+  assertTradable: () => undefined,
+  shortPolicy: () => NO_SHORTS,
+  risk: () => NO_MARGIN_RISK,
+};
 
 /** What the write queue counts unsaved writes by: one entity's position in one stock. */
 const savingKey = (entityId: string, stockId: string) => `${entityId}:${stockId}`;
@@ -44,11 +71,14 @@ export interface SubmitOrderResult {
 export class OrderService {
   private books = new Map<string, OrderBook>();
   private trades = new Map<string, Trade[]>();
+  private executed: ((result: SubmitOrderResult) => void)[] = [];
+  private cancelled: ((order: Order) => void)[] = [];
 
   constructor(
     private entities: EntityService,
     private isTradingOpen: () => boolean,
     private writes = new WriteQueue<saveWrite.Write>(saveWrite.save),
+    private rules: OrderRules = OPEN_RULES,
   ) {}
 
   getBook(stockId: string): OrderBook {
@@ -64,13 +94,27 @@ export class OrderService {
   /** Throws for an unknown entity. */
   portfolio(entityId: string): PortfolioSnapshot {
     const entity = this.entities.get(entityId);
-    const { cash, holdings } = availableTo(entity, this.restingOrders());
+    const resting = this.resting();
+    const { cash, holdings } = availableTo(entity, resting);
     const saving: Record<string, number> = {};
     for (const stockId of this.books.keys()) {
       const waitMs = this.writes.waitMs(savingKey(entityId, stockId));
       if (waitMs > 0) saving[stockId] = waitMs;
     }
-    return { ...entity, availableCash: cash, availableHoldings: holdings, saving };
+    return { ...entity, availableCash: cash, availableHoldings: holdings, saving, risk: this.rules.risk(entity, resting) };
+  }
+
+  /**
+   * Called at the end of every accepted order, whoever sent it (a team, a margin call, a bot), after
+   * memory is committed and the write pushed. Synchronous, inside `place`.
+   */
+  onExecuted(listener: (result: SubmitOrderResult) => void): void {
+    this.executed.push(listener);
+  }
+
+  /** Called at the end of every cancel, as `onExecuted`. */
+  onCancelled(listener: (order: Order) => void): void {
+    this.cancelled.push(listener);
   }
 
   /** Called with an entity once a stock of theirs has nothing left unsaved. */
@@ -83,7 +127,7 @@ export class OrderService {
   }
 
   openOrders(entityId: string): Order[] {
-    return this.restingOrders().filter((order) => order.entityId === entityId);
+    return this.resting().filter((order) => order.entityId === entityId);
   }
 
   /** Rehydrates one stock's book and recent trades from the database. */
@@ -103,20 +147,35 @@ export class OrderService {
 
   /** Executed in turn however long it waited, even if its sender has gone. */
   async submitOrder(order: Order): Promise<SubmitOrderResult> {
-    return this.execute(order);
+    return this.place(order);
   }
 
   async cancelOrder(stockId: string, orderId: string, entityId: string): Promise<Order> {
+    return this.cancel(stockId, orderId, entityId);
+  }
+
+  /** Synchronous, as `place`. Allowed while the stock is halted or the market closed. */
+  cancel(stockId: string, orderId: string, entityId: string): Order {
     const { book: updatedBook, order } = cancelOrderDomain(this.getBook(stockId), orderId);
     if (!order || order.entityId !== entityId) {
       throw new OrderRejected(ORDER_NOT_OPEN);
     }
     this.books.set(stockId, updatedBook);
     this.writes.push({ cancelled: order }, [savingKey(entityId, stockId)]);
+    notify(this.cancelled, order);
     return order;
   }
 
-  private restingOrders(): Order[] {
+  /** Throws OrderRejected unless a new order in this stock could be accepted now: open, known, not halted. */
+  assertTradable(stockId: string): void {
+    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
+    // Its write could never be saved, and would hold up every write behind it.
+    if (!this.books.has(stockId)) throw new OrderRejected("No such company.");
+    this.rules.assertTradable(stockId);
+  }
+
+  /** Every resting order in every book. */
+  resting(): Order[] {
     return [...this.books.values()].flatMap((book) => [...book.bids, ...book.asks]);
   }
 
@@ -124,15 +183,14 @@ export class OrderService {
    * Matches and settles entirely in memory, computing every entity change
    * before committing any, so a refusal part way leaves memory as it was.
    * Then commits memory and queues the order and its trades as one write.
+   * Synchronous, so it runs whole between any two other changes to the ledger.
    */
-  private execute(order: Order): SubmitOrderResult {
-    if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
-    // Its write could never be saved, and would hold up every write behind it.
-    if (!this.books.has(order.stockId)) throw new OrderRejected("No such company.");
+  place(order: Order): SubmitOrderResult {
+    this.assertTradable(order.stockId);
     // Ahead of the funds check, so bad input is reported as bad input.
     assertValidOrder(order);
-    const resting = this.restingOrders();
-    this.entities.validateOrder(order, resting);
+    const resting = this.resting();
+    this.entities.validateOrder(order, resting, this.rules.shortPolicy(order.entityId));
     // After the funds check: cancelling the named order frees nothing this one needs.
     assertNoSelfCross(this.getBook(order.stockId), order);
 
@@ -175,6 +233,19 @@ export class OrderService {
       },
     }, keys);
 
-    return { order: result.order, trades: settledTrades };
+    const placed = { order: result.order, trades: settledTrades };
+    notify(this.executed, placed);
+    return placed;
+  }
+}
+
+/** Memory is already changed, so a listener's failure is logged and never reaches the sender or the rest. */
+function notify<T>(listeners: ((value: T) => void)[], value: T): void {
+  for (const listener of listeners) {
+    try {
+      listener(value);
+    } catch (error) {
+      console.error("An order listener failed:", error);
+    }
   }
 }

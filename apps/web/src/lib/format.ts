@@ -21,7 +21,16 @@ export const formatSignedPercent = (fraction: number): string => signedPercent.f
 
 export const formatShares = (quantity: number): string => shares.format(quantity);
 
-const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** A margin ratio: 1.62×. */
+export const formatRatio = (ratio: number): string => `${ratio.toFixed(2)}×`;
+
+/** Time left as m:ss, a part second counted as a whole one, never below 0:00. */
+export const formatCountdown = (ms: number): string => {
+  const seconds = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+};
+
+const clock =new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
 /** A time of day in the viewer's time zone, 24-hour: 09:05. */
 export const formatTime = (ms: number): string => clock.format(ms);

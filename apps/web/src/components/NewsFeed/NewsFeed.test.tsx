@@ -132,6 +132,18 @@ describe("NewsFeed", () => {
     expect(items()[0]).toHaveTextContent("You received ₹40.00");
   });
 
+  it("says what a short paid for a dividend, without the loss colour", () => {
+    setup({ items: [dividend], receipts: { f3: -25 } });
+    expect(items()[0]).toHaveTextContent("You paid ₹25.00");
+    expect(items()[0]).not.toHaveTextContent("You received");
+    expect(items()[0]!.querySelector("[data-trend]")).toBeNull();
+  });
+
+  it("labels halts, resumes and the bot notice as Market", () => {
+    setup({ items: [{ id: "m1", type: "market", headline: "Trading in Nexora is halted.", postedAt: at }] });
+    expect(items()[0]).toHaveTextContent("Market");
+  });
+
   it("shows text from the server as text, never as markup", () => {
     setup({ items: [{ ...news, headline: "<b>x</b>", body: "<img src=x onerror=alert(1)>" }] });
 

@@ -1,4 +1,14 @@
-import type { BookSnapshot, Company, Order, PortfolioSnapshot, Trade } from "@trade-rush/shared";
+import type {
+  BookSnapshot,
+  Company,
+  Halt,
+  HaltsSnapshot,
+  HaltUpdate,
+  MarginCallNotice,
+  Order,
+  PortfolioSnapshot,
+  Trade,
+} from "@trade-rush/shared";
 import { createStore } from "./createStore";
 
 export interface MarketState {
@@ -14,6 +24,14 @@ export interface MarketState {
   trades: Record<string, Trade[]>;
   /** By stockId, your orders and cancels still awaiting the server's answer. */
   sending: Record<string, number>;
+  /** By stockId, the companies whose trading is halted. */
+  halts: Record<string, Halt>;
+  /** The server's clock less this one's, as of the last halt message: a halt's `until` is the server's. */
+  clockOffset: number;
+  /** Your margin calls, oldest first, without those dismissed. */
+  marginCalls: MarginCallNotice[];
+  /** Ids of dismissed notices, kept for the session so a reconnect does not bring them back. */
+  dismissedCalls: string[];
 }
 
 const EMPTY: MarketState = {
@@ -26,6 +44,10 @@ const EMPTY: MarketState = {
   books: {},
   trades: {},
   sending: {},
+  halts: {},
+  clockOffset: 0,
+  marginCalls: [],
+  dismissedCalls: [],
 };
 
 export const marketStore = createStore(EMPTY);
@@ -56,3 +78,42 @@ export const applyTrade = (trade: Trade) =>
     if (known.some(({ id }) => id === trade.id)) return state;
     return { ...state, trades: { ...state.trades, [trade.stockId]: [...known, trade] } };
   });
+
+/** Sent on every connect: replaces every halt. */
+export const applyHalts = ({ halts, serverNow }: HaltsSnapshot) =>
+  marketStore.set((state) => ({
+    ...state,
+    halts: Object.fromEntries(halts.map((halt) => [halt.stockId, halt])),
+    clockOffset: serverNow - Date.now(),
+  }));
+
+/** A halt that starts, changes or (with `halt: null`) ends. */
+export const applyHalt = ({ stockId, halt, serverNow }: HaltUpdate) =>
+  marketStore.set((state) => {
+    const halts = { ...state.halts };
+    if (halt) halts[stockId] = halt;
+    else delete halts[stockId];
+    return {
+      ...state,
+      halts,
+      clockOffset: serverNow - Date.now(),
+    };
+  });
+
+/** A notice can arrive both on its own and in the recent list, so known and dismissed ids are ignored. */
+export const addMarginCalls = (notices: MarginCallNotice[]) =>
+  marketStore.set((state) => {
+    const fresh = notices.filter(
+      ({ id }) => !state.dismissedCalls.includes(id) && !state.marginCalls.some((known) => known.id === id),
+    );
+    if (fresh.length === 0) return state;
+    const marginCalls = [...state.marginCalls, ...fresh].sort((a, b) => a.at - b.at);
+    return { ...state, marginCalls };
+  });
+
+export const dismissMarginCall = (id: string) =>
+  marketStore.set((state) => ({
+    ...state,
+    marginCalls: state.marginCalls.filter((notice) => notice.id !== id),
+    dismissedCalls: [...state.dismissedCalls, id],
+  }));

@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Order, Session, SubmitOrderPayload } from "@trade-rush/shared";
 import { Button, Card } from "@trade-rush/ui";
+import { BankCard } from "../../components/BankCard/BankCard";
 import { CompanyList } from "../../components/CompanyList/CompanyList";
 import { ConfirmOrder } from "../../components/ConfirmOrder/ConfirmOrder";
 import { Holdings } from "../../components/Holdings/Holdings";
+import { MarginCallNotice } from "../../components/MarginCallNotice/MarginCallNotice";
 import { NewsFeed } from "../../components/NewsFeed/NewsFeed";
 import { NewsStrip } from "../../components/NewsStrip/NewsStrip";
 import { OpenOrders } from "../../components/OpenOrders/OpenOrders";
@@ -11,6 +13,7 @@ import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
 import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
 import { useCompanyHistory } from "../../hooks/useCompanyHistory";
+import { useNow } from "../../hooks/useNow";
 import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
 import { useSaving } from "../../hooks/useSaving";
@@ -19,7 +22,7 @@ import { holdingRows } from "../../lib/calc";
 import { countShares } from "../../lib/order";
 import { useStore } from "../../store/createStore";
 import { feedStore, markSeen } from "../../store/feedStore";
-import { marketStore } from "../../store/marketStore";
+import { dismissMarginCall, marketStore } from "../../store/marketStore";
 import { logout } from "../../store/sessionStore";
 import styles from "./ParticipantView.module.css";
 
@@ -28,7 +31,7 @@ const CONNECT_PATIENCE_MS = 3000;
 
 /** The trading screen. Holds the live connection for as long as it is shown. */
 export function ParticipantView({ session }: { session: Session }) {
-  const { submit, cancel, reloadCompanies } = useSocket(session.token);
+  const { submit, cancel, borrow, repay, reloadCompanies } = useSocket(session.token);
   const connected = useStore(marketStore, (state) => state.connected);
   const tradingOpen = useStore(marketStore, (state) => state.tradingOpen);
   const companies = useStore(marketStore, (state) => state.companies);
@@ -38,6 +41,11 @@ export function ParticipantView({ session }: { session: Session }) {
   const saving = useSaving();
   const sending = useStore(marketStore, (state) => state.sending);
   const feed = useStore(feedStore, (state) => state);
+  const halts = useStore(marketStore, (state) => state.halts);
+  const clockOffset = useStore(marketStore, (state) => state.clockOffset);
+  const marginCalls = useStore(marketStore, (state) => state.marginCalls);
+  // The server's time, ticking only while a halt counts down.
+  const now = useNow(Object.values(halts).some(({ until }) => until !== null)) + clockOffset;
 
   const list = useRef<HTMLDivElement>(null);
   const back = useRef<HTMLDivElement>(null);
@@ -71,7 +79,9 @@ export function ParticipantView({ session }: { session: Session }) {
       const result = await submit(payload);
       if (!result.ok && shown.current !== payload) {
         const name = marketStore.get().companies?.find(({ id }) => id === payload.stockId)?.name;
-        setLate(`Your order to ${payload.side} ${countShares(payload.quantity)} of ${name}: ${result.error}`);
+        setLate(
+          `Your order to ${payload.side} ${countShares(payload.quantity)} of ${name}: ${result.error}`,
+        );
       }
       return result;
     },
@@ -82,7 +92,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const selected = find(pickedId) ?? companies?.[0];
   const { book, lastPrice } = useOrderBook(selected?.id ?? "");
   const drafted = find(draft?.stockId);
-  const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
+  const { book: draftedBook, lastPrice: draftedPrice } = useOrderBook(draft?.stockId ?? "");
 
   // Whether trading was ever seen shut, so that its opening is news and not just a fact.
   const [wasShut, setWasShut] = useState(false);
@@ -131,13 +141,28 @@ export function ParticipantView({ session }: { session: Session }) {
 
   return (
     <main className={styles.page} data-detail={detail}>
-      <PortfolioHeader
-        teamName={session.teamName}
-        value={value}
-        cashFree={portfolio?.availableCash ?? null}
-        connected={connected}
-        onLogout={logout}
-      />
+      {/* The notices hang from the header, over what is under it, so nothing moves when one comes. */}
+      <div className={styles.top}>
+        <PortfolioHeader
+          teamName={session.teamName}
+          value={value}
+          cashFree={portfolio?.availableCash ?? null}
+          connected={connected}
+          onLogout={logout}
+        />
+        {marginCalls.length > 0 && (
+          <div className={styles.notices}>
+            {marginCalls.map((notice) => (
+              <MarginCallNotice
+                key={notice.id}
+                notice={notice}
+                companies={companies ?? []}
+                onDismiss={dismissMarginCall}
+              />
+            ))}
+          </div>
+        )}
+      </div>
       <NewsStrip
         latest={feed.items?.at(-1) ?? null}
         unread={feed.unread}
@@ -152,8 +177,10 @@ export function ParticipantView({ session }: { session: Session }) {
               companies?.map((company) => ({
                 ...company,
                 lastPrice: prices[company.id] ?? null,
+                halt: halts[company.id] ?? null,
               })) ?? null
             }
+            clockOffset={clockOffset}
             error={error}
             selectedId={selected?.id ?? null}
             onSelect={select}
@@ -197,9 +224,12 @@ export function ParticipantView({ session }: { session: Session }) {
               company={selected}
               headingRef={ticketHeading}
               book={book}
+              lastPrice={lastPrice}
               ownOrders={openOrders ?? []}
               portfolio={portfolio}
               tradingOpen={tradingOpen}
+              halt={halts[selected.id] ?? null}
+              now={now}
               connected={connected}
               saving={saving[selected.id]}
               sending={Boolean(sending[selected.id])}
@@ -213,6 +243,7 @@ export function ParticipantView({ session }: { session: Session }) {
         </div>
       </div>
       <div className={styles.ledger}>
+        <BankCard portfolio={portfolio} connected={connected} onBorrow={borrow} onRepay={repay} />
         <div data-live={connected}>
           <Holdings
             rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
@@ -253,6 +284,7 @@ export function ParticipantView({ session }: { session: Session }) {
           draft={draft}
           company={drafted}
           book={draftedBook}
+          lastPrice={draftedPrice}
           ownOrders={openOrders ?? []}
           portfolio={portfolio}
           connected={connected}

@@ -1,0 +1,147 @@
+# Trade Rush: project status
+
+Written 11 December 2026 for anyone joining the project. What comes next is in
+[DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
+
+## What this is
+
+A live stock market simulator for a college techfest: 30 to 50 participants trade six fictional
+companies in an event of about 2 hours 45 minutes. Prices move only from orders: those of
+participants and of two disclosed market bots. It runs once, live, so correctness matters more than
+feature count.
+
+## Where things stand
+
+| Phase | What | State |
+| --- | --- | --- |
+| 0 | Foundations | Merged into `main` |
+| 1 | Order-matching engine | Merged |
+| 2 | Entities and ledger | Merged |
+| 3 | Realtime and persistence | Merged (audit fixes merged as well) |
+| 4 | Participant web app | Audit passed, merged |
+| 5 | News, rumours, dividends | Audit passed, merged |
+| 6 | Margin, shorting, circuit breakers, bots | **Audit failed once; fixes made, to be re-audited. Not in `main`.** |
+| 7 | Mergers and demerges | Not started |
+| 8 | Organizer panels and big screen | Not started |
+| 9 | Round orchestration | Not started |
+| 10 | Hardening and launch | Not started |
+
+Phase 6 lives on the branch `phase-6-margin-shorting-circuit-breakers-bot-tra`.
+
+The audit (11 December) found three display faults: an empty margin-call message, profit shown on a
+short sale, and a negative "Shares free". All three are fixed in commit `48a207f`. The branch is
+pushed and waiting for the second audit.
+
+## Read first
+
+1. `CLAUDE.md`: the standing rules (stack, folder layout, design rules, workflow). **It is not in
+   git**, so a clone does not include it. Ask the project owner for a copy.
+2. `README.md`: local setup, organizer commands, game rules and deployment.
+3. `CHANGELOG.md`: one paragraph per phase.
+
+## How we work
+
+- One branch per phase. Branch creation, audit status and merging go through a local coordinator
+  tool in `.mcp-coordinator/`, which is also not in git. Ask the owner for it.
+- Claude Code writes the code. Gemini (through Antigravity) audits each phase. Nobody audits their
+  own work.
+- The app is deployed, so nothing merges into `main` without the owner's explicit confirmation.
+- Tests come first. Conventional commits.
+
+Before any pull request:
+
+```bash
+pnpm typecheck --force   # --force: the cache misses changes in packages/shared
+pnpm lint
+pnpm build
+pnpm test
+```
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `apps/server` | Express, Socket.IO, Prisma. `domain/` is pure logic, `services/` joins it to the database |
+| `apps/web` | React and Vite participant screen |
+| `packages/shared` | Types and rule constants used by both |
+| `packages/ui` | Shared controls |
+
+## What was built, phase by phase
+
+### Phase 0: foundations
+
+pnpm and Turborepo monorepo, shared TypeScript and lint configuration, a minimal server and web app
+with a socket round-trip.
+
+### Phase 1: order-matching engine
+
+Pure engine with price-time priority, self-trade prevention and order validation, unit tested.
+Database moved to Supabase Postgres.
+
+### Phase 2: entities and ledger
+
+Cash, holdings and debt, with all-or-nothing trade settlement and buying-power and holdings checks.
+
+### Phase 3: realtime and persistence
+
+Database schema and repositories, socket rooms, resync after a dropped connection. Audit fixes:
+orders handled one at a time, resting orders reserve cash and shares, only the owner can cancel,
+payloads validated, whole-paise prices.
+
+### Phase 4: participant web app
+
+Registration and login with a team name and PIN, one trading screen for laptop and phone (market
+and limit orders with a confirm step, cancel, live offers, portfolio), design tokens, and the
+market-open command.
+
+Two design decisions to know:
+
+- An order is confirmed from memory at once and saved just afterwards, in order, by a single write
+  queue that retries until it succeeds. A server **crash** loses writes still waiting; a normal
+  stop saves them.
+- Only one server instance may run. It holds a database lock; a second one waits.
+
+### Phase 5: news, rumours, dividends
+
+Organizer accounts, news and rumours posted from a terminal to every screen, and dividends.
+Participants can only read the feed. A repeated request never pays twice, even after a restart.
+
+### Phase 6: margin, shorting, circuit breakers, bots
+
+- Loans up to ₹1,00,000 and short selling up to ₹50,000 per team, behind one organizer switch.
+- Margin calls: below a ratio of 1.5, the team's debt is repaid and positions are closed through
+  ordinary orders until the ratio is 1.75.
+- A 10% move within 2 minutes halts a company for 60 seconds. Organizers can halt and resume.
+- Two bots, Momentum and Contrarian, trading through the same order path as teams.
+- Commands `margin:set`, `market:halt`, `market:resume`, `bots:set`, `bank:interest`.
+- Participant screen: bank card, short-sale warnings, halt countdown, margin-call notice.
+
+Checks on 11 December: server tests 555 of 555, web tests 374 of 374, typecheck, lint and build
+pass. A run against a local server and the real database passed 27 of 27 checks. A forced buy-back
+of a short was covered by tests only, not by that run.
+
+## Deployment
+
+| Part | Host | Note |
+| --- | --- | --- |
+| Web | Vercel, <https://trade-rush-eight.vercel.app> | |
+| Server | Render, <https://traderush-qtyk.onrender.com> | Free plan, for testing only. Auto-deploy off |
+| Database | Supabase Postgres | **One database, shared by local development, tests and Render** |
+
+Because the database is shared:
+
+- Tests create only prefixed rows and delete them. Keep it that way.
+- Never run `db:migrate` against it. Use `db:deploy`.
+- Never run `market:open` while developing: it closes registration and cannot be undone by command.
+- A local server cannot start while Render is running, because Render holds the lock. Suspend
+  Render first, and only with the owner's agreement.
+
+## Known gaps
+
+- No login rate limiting. Organizer login must not be relied on in public until it exists.
+- The server does not retry the database if it is down at start.
+- Dividend receipts ("You received ₹…") are not shown again after a page reload.
+- A bot announcement lost in a crash is not posted again.
+- Halts are held in memory, so a restart resumes trading.
+- Loan interest is charged by hand until round orchestration exists.
+- Speed has not been measured with the server near the database.

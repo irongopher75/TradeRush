@@ -6,11 +6,14 @@ import type { Company, Order, OrderSide, Portfolio, PriceLevel } from "@trade-ru
  */
 export const toPaise = (amount: number): number => Math.round(amount * 100) / 100 || 0;
 
-/** Cash plus every share at its current price. `prices` must cover every company held. */
+/**
+ * Cash plus every share at its current price, less the debt: a short (a negative holding) counts
+ * as owed. `prices` must cover every company held.
+ */
 export function portfolioValue(portfolio: Portfolio, prices: Record<string, number>): number {
   const value = Object.entries(portfolio.holdings).reduce(
     (total, [stockId, quantity]) => total + quantity * (prices[stockId] ?? 0),
-    portfolio.cash,
+    portfolio.cash - portfolio.debt,
   );
   return toPaise(value);
 }

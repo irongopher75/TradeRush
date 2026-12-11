@@ -5,13 +5,27 @@ import type { Company, FeedItem, Order, PortfolioSnapshot, Session } from "@trad
 import { useSocket } from "../../hooks/useSocket";
 import { addItem, feedStore, resetFeed, setRecent } from "../../store/feedStore";
 import { stubIntersection } from "../../test/intersection";
-import { applyBook, patchMarket, resetMarket, type MarketState } from "../../store/marketStore";
+import {
+  addMarginCalls,
+  applyBook,
+  applyHalt,
+  marketStore,
+  patchMarket,
+  resetMarket,
+  type MarketState,
+} from "../../store/marketStore";
 import { sessionStore } from "../../store/sessionStore";
 import { ParticipantView } from "./ParticipantView";
 
 vi.mock("../../hooks/useSocket", () => ({ useSocket: vi.fn() }));
 
-const actions = { submit: vi.fn(), cancel: vi.fn(), reloadCompanies: vi.fn() };
+const actions = {
+  submit: vi.fn(),
+  cancel: vi.fn(),
+  borrow: vi.fn(),
+  repay: vi.fn(),
+  reloadCompanies: vi.fn(),
+};
 const company = (id: string, name: string, openingPrice: number): Company => ({
   id,
   name,
@@ -31,6 +45,15 @@ const portfolio: PortfolioSnapshot = {
   averageCost: { nexo: 150, crst: 0 },
   debt: 0,
   saving: {},
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 };
 const resting: Order = {
   id: "o1",
@@ -114,9 +137,76 @@ describe("ParticipantView", () => {
       "News",
       "Nexora",
       "Trade Nexora",
+      "Bank",
       "My shares",
       "Open orders",
     ]);
+  });
+
+  it("shows the portfolio value net of the debt, with a short counted as owed", () => {
+    setup({
+      ...live,
+      portfolio: { ...portfolio, debt: 5000, holdings: { nexo: 20, crst: -10 } },
+    });
+    // 80,000 cash + 20 x 200 - 10 x 90 - 5,000 debt.
+    expect(screen.getByRole("banner")).toHaveTextContent("₹78,100.00");
+  });
+
+  it("disables the ticket of a halted company only, and opens it again when the halt ends", async () => {
+    setup();
+    act(() =>
+      applyHalt({
+        stockId: "nexo",
+        halt: { stockId: "nexo", until: Date.now() + 45_000, reason: "breaker" },
+        serverNow: Date.now(),
+      }),
+    );
+    expect(screen.getByText("Trading in Nexora is halted. It resumes in 0:45.")).toBeVisible();
+    expect(screen.getByLabelText("Shares")).toBeDisabled();
+    expect(companyRow("Nexora")).toHaveTextContent("Halted until");
+
+    await userEvent.click(companyRow("Crest"));
+    expect(screen.getByLabelText("Shares")).toBeEnabled();
+    expect(screen.queryByText(/is halted/)).not.toBeInTheDocument();
+
+    await userEvent.click(companyRow("Nexora"));
+    act(() => applyHalt({ stockId: "nexo", halt: null, serverNow: Date.now() }));
+    expect(screen.getByLabelText("Shares")).toBeEnabled();
+    expect(companyRow("Nexora")).not.toHaveTextContent("Halted");
+  });
+
+  it("shows a margin call notice under the header until it is dismissed", async () => {
+    setup();
+    act(() =>
+      addMarginCalls([
+        {
+          id: "n1",
+          at: 1,
+          repaid: 2160,
+          sold: [{ stockId: "nexo", quantity: 12, amount: 2160 }],
+          covered: [],
+          ratioBefore: 1.41,
+          ratioAfter: 1.76,
+          finished: true,
+        },
+      ]),
+    );
+    const notice = screen.getByRole("alert");
+    expect(notice).toHaveTextContent("Margin call: sold 12 Nexora for ₹2,160.00, repaid ₹2,160.00.");
+    expect(screen.getByRole("banner").nextElementSibling).toContainElement(notice);
+
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(marketStore.get().dismissedCalls).toEqual(["n1"]);
+  });
+
+  it("borrows through the bank card", async () => {
+    actions.borrow.mockResolvedValue({ ok: true, amount: 500 });
+    setup({ ...live, portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, borrowable: 100000 } } });
+    await userEvent.type(screen.getByLabelText("Amount"), "500");
+    await userEvent.click(screen.getByRole("button", { name: "Borrow" }));
+    expect(actions.borrow).toHaveBeenCalledWith(500);
+    expect(screen.getByText("Borrowed ₹500.00.")).toBeInTheDocument();
   });
 
   it("shows holdings at the last price, leaving out what is no longer held", () => {
@@ -296,6 +386,7 @@ describe("ParticipantView", () => {
       "News",
       "Offers",
       "Trade",
+      "Bank",
       "My shares",
       "Open orders",
     ]);
@@ -485,15 +576,15 @@ describe("ParticipantView", () => {
   }
 
   it("reads out one Loading for each part still loading", () => {
-    // Header, companies, news, my shares and open orders. Offers and ticket explain themselves.
-    expect(spoken(setup({}).container)).toEqual({ loading: 5, heard: 0 });
+    // Header, companies, news, bank, my shares and open orders. Offers and ticket explain themselves.
+    expect(spoken(setup({}).container)).toEqual({ loading: 6, heard: 0 });
   });
 
   it("reads out one Loading in the offers and the ticket too", () => {
     const { container } = setup({ companies });
 
     // As above, with the offers and the ticket now there to load.
-    expect(spoken(container)).toEqual({ loading: 7, heard: 0 });
+    expect(spoken(container)).toEqual({ loading: 8, heard: 0 });
   });
 
   it("announces trading opening, but not that it was already open", () => {
@@ -528,7 +619,8 @@ describe("ParticipantView", () => {
       act(() => setRecent([flash]));
 
       const header = screen.getByRole("banner");
-      expect(header.nextElementSibling).toContainElement(strip());
+      // The header shares a holder with the margin call notices that hang from it.
+      expect(header.parentElement!.nextElementSibling).toContainElement(strip());
       const companiesCard = screen.getByRole("region", { name: "Companies" });
       const news = screen.getByRole("region", { name: "News" });
       expect(companiesCard.compareDocumentPosition(news)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

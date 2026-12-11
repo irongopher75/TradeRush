@@ -2,6 +2,7 @@ import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import {
+  BOT_NAME_PREFIX,
   NAME_TAKEN,
   ORGANIZER_PASSPHRASE_MAX,
   ORGANIZER_PASSPHRASE_MIN,
@@ -29,6 +30,7 @@ export const BAD_SHAPE = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} cha
 /** For the name check, which is asked before there is a PIN to speak of. */
 const BAD_NAME = `Use ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} letters or numbers, with single spaces and . - _ ' & if you like.`;
 const WRONG_LOGIN = "Wrong team name or PIN.";
+const BOT_NAME_RESERVED = `Names starting with “${BOT_NAME_PREFIX}” are reserved. Choose another name.`;
 const BAD_ORGANIZER = `Use a name of ${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters and a passphrase of ${ORGANIZER_PASSPHRASE_MIN} to ${ORGANIZER_PASSPHRASE_MAX} characters.`;
 const WRONG_ORGANIZER = "Wrong name or passphrase.";
 /** Checked against when there is no such organizer, so an unknown name takes as long as a wrong passphrase. */
@@ -135,6 +137,8 @@ export class AuthService {
   async register(request: AuthRequest): Promise<Session> {
     const { teamName, pin } = parseRequest(request);
     const { name, teamCode } = parseName(teamName);
+    // The market bots' names, so no team can pass for one.
+    if (teamCode.startsWith(BOT_NAME_PREFIX.toLowerCase())) throw new AuthError(400, BOT_NAME_RESERVED);
     const pinHash = await hashPin(parsePin(pin));
     const companies = await this.deps.listCompanies();
     // Read last, to keep the gap between this check and the write small.

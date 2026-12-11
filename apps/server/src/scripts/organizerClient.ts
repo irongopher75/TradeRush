@@ -1,10 +1,32 @@
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { io, type Socket } from "socket.io-client";
-import type { AdminResult, Company, DividendPayload, PostFeedPayload, Session } from "@trade-rush/shared";
+import {
+  INTEREST_RATE,
+  LOAN_LIMIT,
+  MANUAL_HALT_MAX_MINUTES,
+  SHORT_LIMIT,
+  type AdminResult,
+  type BotsPayload,
+  type Company,
+  type DividendPayload,
+  type HaltPayload,
+  type InterestPayload,
+  type MarginSwitchPayload,
+  type PostFeedPayload,
+  type Session,
+} from "@trade-rush/shared";
 import { ask, confirm } from "./prompt.js";
 
-type OrganizerEvent = "admin:news" | "admin:rumour" | "admin:dividend";
+type OrganizerEvent =
+  | "admin:news"
+  | "admin:rumour"
+  | "admin:dividend"
+  | "admin:margin"
+  | "admin:halt"
+  | "admin:interest"
+  | "admin:bots";
+type OrganizerPayload = PostFeedPayload | DividendPayload | MarginSwitchPayload | HaltPayload | InterestPayload | BotsPayload;
 
 const ACK_TIMEOUT_MS = 15_000;
 const RETRY_DELAY_MS = 2_000;
@@ -59,7 +81,7 @@ export async function send(
   url: string,
   token: string,
   event: OrganizerEvent,
-  payload: PostFeedPayload | DividendPayload,
+  payload: OrganizerPayload,
   { ackTimeoutMs = ACK_TIMEOUT_MS, retryDelayMs = RETRY_DELAY_MS } = {},
 ): Promise<AdminResult> {
   let sent = false;
@@ -153,12 +175,97 @@ export async function payDividend(args: string[]): Promise<void> {
   const preview = await send(url, token, "admin:dividend", { ...payload, preview: true });
   if (!preview.ok) throw new Error(preview.error);
   if (!("preview" in preview)) throw new Error("The server's answer was not understood.");
-  const { holders, total } = preview.preview;
+  const { holders, total, shorts, charged } = preview.preview;
   console.log(`Company:    ${company.symbol} (${company.name})`);
   console.log(`Per share:  ${money(perShare)}`);
   console.log(`Holders:    ${holders}`);
   console.log(`Total paid: ${money(total)}`);
+  // Short positions pay the dividend: from free cash, the rest added to their debt.
+  if (shorts > 0) console.log(`Shorts:     ${shorts}, charged ${money(charged)}`);
   console.log("This pays real simulated cash and cannot be undone.");
   if ((await ask(`Type ${company.symbol} to pay: `)).trim() !== company.symbol) throw new Error("Not sent.");
   report(await send(url, token, "admin:dividend", payload), `Paid ${money(perShare)} per share to ${holders} holders (${money(total)}).`);
+}
+
+/** Shows what will happen, asks, then sends once (the same request id on a retry) and prints the answer. */
+async function confirmAndSend(url: string, token: string, event: OrganizerEvent, payload: OrganizerPayload, shown: string): Promise<void> {
+  console.log(shown);
+  if (!(await confirm("Send this?"))) throw new Error("Not sent.");
+  const result = await send(url, token, event, payload);
+  if (result.ok && !("done" in result)) throw new Error("The server's answer was not understood.");
+  report(result, result.ok && "done" in result ? result.done : "");
+}
+
+const rupees = (amount: number) => `₹${amount.toLocaleString("en-IN")}`;
+
+/** margin:set: `on|off`. */
+export async function setMargin(args: string[]): Promise<void> {
+  const [word, ...extra] = args;
+  if ((word !== "on" && word !== "off") || extra.length > 0) throw new Error("Usage: pnpm margin:set on|off");
+  const { url, token } = await authenticate();
+  const on = word === "on";
+  const shown = on
+    ? `Margin trading: ON — teams may borrow up to ${rupees(LOAN_LIMIT)} and short up to ${rupees(SHORT_LIMIT)}.`
+    : "Margin trading: OFF — no new loans or short sales; repaying, covering and margin calls still work.";
+  await confirmAndSend(url, token, "admin:margin", { requestId: randomUUID(), on }, shown);
+}
+
+/** bots:set: `on|off`. */
+export async function setBots(args: string[]): Promise<void> {
+  const [word, ...extra] = args;
+  if ((word !== "on" && word !== "off") || extra.length > 0) throw new Error("Usage: pnpm bots:set on|off");
+  const { url, token } = await authenticate();
+  const on = word === "on";
+  const shown = on
+    ? "Market bots: ON — both trade again through the same order path as teams."
+    : "Market bots: OFF — both stop trading and their waiting orders are cancelled.";
+  const payload: BotsPayload = { requestId: randomUUID(), on };
+  await confirmAndSend(url, token, "admin:bots", payload, shown);
+}
+
+/** `SYM` or `all`, checked against the server's companies before anything is sent. */
+async function target(url: string, token: string, symbol: string): Promise<{ stockId?: string; what: string }> {
+  if (symbol.toLowerCase() === "all") return { what: "all companies" };
+  const company = await findCompany(url, token, symbol);
+  return { stockId: company.id, what: `${company.symbol} (${company.name})` };
+}
+
+/** market:halt: `<SYM|all> [minutes]`; no minutes halts until resumed. */
+export async function haltMarket(args: string[]): Promise<void> {
+  const [symbol, minutesText, ...extra] = args;
+  const minutes = minutesText === undefined ? undefined : Number(minutesText);
+  if (!symbol || extra.length > 0 || (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > MANUAL_HALT_MAX_MINUTES))) {
+    throw new Error("Usage: pnpm market:halt <SYM|all> [minutes]");
+  }
+  const { url, token } = await authenticate();
+  const { stockId, what } = await target(url, token, symbol);
+  const length = minutes === undefined ? "until resumed" : `for ${minutes} minute${minutes === 1 ? "" : "s"}`;
+  const payload: HaltPayload = { requestId: randomUUID(), action: "halt", ...(stockId ? { stockId } : {}), ...(minutes === undefined ? {} : { minutes }) };
+  await confirmAndSend(url, token, "admin:halt", payload, `Halt ${what} ${length}.`);
+}
+
+/** market:resume: `<SYM|all>`. */
+export async function resumeMarket(args: string[]): Promise<void> {
+  const [symbol, ...extra] = args;
+  if (!symbol || extra.length > 0) throw new Error("Usage: pnpm market:resume <SYM|all>");
+  const { url, token } = await authenticate();
+  const { stockId, what } = await target(url, token, symbol);
+  const payload: HaltPayload = { requestId: randomUUID(), action: "resume", ...(stockId ? { stockId } : {}) };
+  await confirmAndSend(url, token, "admin:halt", payload, `Resume ${what}.`);
+}
+
+/** bank:interest: no arguments. Previews, then typing INTEREST is the confirmation, as there is no undo. */
+export async function chargeInterest(args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error("Usage: pnpm bank:interest");
+  const { url, token } = await authenticate();
+  const payload: InterestPayload = { requestId: randomUUID() };
+  const preview = await send(url, token, "admin:interest", { ...payload, preview: true });
+  if (!preview.ok) throw new Error(preview.error);
+  if (!("interest" in preview)) throw new Error("The server's answer was not understood.");
+  const { debtors, total } = preview.interest;
+  console.log(`Debtors: ${debtors}, interest ${money(total)} (${Math.round(INTEREST_RATE * 100)}%)`);
+  console.log("This adds to each team's debt and cannot be undone.");
+  if ((await ask("Type INTEREST to charge: ")).trim() !== "INTEREST") throw new Error("Not sent.");
+  const result = await send(url, token, "admin:interest", payload);
+  report(result, result.ok && "done" in result ? result.done : "");
 }

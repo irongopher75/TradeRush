@@ -34,7 +34,15 @@ function Row({ row, saving }: { row: HoldingRow; saving: number | undefined }) {
         </span>
       </th>
       <td role="cell" data-label="Shares">
-        <span data-figure>{formatShares(row.quantity)}</span>
+        {/* One child, so a phone's layout keeps the badge beside its count. */}
+        <span>
+          {row.quantity < 0 && (
+            <span className={styles.short}>
+              <Badge tone="neutral">Short</Badge>
+            </span>
+          )}
+          <span data-figure>{formatShares(row.quantity)}</span>
+        </span>
       </td>
       <td role="cell" data-label="Average paid">
         <span data-figure>{formatMoney(row.averageCost)}</span>

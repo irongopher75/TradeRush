@@ -2,15 +2,20 @@ import { useEffect, useRef, useState } from "react";
 import type { CancelOrderPayload, SubmitOrderPayload } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../lib/apiClient";
 import {
+  borrow,
   cancelOrder,
   createMarketSocket,
+  repay,
   submitOrder,
   type MarketClient,
   type OrderResult,
 } from "../lib/socketClient";
 import { addItem, addReceipt, resetFeed, setRecent } from "../store/feedStore";
 import {
+  addMarginCalls,
   applyBook,
+  applyHalt,
+  applyHalts,
   applyRecentTrades,
   applyTrade,
   marketStore,
@@ -81,6 +86,10 @@ export function useSocket(token: string) {
     socket.on("feed:recent", setRecent);
     socket.on("feed:item", addItem);
     socket.on("dividend:received", addReceipt);
+    socket.on("halts:recent", applyHalts);
+    socket.on("halt:update", applyHalt);
+    socket.on("margin:call", (notice) => addMarginCalls([notice]));
+    socket.on("margin:recent", addMarginCalls);
 
     connection.current = { socket, loadCompanies: () => void loadCompanies(), active: () => active };
     socket.connect();
@@ -112,6 +121,11 @@ export function useSocket(token: string) {
         tracked(payload.stockId, (socket) => submitOrder(socket, payload)),
       cancel: (payload: CancelOrderPayload) =>
         tracked(payload.stockId, (socket) => cancelOrder(socket, payload)),
+      // One request id per action, never reused: a resend after a lost answer is the user's call.
+      borrow: (amount: number) =>
+        borrow(connection.current!.socket, { requestId: crypto.randomUUID(), amount }),
+      repay: (amount: number) =>
+        repay(connection.current!.socket, { requestId: crypto.randomUUID(), amount }),
       reloadCompanies: () => connection.current!.loadCompanies(),
     };
   });

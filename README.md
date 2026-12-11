@@ -75,10 +75,75 @@ pnpm --filter @trade-rush/server dividend:pay <SYM> <amount per share>
 - If the connection drops, the tool resends the same request and the server never pays twice. If it
   prints "Unknown. Check the feed before trying again.", look at the feed before running it again:
   a new run is a new request.
+- A short seller pays the dividend instead of receiving it. It comes from cash, and any shortfall is
+  added to the team's debt.
+
+### Margin, halts, interest and bots
+
+These five tools use the same server address and organizer login as the ones above. Each shows what
+it will do and asks before sending.
+
+```bash
+pnpm --filter @trade-rush/server margin:set on        # or off
+pnpm --filter @trade-rush/server market:halt NEXO 5   # one company, 5 minutes
+pnpm --filter @trade-rush/server market:halt all      # every company, until resumed
+pnpm --filter @trade-rush/server market:resume all    # or one symbol
+pnpm --filter @trade-rush/server bots:set off         # or on
+pnpm --filter @trade-rush/server bank:interest
+```
+
+- `margin:set` is one switch for loans and short sales, and it starts off. Off refuses new loans and
+  short sales; repaying, buying back shorts, margin calls and interest still work.
+- `market:halt <SYM|all> [minutes]` takes 1 to 180 minutes; without minutes the halt lasts until
+  `market:resume`. A halted company refuses new orders and still allows cancels. A manual halt
+  replaces any halt already running, and `market:resume` ends automatic halts too.
+- `bots:set off` cancels the bots' resting orders and they stop trading. The bots start on.
+- `bank:interest` charges 2% of every debt, adding it to the debt and leaving cash alone. It shows
+  the number of debtors and the total first, and asks you to type `INTEREST`. Interest is not
+  automatic until Phase 9.
+- The margin and bot switches are kept across a restart.
+- If a tool says the change or the interest could not be confirmed, check the market or the debts
+  before running it again: a new run is a new request.
+
+### Margin, breaker and bot rules
+
+Each value is one constant: "shared" is `packages/shared/src/constants.ts`, "server" is
+`apps/server/src/config/constants.ts`. Changing one needs a rebuild and redeploy, so do it before the
+event.
+
+| Rule | Value | Constant |
+| --- | --- | --- |
+| Loan limit | ₹1,00,000 of debt per team | `LOAN_LIMIT` (shared) |
+| Interest | 2% of the debt per `bank:interest` | `INTEREST_RATE` (shared) |
+| Short limit | ₹50,000 of shorts per team across all companies, checked when the order is placed | `SHORT_LIMIT` (shared) |
+| Margin call | cash + shares held is below 1.5 x (debt + shorts) | `MAINTENANCE_RATIO` (shared) |
+| Call target | liquidate until the ratio is 1.75 | `CALL_TARGET_RATIO` (shared) |
+| Margin check | after every trade and every 5 seconds | `MARGIN_CHECK_MS` (server) |
+| Circuit breaker | a trade 10% or more from the oldest trade of the last 2 minutes, or from the last price if there is none | `BREAKER_MOVE`, `BREAKER_WINDOW_MS` (server) |
+| Automatic halt | 60 seconds | `HALT_MS` (shared) |
+| Longest timed manual halt | 180 minutes | `MANUAL_HALT_MAX_MINUTES` (shared) |
+| Bot capital | each bot gets (teams / 10) times a team's start in cash and shares | `BOT_TEAMS_PER_START` (server) |
+| Bot pace | one decision per bot every 5 seconds | `BOT_TICK_MS` (server) |
+| Bot order size | at most 0.5% of its capital, or one share if that is more, and never more than its free cash or shares | `BOT_ORDER_SHARE` (server) |
+
+- A sale of more shares than a team holds is a short sale: held shares are sold first and the excess
+  is short.
+- A margin call repays debt from cash first, then buys back shorts and sells the largest holdings,
+  using ordinary market orders. A halted company waits until it resumes.
+- The two market bots, Momentum and Contrarian, trade through the same orders as teams. They cannot
+  borrow or sell short, never trade a halted company or a closed market, and have no login. A notice
+  in the feed tells participants about them, posted once when they are created. Their rows are
+  `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
+  case, are refused.
 
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
+- The bots are created once, the first time the server sees the market open, and their capital is
+  sized from the number of teams registered then. With no teams they are not created. A restart
+  keeps them as they are and never creates them again. If creating them fails, the server logs it
+  and tries again every 5 seconds.
+- Halts are memory only: a restart resumes trading.
 - Logins last 4 hours. Anyone who registered earlier than that has to log in again.
 - Run the server in the same region as the database. Orders are confirmed at once and saved just
   after, in order. No order is refused for waiting.
@@ -87,6 +152,7 @@ pnpm --filter @trade-rush/server dividend:pay <SYM> <amount per share>
   wait at least **25 seconds** between its stop signal and a forced kill: on Render set the
   maximum shutdown delay to 60, on Fly set `kill_timeout = 25` (or more), on Railway set
   `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=25` (or more).
+- The bots need an always-on server: a sleeping free instance stops margin calls and bots.
 - Run **exactly one** server instance. A server takes a database lock as it starts and holds it
   until it exits; a second one waits, logging "Another server holds the database", until the first
   has stopped. So deploys must not overlap (Render: no health check path; Railway: overlap 0 seconds; Fly: one
@@ -111,6 +177,9 @@ open. Teams, holdings and trades are kept.
 | web | `VITE_SERVER_URL` | Server origin the client connects to |
 
 Each app's `.env.example` is the source of truth; copy it to `.env` and fill in real values. `.env*` is gitignored except the examples.
+
+Margin, halts and bots add no environment variables: the switches are set by the organizer tools and
+the values are the constants listed above.
 
 ## Deployment
 

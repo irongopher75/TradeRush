@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Company, TokenClaims } from "@trade-rush/shared";
+import { BOT_NAMES } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as stockRepo from "../../db/repositories/stockRepo.js";
@@ -151,6 +152,29 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       await expect(auth.register(request)).rejects.toMatchObject(bad);
       await expect(auth.login(request)).rejects.toMatchObject(bad);
     }
+  });
+
+  it("keeps names starting with Market bot for the market bots, which no login can reach", async () => {
+    const reserved = { status: 400, message: "Names starting with “Market bot” are reserved. Choose another name." };
+    for (const teamName of ["Market bot", "market BOT 2", "Ｍarket bot"]) {
+      const outcome = await auth.register({ teamName, pin: "123456" }).catch((error: unknown) => error);
+      // Wrongly let through: its rows are deleted before the test fails.
+      if (outcome && typeof outcome === "object" && "token" in outcome) {
+        const entityId = verifyToken(outcome.token as string, SECRET).entityId!;
+        await prisma.user.deleteMany({ where: { entityId } });
+        await prisma.position.deleteMany({ where: { entityId } });
+        await prisma.entity.deleteMany({ where: { id: entityId } });
+      }
+      expect(outcome, teamName).toMatchObject(reserved);
+    }
+    expect(await prisma.user.count({ where: { teamCode: { startsWith: "market bot" } } })).toBe(0);
+    // Deleted afterwards with this test's other names.
+    name = `Marketeers ${randomUUID().slice(0, 8)}`;
+    await expect(auth.register({ teamName: name, pin: "123456" })).resolves.toMatchObject({ teamName: name });
+    for (const teamName of Object.values(BOT_NAMES)) {
+      await expect(auth.login({ teamName, pin: "123456" })).rejects.toMatchObject({ status: 400 });
+    }
+    await expect(auth.login({ teamName: "Market bot", pin: "123456" })).rejects.toMatchObject({ status: 401 });
   });
 
   it("answers 400, not a crash, to a request that is not an object", async () => {

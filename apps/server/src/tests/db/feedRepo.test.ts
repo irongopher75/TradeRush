@@ -92,7 +92,7 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
     const dividend = item({ type: "dividend", stockId: "some-stock", perShare: 0.1 });
     const credits = [{ ...a, cash: 1002 }, { ...b, cash: 501.55 }].sort((x, y) => x.id.localeCompare(y.id));
 
-    const paid = { ...answer, credits: [{ entityId: a.id, amount: 2 }], preview: { holders: 1, shares: 20, total: 2 } };
+    const paid = { ...answer, credits: [{ entityId: a.id, amount: 2 }], preview: { holders: 1, shares: 20, total: 2, shorts: 0, charged: 0 } };
     expect(await statements(() => feedRepo.saveFeed({ item: dividend, credits, answer: paid }))).toHaveLength(1);
 
     expect(await cashOf([a.id, b.id])).toEqual(credits.map((credit) => credit.cash));
@@ -121,5 +121,84 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
 
     expect(await cashOf([a.id])).toEqual([1000]);
     expect(await prisma.eventLog.count({ where: { id: dividend.id } })).toBe(0);
+  });
+
+  describe("ledger events", () => {
+    /** A new ledger event, with an id this test deletes afterwards. */
+    function event(details: Record<string, unknown>): feedRepo.LedgerEvent {
+      const made: feedRepo.LedgerEvent = { id: `TEST-${randomUUID()}`, type: "loan", postedAt: Date.now(), details };
+      saved.push(made.id);
+      return made;
+    }
+    const ledgerOf = async (id: string) => {
+      const row = await prisma.entity.findUniqueOrThrow({ where: { id } });
+      return { cash: row.cash.toNumber(), debt: row.debt.toNumber() };
+    };
+
+    it("saves the row and the entity's cash and debt in one statement; repeating it changes nothing", async () => {
+      const a = await entity(1000);
+      const loan = event({ entityId: a.id, amount: 10_000 });
+      const credits = [{ ...a, cash: 11_000, debt: 10_000 }];
+
+      expect(await statements(() => feedRepo.saveFeed({ item: loan, credits }))).toHaveLength(1);
+
+      expect(await ledgerOf(a.id)).toEqual({ cash: 11_000, debt: 10_000 });
+      const row = await prisma.eventLog.findUniqueOrThrow({ where: { id: loan.id } });
+      expect(row).toMatchObject({ type: "loan", payload: { entityId: a.id, amount: 10_000 }, createdAt: new Date(loan.postedAt) });
+
+      // Saved again after a lost reply, with the ledger since moved on: nothing is written back.
+      await prisma.entity.update({ where: { id: a.id }, data: { cash: 500, debt: 200 } });
+      await feedRepo.saveFeed({ item: loan, credits });
+      expect(await ledgerOf(a.id)).toEqual({ cash: 500, debt: 200 });
+      expect(await prisma.eventLog.count({ where: { id: loan.id } })).toBe(1);
+      // Not a feed item: the feed never reads it.
+      expect((await feedRepo.findRecent(FEED_RECENT_LIMIT)).some((found) => found.item.id === loan.id)).toBe(false);
+    });
+
+    it("keeps the answer with the details", async () => {
+      const interest = { ...event({ total: 20, debtors: 1 }), type: "interest" as const };
+      await feedRepo.saveFeed({ item: interest, credits: [], answer: { requestId: "interest-1" } });
+      const row = await prisma.eventLog.findUniqueOrThrow({ where: { id: interest.id } });
+      expect(row.payload).toEqual({ total: 20, debtors: 1, requestId: "interest-1" });
+    });
+
+    it("writes nothing at all when the entity is missing", async () => {
+      const loan = event({ amount: 1 });
+      const missing = { id: `TEST-${randomUUID()}`, cash: 1, debt: 1, holdings: {}, averageCost: {} };
+
+      await expect(feedRepo.saveFeed({ item: loan, credits: [missing] })).rejects.toThrow(/feed write matched 0 of 1 entities/);
+      expect(await prisma.eventLog.count({ where: { id: loan.id } })).toBe(0);
+    });
+
+    it("saves a dividend's debt as well as its cash", async () => {
+      const a = await entity(10);
+      const dividend = item({ type: "dividend", stockId: "some-stock", perShare: 2.5 });
+      await feedRepo.saveFeed({ item: dividend, credits: [{ ...a, cash: 0, debt: 15 }], answer });
+      expect(await ledgerOf(a.id)).toEqual({ cash: 0, debt: 15 });
+    });
+
+    it("finds the payload of the newest row of one type", async () => {
+      const at = Date.now() + 240_000;
+      const [older, newer] = [true, false].map((on, n) => ({ ...event({ on }), type: "margin_switch" as const, postedAt: at + n }));
+      // Saved newest first, so the answer cannot be the order of saving.
+      await feedRepo.saveFeed({ item: newer!, credits: [], answer: { requestId: "switch-b" } });
+      await feedRepo.saveFeed({ item: older!, credits: [], answer: { requestId: "switch-a" } });
+
+      expect(await feedRepo.findLatest("margin_switch")).toEqual({ on: false, requestId: "switch-b" });
+    });
+
+    it("finds the answers of one type, oldest first, skipping rows saved without one", async () => {
+      const at = Date.now() + 180_000;
+      const charged = [1, 2].map((n) => ({ ...event({ total: n, debtors: 1 }), type: "interest" as const, postedAt: at + n }));
+      await feedRepo.saveFeed({ item: charged[0]!, credits: [], answer: { requestId: "interest-a" } });
+      await feedRepo.saveFeed({ item: { ...event({ total: 9, debtors: 9 }), type: "interest", postedAt: at + 3 }, credits: [] });
+      await feedRepo.saveFeed({ item: charged[1]!, credits: [], answer: { requestId: "interest-b" } });
+      await feedRepo.saveFeed({ item: { ...event({ amount: 1 }), postedAt: at + 4 }, credits: [] });
+
+      expect(await feedRepo.findAnswers("interest", 3)).toEqual([
+        { requestId: "interest-a", answer: { total: 1, debtors: 1 } },
+        { requestId: "interest-b", answer: { total: 2, debtors: 1 } },
+      ]);
+    });
   });
 });

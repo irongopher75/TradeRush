@@ -6,7 +6,7 @@ import type {
   PortfolioSnapshot,
   SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { Button } from "@trade-rush/ui";
+import { Badge, Button } from "@trade-rush/ui";
 import { toPaise, trendOf } from "../../lib/calc";
 import { formatMoney, formatShares, formatSignedMoney } from "../../lib/format";
 import {
@@ -16,6 +16,7 @@ import {
   noMarket,
   offersFor,
   quoteOrder,
+  shortSale,
   shortfall,
 } from "../../lib/order";
 import type { OrderResult } from "../../lib/socketClient";
@@ -27,6 +28,8 @@ export interface ConfirmOrderProps {
   /** The draft's company, as are `book`'s offers. Given another before sending, this closes. */
   company: Company;
   book: BookSnapshot | null;
+  /** The company's last price, as the server values a short sale. Null while loading. */
+  lastPrice: number | null;
   /** May span every company. */
   ownOrders: Order[];
   portfolio: PortfolioSnapshot | null;
@@ -77,6 +80,8 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
     );
   }
 
+  // A short sale has no price paid to compare with, so it shows no average or profit.
+  const short = order.quantity > (portfolio.availableHoldings[order.stockId] ?? 0);
   const average = portfolio.averageCost[order.stockId] ?? 0;
   const profit = toPaise(total - average * shares);
   const bound = market ? "about" : profit < 0 ? "at most" : "at least";
@@ -96,18 +101,22 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
           {market ? "about" : "at least"} <span data-figure>{formatMoney(total)}</span>
         </dd>
       </div>
-      <div>
-        <dt>Average price paid</dt>
-        <dd>
-          <span data-figure>{formatMoney(average)}</span>
-        </dd>
-      </div>
-      <div>
-        <dt>{profit > 0 ? "Profit" : profit < 0 ? "Loss" : "Profit or loss"}</dt>
-        <dd>
-          {bound} <span data-trend={trendOf(profit)}>{amount}</span>
-        </dd>
-      </div>
+      {!short && (
+        <>
+          <div>
+            <dt>Average price paid</dt>
+            <dd>
+              <span data-figure>{formatMoney(average)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt>{profit > 0 ? "Profit" : profit < 0 ? "Loss" : "Profit or loss"}</dt>
+            <dd>
+              {bound} <span data-trend={trendOf(profit)}>{amount}</span>
+            </dd>
+          </div>
+        </>
+      )}
     </dl>
   );
 }
@@ -158,6 +167,7 @@ export function ConfirmOrder({
   draft,
   company,
   book,
+  lastPrice,
   ownOrders,
   portfolio,
   connected,
@@ -193,13 +203,16 @@ export function ConfirmOrder({
   const { shares, total } = quoteOrder(order, offers);
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
-  const short = portfolio ? shortfall(order, total, portfolio) : undefined;
+  const short = portfolio ? shortfall(order, total, portfolio, lastPrice) : undefined;
   const block = !connected
     ? OFFLINE
     : !portfolio
       ? LOADING_PORTFOLIO
       : (noOffers ?? short?.message);
   const figures = block === short?.message ? short?.figures : undefined;
+  // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.
+  const sale =
+    portfolio?.risk.marginOn && lastPrice !== null ? shortSale(order, portfolio, lastPrice) : undefined;
   const verb = VERBS[order.side];
 
   async function send(event: MouseEvent<HTMLButtonElement>) {
@@ -235,9 +248,12 @@ export function ConfirmOrder({
       <h2 id={titleId}>
         {verb} {subject.name}
       </h2>
-      <p>
-        {countShares(order.quantity)}
-        {market ? ", market order" : ` at ${formatMoney(order.price!)} each, limit order`}
+      <p className={styles.summary}>
+        <span>
+          {countShares(order.quantity)}
+          {market ? ", market order" : ` at ${formatMoney(order.price!)} each, limit order`}
+        </span>
+        {sale && <Badge tone="neutral">Short sale</Badge>}
       </p>
       {result ? (
         <>

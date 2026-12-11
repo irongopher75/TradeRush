@@ -8,12 +8,18 @@ import * as feedRepo from "./db/repositories/feedRepo.js";
 import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
-import { broadcastMarketStatus } from "./realtime/broadcast.js";
+import { BOT_TICK_MS } from "./config/constants.js";
+import { broadcastFeedItem, broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
+import { BankService } from "./services/bankService.js";
+import { BotService } from "./services/botService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
+import { HaltService } from "./services/haltService.js";
+import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
+import { RequestMemory } from "./services/requestMemory.js";
 import { WriteQueue } from "./services/writeQueue.js";
 import { createSocketServer } from "./ws/index.js";
 
@@ -41,8 +47,32 @@ async function bootstrap(): Promise<void> {
   const market = new MarketService(marketRepo.readTradingOpen);
   // One queue for orders, cancels and feed items, so they are saved in the order they happened.
   const writes = new WriteQueue(saveWrite.save);
-  const orders = new OrderService(entities, () => market.isOpen, writes);
+  const companies = await stockRepo.findAll();
+  const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
+  const priceOf = (stockId: string) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0;
+  // The bank reads prices, resting orders, calls and bots from `orders`, `calls` and `bots` only once all are built.
+  const bank: BankService = new BankService({
+    entities,
+    writes,
+    priceOf,
+    resting: () => orders.resting(),
+    isBot: (entityId) => bots.isBot(entityId),
+    inCall: (entityId) => calls.inCall(entityId),
+    requests: new RequestMemory(),
+  });
+  // `halts` is built once the books and the feed are loaded; no order is taken before then.
+  const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
+    assertTradable: (stockId) => halts.assertTradable(stockId),
+    shortPolicy: (entityId) => bank.shortPolicy(entityId),
+    risk: (entity, resting) => bank.risk(entity, resting),
+  });
   unsaved = () => writes.size;
+  const calls = new MarginCallService({ orders, entities, writes, priceOf });
+  // Only a trade moves a price, so only a trade can start a call. An order that traded nothing must
+  // not: a forced order that finds no one would otherwise schedule the next check forever.
+  orders.onExecuted(({ trades }) => {
+    if (trades.length > 0) calls.schedule();
+  });
 
   for (const entity of await entityRepo.loadAll()) {
     entities.hydrate(entity);
@@ -54,12 +84,44 @@ async function bootstrap(): Promise<void> {
   const feed = new FeedService({
     writes,
     entities,
-    companies: await stockRepo.findAll(),
+    companies,
     lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
     isTradingOpen: () => market.isOpen,
+    resting: () => orders.resting(),
   });
   // Enough rows to remember the latest requests, of which the latest items are kept.
   feed.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
+  // A retried interest request is answered, not charged again, also after a restart.
+  // The organizer's latest switch, as it was before the restart.
+  bank.restoreMargin(await feedRepo.findLatest("margin_switch"));
+  bank.loadInterest(await feedRepo.findAnswers("interest", REMEMBERED_REQUESTS));
+  // Each window continues from the trades loaded above; a halt does not survive a restart.
+  const halts = new HaltService({
+    companies,
+    priceOf,
+    recentTrades: (stockId) => orders.recentTrades(stockId),
+    feed,
+    writes,
+    requests: new RequestMemory(),
+  });
+  // The halt starts once the breaching order is complete: listeners run after it.
+  orders.onExecuted((result) => halts.recordTrades(result));
+  // Likewise a resent loan or repayment is answered, not applied again.
+  for (const type of ["loan", "repay"] as const) {
+    bank.loadLoans(type, await feedRepo.findAnswers(type, REMEMBERED_REQUESTS));
+  }
+
+  // Bot rows loaded above are the bots: none is created again after a restart.
+  const bots: BotService = new BotService({
+    orders,
+    entities,
+    feed,
+    companies,
+    priceOf,
+    writes,
+    requests: new RequestMemory(),
+  });
+  bots.restore((await feedRepo.findLatest("bots_switch"))?.on !== false);
 
   const auth = new AuthService({
     entities,
@@ -74,11 +136,34 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, market });
+
+  // The bots' rows are created (once, awaited) before they tick; a failed creation is tried again.
+  let stopBots: () => void = () => undefined;
+  let botsRetry: NodeJS.Timeout | undefined;
+  let botsStopped = false;
+  const startBots = (): void => {
+    bots
+      .ensureCreated()
+      .then((notice) => {
+        if (botsStopped) return;
+        if (notice) broadcastFeedItem(io, notice);
+        stopBots = bots.start();
+      })
+      .catch((error: unknown) => {
+        console.error("Creating the market bots failed, trying again:", error);
+        if (!botsStopped) botsRetry = setTimeout(startBots, BOT_TICK_MS);
+      });
+  };
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");
+    startBots();
   });
+  if (market.isOpen) startBots();
+
+  // Booted: every ledger is loaded, so the first check sees each team as saved.
+  const stopCalls = calls.start();
 
   httpServer.listen(env.port, () => {
     console.log(`server listening on :${env.port}`);
@@ -91,6 +176,13 @@ async function bootstrap(): Promise<void> {
     stopping = true;
     console.log(`${reason}: taking no more orders, saving ${writes.size} writes.`);
     stopWatching();
+    // No forced order may be placed after this: each would be a write the drain below might miss.
+    stopCalls();
+    halts.stop();
+    // No bot order either.
+    botsStopped = true;
+    clearTimeout(botsRetry);
+    stopBots();
     // Disconnects every client and closes the HTTP server, so no order can arrive after this.
     io.close().catch((error: unknown) => console.error("Closing connections failed:", error));
     const lost = await writes.drain(SHUTDOWN_DRAIN_MS);

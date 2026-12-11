@@ -1,19 +1,29 @@
-import type { AdminAck, AdminResult } from "@trade-rush/shared";
+import { INTEREST_RATE, money, type AdminAck, type AdminResult } from "@trade-rush/shared";
+import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected, isRecord } from "../../domain/market/news.js";
-import { broadcastDividend, broadcastFeedItem } from "../../realtime/broadcast.js";
+import { broadcastDividend, broadcastEntityUpdate, broadcastFeedItem, broadcastPortfolios } from "../../realtime/broadcast.js";
+import type { BankService } from "../../services/bankService.js";
+import type { BotService } from "../../services/botService.js";
 import type { FeedService } from "../../services/feedService.js";
+import type { HaltService } from "../../services/haltService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
 // Never "try again": the tool makes a new request id each run, so a blind rerun could pay twice.
 const DIVIDEND_FAILED = "The dividend could not be confirmed. Check the feed before trying again.";
+const CHANGE_FAILED = "The change could not be confirmed. Check the market before trying again.";
+const INTEREST_FAILED = "The interest could not be confirmed. Check debts before trying again.";
 
 /** Handlers for an organizer's socket. Each checks the role itself, whoever registered it. */
-export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, deps: { orders: OrderService; feed: FeedService }): void {
+export function registerAdminHandlers(
+  io: MarketServer,
+  socket: MarketSocket,
+  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService; bots?: BotService },
+): void {
   /**
-   * Runs an organizer request and answers it. Only a FeedRejected message reaches the organizer;
-   * anything else is internal, so it is logged and `fallback` is sent.
+   * Runs an organizer request and answers it. Only a FeedRejected or OrderRejected message reaches
+   * the organizer; anything else is internal, so it is logged and `fallback` is sent.
    */
   function handle(ack: AdminAck, fallback: string, run: () => AdminResult): void {
     if (socket.data.role !== "admin") return;
@@ -21,7 +31,7 @@ export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, de
     try {
       result = run();
     } catch (error) {
-      if (error instanceof FeedRejected) result = { ok: false, error: error.message };
+      if (error instanceof FeedRejected || error instanceof OrderRejected) result = { ok: false, error: error.message };
       else {
         console.error("Organizer request failed:", error);
         result = { ok: false, error: fallback };
@@ -49,6 +59,28 @@ export function registerAdminHandlers(io: MarketServer, socket: MarketSocket, de
         broadcastDividend(io, deps.orders, item.id, item.stockId!, credits);
       }
       return { ok: true, item };
+    }),
+  );
+  socket.on("admin:margin", (payload, ack) =>
+    handle(ack, CHANGE_FAILED, () => {
+      const { done, fresh } = deps.bank.setMargin(payload);
+      // Every Bank card shows the switch at once.
+      if (fresh) broadcastPortfolios(io, deps.orders);
+      return { ok: true, done };
+    }),
+  );
+  // Each halt and resume reaches every screen through HaltService.onChange (ws/index.ts).
+  socket.on("admin:halt", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: deps.halts.halt(payload).done })));
+  // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
+  const { bots } = deps;
+  if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
+  socket.on("admin:interest", (payload, ack) =>
+    handle(ack, INTEREST_FAILED, () => {
+      const { charges, preview, fresh } = deps.bank.interest(payload);
+      if (isRecord(payload) && payload.preview === true) return { ok: true, interest: preview };
+      if (fresh) charges.forEach(({ entityId }) => broadcastEntityUpdate(io, deps.orders, entityId));
+      const teams = `${preview.debtors} team${preview.debtors === 1 ? "" : "s"} in debt`;
+      return { ok: true, done: `Charged ₹${money(preview.total)} interest (${Math.round(INTEREST_RATE * 100)}%) to ${teams}.` };
     }),
   );
 }

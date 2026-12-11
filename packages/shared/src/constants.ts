@@ -24,3 +24,19 @@ export const ORGANIZER_PASSPHRASE_MIN = 12;
 export const ORGANIZER_PASSPHRASE_MAX = 128;
 /** Prefixes an organizer's stored team code. A colon cannot occur in a participant's name. */
 export const ORGANIZER_PREFIX = "organizer:";
+export const LOAN_LIMIT = STARTING_VALUE;
+export const INTEREST_RATE = 0.02;
+export const SHORT_LIMIT = 50_000;
+export const MAINTENANCE_RATIO = 1.5;
+export const CALL_TARGET_RATIO = 1.75;
+/** At or below this the Bank card uses the warning colour. */
+export const RISK_WARN_RATIO = 2;
+export const HALT_MS = 60_000;
+export const MANUAL_HALT_MAX_MINUTES = 180;
+export const BOT_NAME_PREFIX = "Market bot";
+export const BORROW_CLOSED = "Borrowing opens in a later round.";
+/** Why a short sale is refused for its size; the web ticket shows the same words before sending. */
+export const shortLimitMessage = (allowance: number): string =>
+  allowance > 0
+    ? `This short sale is over your limit. You can short about ₹${money(allowance)} more.`
+    : `You have used your ₹${money(SHORT_LIMIT)} short-sale limit. Buy back a short to free some.`;

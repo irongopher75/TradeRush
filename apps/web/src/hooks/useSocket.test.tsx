@@ -200,6 +200,40 @@ describe("useSocket", () => {
     expect(marketStore.get().sending).toEqual({});
   });
 
+  it("feeds the halts and margin call notices into the market store", () => {
+    const { socket } = mount();
+    const halt = { stockId: "a", until: null, reason: "manual" };
+    socket.receive("halts:recent", { halts: [halt], serverNow: Date.now() });
+    expect(marketStore.get().halts).toEqual({ a: halt });
+    socket.receive("halt:update", { stockId: "a", halt: null, serverNow: Date.now() });
+    expect(marketStore.get().halts).toEqual({});
+
+    const notice = (id: string) => ({ id, at: 1, repaid: 1, sold: [], covered: [], ratioBefore: 1, ratioAfter: 2, finished: true });
+    socket.receive("margin:recent", [notice("n1")]);
+    socket.receive("margin:call", notice("n2"));
+    expect(marketStore.get().marginCalls.map(({ id }) => id)).toEqual(["n1", "n2"]);
+  });
+
+  it("borrows and repays with a new request id for each action, and never while offline", async () => {
+    const { result, socket } = mount();
+    const offline = { ok: false, error: "You are offline. Nothing was sent." };
+    expect(await result.current.borrow(100)).toEqual(offline);
+    expect(socket.emitWithAck).not.toHaveBeenCalled();
+
+    socket.receive("connect");
+    socket.emitWithAck.mockResolvedValue({ ok: true, amount: 100 } as never);
+    expect(await result.current.borrow(100)).toEqual({ ok: true, amount: 100 });
+    await result.current.borrow(100);
+    await result.current.repay(50);
+    const calls = socket.emitWithAck.mock.calls as unknown as [string, { requestId: string; amount: number }][];
+    expect(calls.map(([event, { amount }]) => [event, amount])).toEqual([
+      ["loan:borrow", 100],
+      ["loan:borrow", 100],
+      ["loan:repay", 50],
+    ]);
+    expect(new Set(calls.map(([, { requestId }]) => requestId)).size).toBe(3);
+  });
+
   it("feeds the feed store and empties it on unmount and on a change of account", () => {
     const item = { id: "i1", type: "news", headline: "h", postedAt: 1 };
     const { socket, rerender, unmount } = mount("t1");

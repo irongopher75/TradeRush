@@ -22,6 +22,15 @@ const portfolio: PortfolioSnapshot = {
   averageCost: { nexo: 90 },
   debt: 0,
   saving: {},
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 };
 const book: BookSnapshot = {
   stockId: "nexo",
@@ -48,6 +57,9 @@ function setup(props: Partial<OrderTicketProps> = {}) {
   const all: OrderTicketProps = {
     company,
     book,
+    lastPrice: 100,
+    halt: null,
+    now: 0,
     ownOrders: [],
     portfolio,
     tradingOpen: true,
@@ -175,6 +187,78 @@ describe("OrderTicket", () => {
     expect(screen.queryByText("Trading has not started yet.")).not.toBeInTheDocument();
   });
 
+  it("shuts the ticket for a halted company with a countdown to the resume, then opens by itself", async () => {
+    const halt = { stockId: "nexo", until: 45_000, reason: "breaker" } as const;
+    const { rerender } = setup();
+    await enter(shares(), "1");
+    await enter(price(), "100");
+    rerender({ halt, now: 0 });
+
+    const said = "Trading in Nexora is halted. It resumes in 0:45.";
+    expect(screen.getByText(said)).toBeVisible();
+    expect(review()).toBeDisabled();
+    expect(review()).toHaveAccessibleDescription(said);
+    expect(shares()).toBeDisabled();
+
+    rerender({ halt, now: 40_500 });
+    expect(screen.getByText("Trading in Nexora is halted. It resumes in 0:05.")).toBeVisible();
+
+    rerender({ halt: null, now: 46_000 });
+    expect(review()).toBeEnabled();
+    expect(shares()).toHaveValue("1");
+  });
+
+  it("never counts below nothing while waiting for the resume", () => {
+    setup({ halt: { stockId: "nexo", until: 45_000, reason: "breaker" }, now: 50_000 });
+    expect(screen.getByText("Trading in Nexora is halted. It resumes in a moment.")).toBeVisible();
+    expect(screen.queryByText(/-/)).not.toBeInTheDocument();
+  });
+
+  it("says an organizer's open-ended halt has no set end", () => {
+    setup({ halt: { stockId: "nexo", until: null, reason: "manual" } });
+    expect(screen.getByText("Trading in Nexora is halted by the organizers.")).toBeVisible();
+    expect(review()).toBeDisabled();
+  });
+
+  it("marks a sell past the shares free as a short sale while margin trading is on", async () => {
+    setup({
+      portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
+    });
+    await press("Sell");
+    await enter(price(), "100");
+    await enter(shares(), "5");
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+
+    await enter(shares(), "25");
+    expect(screen.getByText("Short sale")).toBeInTheDocument();
+    expect(screen.getByText("You can short about ₹3,000.00 more.")).toBeVisible();
+    expect(review()).toBeEnabled();
+  });
+
+  it("refuses a short sale over the allowance in the server's words", async () => {
+    setup({
+      portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 1000 } },
+    });
+    await press("Sell");
+    await enter(price(), "100");
+    await enter(shares(), "16");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This short sale is over your limit. You can short about ₹1,000.00 more.",
+    );
+    expect(screen.queryByText(/more\.$/, { selector: "[id$='-hint']" })).not.toBeInTheDocument();
+    expect(review()).toBeDisabled();
+  });
+
+  it("keeps the old refusal for a sell past the shares free while margin trading is off", async () => {
+    setup();
+    await press("Sell");
+    await enter(price(), "100");
+    await enter(shares(), "6");
+    expect(screen.getByRole("alert")).toHaveTextContent("You can sell up to 5 shares.");
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+  });
+
   it("says it is offline and keeps what was typed", async () => {
     const { rerender } = setup();
     await enter(shares(), "1");
@@ -271,6 +355,12 @@ describe("OrderTicket", () => {
     );
     expect(review()).toBeDisabled();
     expect(review()).toHaveAccessibleDescription(alert);
+  });
+
+  it("shows no shares free, not a negative number, while short", async () => {
+    setup({ portfolio: { ...portfolio, availableHoldings: { nexo: -10 } } });
+    await press("Sell");
+    expect(screen.getByText("Shares free").parentElement).toHaveTextContent("Shares free0");
   });
 
   it.each([

@@ -30,6 +30,15 @@ const portfolio: PortfolioSnapshot = {
   averageCost: { nexo: 90 },
   debt: 0,
   saving: {},
+  risk: {
+    marginOn: false,
+    ratio: null,
+    loanLimit: 100000,
+    borrowable: 0,
+    shortLimit: 50000,
+    shortAllowance: 0,
+    inCall: false,
+  },
 };
 const offers = (ask: number, bid = 95, quantity = 10): BookSnapshot => ({
   stockId: "nexo",
@@ -67,6 +76,7 @@ function setup(props: Partial<ConfirmOrderProps> = {}, wait = 500) {
     draft: marketBuy,
     company,
     book: offers(100),
+    lastPrice: 100,
     ownOrders: [],
     portfolio,
     connected: true,
@@ -100,6 +110,23 @@ async function pressEscape() {
 }
 
 describe("ConfirmOrder", () => {
+  it("says Short sale when a sell goes past the free shares with margin trading on, and only then", () => {
+    const margin = { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 50000 } };
+    const short = setup({ draft: { ...limitSell, quantity: 8 }, portfolio: margin });
+    expect(screen.getByText("Short sale")).toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
+    short.unmount();
+
+    // The draft is read once on opening, so each case opens its own dialog.
+    const held = setup({ draft: { ...limitSell, quantity: 5 }, portfolio: margin });
+    expect(screen.getByRole("heading", { name: "Sell Nexora" })).toBeInTheDocument();
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+    held.unmount();
+    // Off, it is refused, not a short sale.
+    setup({ draft: { ...limitSell, quantity: 8 }, portfolio });
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+  });
+
   it("opens as a modal dialog that names the company and the order", () => {
     const showModal = vi.spyOn(HTMLDialogElement.prototype, "showModal");
     setup();
@@ -151,6 +178,16 @@ describe("ConfirmOrder", () => {
 
     expect(figure("Cash left")).toBe("at least ₹0.00");
     expect(confirm()).toBeEnabled();
+  });
+
+  it.each([
+    ["from no shares", { nexo: 0 }],
+    ["past the shares held", { nexo: 1 }],
+    ["while already short", { nexo: -10 }],
+  ])("shows no average price or profit for a short sale %s", (_, availableHoldings) => {
+    setup({ draft: limitSell, portfolio: { ...portfolio, availableHoldings } });
+    expect(screen.queryByText("Average price paid")).not.toBeInTheDocument();
+    expect(screen.queryByText(/^(Profit|Loss|Profit or loss)$/)).not.toBeInTheDocument();
   });
 
   it("shows profit against average price on a sell", () => {

@@ -34,6 +34,7 @@ function setup(writes: WriteQueue<Write> = recorder().writes, isTradingOpen = ()
     companies: [company("s1"), company("s2")],
     lastPrice: (stockId) => orders.recentTrades(stockId).at(-1)?.price,
     isTradingOpen,
+    resting: () => orders.resting(),
   });
   return { entities, orders, feed };
 }
@@ -60,6 +61,22 @@ describe("FeedService posts", () => {
     });
     expect(pushed).toEqual([{ entry: { feed: { item, credits: [], answer: { requestId: "r1" } } }, keys: [] }]);
     expect(feed.recent()).toEqual([item]);
+  });
+
+  it("announces a market notice as one feed write with no request id, kept with the other items", () => {
+    const { writes, pushed } = recorder();
+    const { feed } = setup(writes);
+
+    const item = feed.announce("Trading in Company s1 (S1) has resumed.", "s1");
+    const all = feed.announce("Trading in all companies has resumed.");
+
+    expect(item).toEqual({ id: expect.any(String), type: "market", stockId: "s1", headline: "Trading in Company s1 (S1) has resumed.", postedAt: expect.any(Number) });
+    expect("stockId" in all).toBe(false);
+    expect(pushed).toEqual([
+      { entry: { feed: { item, credits: [] } }, keys: [] },
+      { entry: { feed: { item: all, credits: [] } }, keys: [] },
+    ]);
+    expect(feed.recent()).toEqual([item, all]);
   });
 
   it("answers a repeated request id with the first item, and does nothing again", () => {
@@ -192,7 +209,7 @@ describe("FeedService dividends", () => {
         postedAt: expect.any(Number),
       },
       credits: [{ entityId: "a", amount: 2 }, { entityId: "b", amount: 1 }],
-      preview: { holders: 2, shares: 30, total: 3 },
+      preview: { holders: 2, shares: 30, total: 3, shorts: 0, charged: 0 },
       fresh: true,
     });
     expect(pushed).toEqual([{
@@ -261,7 +278,7 @@ describe("FeedService dividends", () => {
 
     const preview = feed.dividend({ ...payload, preview: true });
 
-    expect(preview).toMatchObject({ preview: { holders: 2, shares: 30, total: 3 }, fresh: false });
+    expect(preview).toMatchObject({ preview: { holders: 2, shares: 30, total: 3, shorts: 0, charged: 0 }, fresh: false });
     expect(cash(entities)).toEqual([1000, 500.55, 300]);
     expect(pushed).toEqual([]);
     expect(feed.recent()).toEqual([]);
@@ -277,5 +294,24 @@ describe("FeedService dividends", () => {
     expect(orders.portfolio("c").saving).toEqual({});
     expect(orders.portfolio("a")).toMatchObject({ cash: 1020, availableCash: 1020, saving: {} });
     expect(writes.size).toBe(2);
+  });
+
+  it("charges a short holder from free cash and adds the rest to debt, in the same one write", async () => {
+    const { writes, pushed } = recorder();
+    const { entities, orders, feed } = await market(writes);
+    entities.hydrate({ id: "d", cash: 30, debt: 0, holdings: { s1: -10 }, averageCost: { s1: 110 } });
+    await orders.submitOrder(limit("d", "buy", 1, 20)); // ₹20 reserved: ₹10 free
+    pushed.length = 0;
+
+    expect(feed.dividend({ ...pay(2.5), preview: true }).preview).toEqual({ holders: 2, shares: 30, total: 75, shorts: 1, charged: 25 });
+    const result = feed.dividend(pay(2.5));
+
+    expect(entities.get("d")).toMatchObject({ cash: 20, debt: 15, holdings: { s1: -10 } });
+    expect(result.credits).toEqual([{ entityId: "a", amount: 50 }, { entityId: "b", amount: 25 }, { entityId: "d", amount: -25 }]);
+    expect(result.preview).toEqual({ holders: 2, shares: 30, total: 75, shorts: 1, charged: 25 });
+    expect(pushed).toHaveLength(1);
+    expect(pushed[0]!.entry).toMatchObject({ feed: { credits: [entities.get("a"), entities.get("b"), entities.get("d")] } });
+    // The resting buy can still settle.
+    expect(orders.portfolio("d").availableCash).toBe(0);
   });
 });

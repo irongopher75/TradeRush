@@ -76,7 +76,7 @@ export interface Portfolio {
   holdings: Record<string, number>;
   /** Average price paid per share by stockId, 4 decimals. 0 when nothing is held. */
   averageCost: Record<string, number>;
-  /** Margin loan balance. Always 0 until Phase 6 introduces margin. */
+  /** Margin loan balance, never negative. */
   debt: number;
 }
 
@@ -102,6 +102,68 @@ export interface PortfolioSnapshot extends Portfolio {
    * stocks with something unsaved appear.
    */
   saving: Record<string, number>;
+  risk: RiskSnapshot;
+}
+
+export interface RiskSnapshot {
+  marginOn: boolean;
+  /** (cash + long value) / (debt + short value); null when nothing is borrowed or short. */
+  ratio: number | null;
+  loanLimit: number;
+  /** max(0, loanLimit - debt) */
+  borrowable: number;
+  shortLimit: number;
+  /** Counts resting sells, never below 0. */
+  shortAllowance: number;
+  inCall: boolean;
+}
+
+export type HaltReason = "breaker" | "manual";
+
+export interface Halt {
+  stockId: string;
+  /** ms epoch, server clock; null = until an organizer resumes */
+  until: number | null;
+  reason: HaltReason;
+}
+
+export interface HaltsSnapshot {
+  halts: Halt[];
+  serverNow: number;
+}
+
+export interface HaltUpdate {
+  stockId: string;
+  halt: Halt | null;
+  serverNow: number;
+}
+
+export interface LoanPayload {
+  /** 1 to 64 characters, made once per request: a resend with the same id is answered, not applied again. */
+  requestId: string;
+  amount: number;
+}
+
+/** `amount`: what was actually borrowed or repaid. */
+export type BankResult = { ok: true; amount: number } | { ok: false; error: string };
+
+export type BankAck = (result: BankResult) => void;
+
+export interface ForcedFill {
+  stockId: string;
+  quantity: number;
+  amount: number;
+}
+
+export interface MarginCallNotice {
+  id: string;
+  at: number;
+  repaid: number;
+  sold: ForcedFill[];
+  covered: ForcedFill[];
+  ratioBefore: number;
+  ratioAfter: number | null;
+  finished: boolean;
 }
 
 export interface SubmitOrderPayload {
@@ -121,7 +183,8 @@ export type OrderResult = { ok: true; order: Order } | { ok: false; error: strin
 
 export type OrderAck = (response: OrderResult) => void;
 
-export type FeedType = "news" | "rumour" | "dividend";
+/** "market": halts, resumes, the bot notice. */
+export type FeedType = "news" | "rumour" | "dividend" | "market";
 
 export interface FeedItem {
   id: string;
@@ -152,11 +215,14 @@ export interface DividendPreview {
   holders: number;
   shares: number;
   total: number;
+  shorts: number;
+  charged: number;
 }
 
 export interface DividendReceipt {
   itemId: string;
   stockId: string;
+  /** Negative when a short paid it. */
   amount: number;
 }
 
@@ -165,9 +231,39 @@ export interface OrganizerRequest {
   passphrase: string;
 }
 
+export interface MarginSwitchPayload {
+  requestId: string;
+  on: boolean;
+}
+
+export interface BotsPayload {
+  requestId: string;
+  on: boolean;
+}
+
+export interface HaltPayload {
+  requestId: string;
+  action: "halt" | "resume";
+  /** absent = every company */
+  stockId?: string;
+  minutes?: number;
+}
+
+export interface InterestPayload {
+  requestId: string;
+  preview?: boolean;
+}
+
+export interface InterestPreview {
+  debtors: number;
+  total: number;
+}
+
 export type AdminResult =
   | { ok: true; item: FeedItem }
   | { ok: true; preview: DividendPreview }
+  | { ok: true; done: string }
+  | { ok: true; interest: InterestPreview }
   | { ok: false; error: string };
 
 export type AdminAck = (response: AdminResult) => void;
@@ -180,6 +276,12 @@ export interface ClientToServerEvents {
   "admin:news": (payload: PostFeedPayload, ack: AdminAck) => void;
   "admin:rumour": (payload: PostFeedPayload, ack: AdminAck) => void;
   "admin:dividend": (payload: DividendPayload, ack: AdminAck) => void;
+  "loan:borrow": (payload: LoanPayload, ack: BankAck) => void;
+  "loan:repay": (payload: LoanPayload, ack: BankAck) => void;
+  "admin:margin": (payload: MarginSwitchPayload, ack: AdminAck) => void;
+  "admin:halt": (payload: HaltPayload, ack: AdminAck) => void;
+  "admin:bots": (payload: BotsPayload, ack: AdminAck) => void;
+  "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
 }
 
 export interface ServerToClientEvents {
@@ -193,4 +295,9 @@ export interface ServerToClientEvents {
   "feed:recent": (items: FeedItem[]) => void;
   "feed:item": (item: FeedItem) => void;
   "dividend:received": (receipt: DividendReceipt) => void;
+  "halts:recent": (snapshot: HaltsSnapshot) => void;
+  "halt:update": (update: HaltUpdate) => void;
+  "margin:call": (notice: MarginCallNotice) => void;
+  /** Oldest first. */
+  "margin:recent": (notices: MarginCallNotice[]) => void;
 }

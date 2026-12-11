@@ -8,8 +8,7 @@ import type {
 import type { OrderService } from "../../services/orderService.js";
 import type { Order } from "../../domain/engine/types.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
-import { broadcastBookUpdate, broadcastEntityUpdate, broadcastTrade } from "../../realtime/broadcast.js";
-import type { MarketServer, MarketSocket } from "../types.js";
+import type { MarketSocket } from "../types.js";
 
 const PLACE_FAILED = "Your order could not be placed. Try again.";
 // Worded apart from placing, so a failed cancel never prompts a second order.
@@ -35,7 +34,6 @@ function isCancelPayload(value: unknown): value is CancelOrderPayload {
 }
 
 export function registerOrderHandlers(
-  io: MarketServer,
   socket: MarketSocket,
   deps: { orders: OrderService },
 ): void {
@@ -82,16 +80,9 @@ export function registerOrderHandlers(
         status: "open",
         createdAt: Date.now(),
       };
+      // Everyone else hears of it from the order's own event (ws/index.ts).
       const result = await deps.orders.submitOrder(order);
       reply({ ok: true, order: result.order });
-
-      broadcastBookUpdate(io, deps.orders, stockId);
-      const affected = new Set([entityId]);
-      for (const { trade, buyerEntityId, sellerEntityId } of result.trades) {
-        broadcastTrade(io, trade);
-        affected.add(buyerEntityId).add(sellerEntityId);
-      }
-      affected.forEach((id) => broadcastEntityUpdate(io, deps.orders, id));
     }),
   );
 
@@ -99,8 +90,6 @@ export function registerOrderHandlers(
     handle(payload, isCancelPayload, ack, CANCEL_FAILED, async ({ stockId, orderId }, entityId, reply) => {
       const cancelled = await deps.orders.cancelOrder(stockId, orderId, entityId);
       reply({ ok: true, order: cancelled });
-      broadcastBookUpdate(io, deps.orders, stockId);
-      broadcastEntityUpdate(io, deps.orders, entityId);
     }),
   );
 }
