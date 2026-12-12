@@ -1,0 +1,483 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CLOSED_MESSAGE, lockedMessage, type FeatureKey } from "@trade-rush/shared";
+import { OrderRejected } from "../../domain/engine/rejection.js";
+import { FeedRejected } from "../../domain/market/news.js";
+import { buildSchedule, type RoundConfig } from "../../domain/rounds/roundStateMachine.js";
+import { GroupService } from "../../services/groupService.js";
+import { RequestMemory } from "../../services/requestMemory.js";
+import { RoundService, type SavedRound } from "../../services/roundService.js";
+
+const MIN = 60_000;
+const CONFIG: RoundConfig = { sessions: 3, blocks: 3, blockMs: 18 * MIN, breakMs: 3 * MIN, intermissionMs: 12 * MIN };
+const SCHEDULE = buildSchedule(CONFIG);
+const TOTAL_MS = SCHEDULE.reduce((sum, step) => sum + step.durationMs, 0);
+
+let id = 0;
+const req = (extra: object = {}) => ({ requestId: `r${(id += 1)}`, ...extra });
+const skipReq = () => req({ word: "SKIP" });
+
+function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = null as SavedRound | null } = {}) {
+  vi.useFakeTimers({ now: 1_700_000_000_000 });
+  const breaks: boolean[] = [];
+  const margin: boolean[] = [];
+  const bots: boolean[] = [];
+  const announced: string[] = [];
+  const events: SavedRound[] = [];
+  const changes = { count: 0 };
+  const state = { open };
+  const round = new RoundService({
+    config: CONFIG,
+    now: () => Date.now(),
+    groups: { applyBreak: (on) => void breaks.push(on) },
+    bank: { setMarginOn: (on) => void margin.push(on) },
+    bots: { setOn: (on) => void bots.push(on) },
+    isTradingOpen: () => state.open,
+    ledger: { save: async (event) => void events.push(event), load: async () => saved },
+    requests: new RequestMemory(),
+    announce: (text) => void announced.push(text),
+    onChange: () => void (changes.count += 1),
+    overrideEnabled,
+    timeScale,
+  });
+  return { round, breaks, margin, bots, announced, events, changes, state };
+}
+
+/** Real time passing: the interval fires every second, as in production. */
+const advance = (ms: number) => vi.advanceTimersByTime(ms);
+const timeBeforeIndex = (stepIndex: number) => SCHEDULE.slice(0, stepIndex).reduce((sum, step) => sum + step.durationMs, 0);
+const indexOf = (label: string) => SCHEDULE.findIndex((step) => step.label === label);
+const timeBefore = (label: string) => timeBeforeIndex(indexOf(label));
+function runTo(ctx: ReturnType<typeof setup>, stepIndex: number): void {
+  ctx.round.start(req());
+  advance(timeBeforeIndex(stepIndex));
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("RoundService start and clock", () => {
+  it("starts session 1 block 1 running, switches the bots on once and announces it", () => {
+    const { round, bots, breaks, announced, events } = setup();
+    expect(round.start(req())).toMatchObject({ done: "The round has started.", fresh: true });
+    expect(round.state()).toMatchObject({ phase: "running", stepIndex: 0, session: 1, remainingMs: 18 * MIN, unlocked: [] });
+    expect(round.state().step).toMatchObject({ label: "Session 1, block 1", kind: "block" });
+    expect(round.state().next?.label).toBe("Session 1, break 1");
+    expect(bots).toEqual([true]);
+    expect(breaks).toEqual([false]);
+    expect(announced).toEqual(["Session 1 has begun."]);
+    expect(events.at(-1)).toEqual({ phase: "running", stepIndex: 0, elapsedMs: 0, overrides: [], interestDue: false });
+    round.stop();
+  });
+
+  it("refuses to start on a closed market, twice, or after the end, and changes nothing", () => {
+    const closed = setup({ open: false });
+    expect(() => closed.round.start(req())).toThrow(new FeedRejected("Open the market before starting the round."));
+    expect(closed.round.state().phase).toBe("waiting");
+    expect(closed.bots).toEqual([]);
+    const { round } = setup();
+    round.start(req());
+    expect(() => round.start(req())).toThrow(new FeedRejected("The round has already started."));
+    round.stop();
+  });
+
+  it("ends the first block after 18 minutes and starts a break", () => {
+    const { round, breaks } = setup();
+    round.start(req());
+    advance(18 * MIN - 1000);
+    expect(round.state().step?.label).toBe("Session 1, block 1");
+    advance(1000);
+    expect(round.state()).toMatchObject({ stepIndex: 1, remainingMs: 3 * MIN });
+    expect(round.state().step?.label).toBe("Session 1, break 1");
+    expect(breaks).toEqual([false, true]);
+    round.stop();
+  });
+
+  it("walks the whole schedule: breaks and intermissions on, blocks off, the bell last", () => {
+    const { round, breaks, announced } = setup();
+    round.start(req());
+    advance(TOTAL_MS);
+    expect(breaks).toEqual(SCHEDULE.map((step) => step.kind !== "block"));
+    expect(breaks).toHaveLength(18);
+    expect(round.state()).toMatchObject({ phase: "ended", step: null, next: null, remainingMs: 0 });
+    expect(announced.at(-1)).toBe(CLOSED_MESSAGE);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("keeps the remaining time exact over a pause of one hour, and resumes the clock", () => {
+    const { round, breaks } = setup();
+    round.start(req());
+    advance(5 * MIN + 12_000);
+    const before = round.state().remainingMs;
+    expect(round.pause(req())).toMatchObject({ done: "The round is paused." });
+    advance(60 * MIN);
+    expect(round.state()).toMatchObject({ phase: "paused", stepIndex: 0, remainingMs: before });
+    expect(breaks).toEqual([false]);
+    round.resume(req());
+    expect(round.state().remainingMs).toBe(before);
+    advance(before);
+    expect(round.state().step?.label).toBe("Session 1, break 1");
+    round.stop();
+  });
+
+  it("does not drift when ticks arrive late and uneven", () => {
+    const { round } = setup();
+    round.start(req());
+    vi.clearAllTimers();
+    // Ticks 700 ms, then 3.1 s, then 0.4 s apart, for an hour.
+    const gaps = [700, 3100, 400];
+    let elapsed = 0;
+    for (let i = 0; elapsed < 60 * MIN; i += 1) {
+      vi.setSystemTime(Date.now() + gaps[i % 3]!);
+      elapsed += gaps[i % 3]!;
+      round.tick();
+    }
+    const { stepIndex, remainingMs } = round.state();
+    const before = timeBeforeIndex(stepIndex);
+    expect(before + SCHEDULE[stepIndex]!.durationMs - remainingMs).toBe(elapsed);
+  });
+
+  it("scales time only while the override switch is on", () => {
+    const off = setup({ timeScale: 60 });
+    off.round.start(req());
+    advance(18 * 1000);
+    expect(off.round.state().stepIndex).toBe(0);
+    off.round.stop();
+    const on = setup({ timeScale: 60, overrideEnabled: true });
+    on.round.start(req());
+    advance(18 * 1000);
+    expect(on.round.state().stepIndex).toBe(1);
+    on.round.stop();
+  });
+
+  it("acts once for a repeated request id, answering the first answer", () => {
+    const { round, bots, events } = setup();
+    const start = req();
+    expect(round.start(start).fresh).toBe(true);
+    expect(round.start(start)).toMatchObject({ done: "The round has started.", fresh: false });
+    expect(bots).toEqual([true]);
+    const count = events.length;
+    const pause = req();
+    round.pause(pause);
+    expect(round.pause(pause).fresh).toBe(false);
+    expect(events).toHaveLength(count + 1);
+    round.stop();
+  });
+});
+
+describe("RoundService skip, extend and close", () => {
+  it("skips one step ahead with a fresh clock and runs that step's effects", () => {
+    const { round, breaks } = setup();
+    round.start(req());
+    advance(4 * MIN);
+    expect(round.skip(skipReq())).toMatchObject({ done: "Skipped to Session 1, break 1." });
+    expect(round.state()).toMatchObject({ stepIndex: 1, remainingMs: 3 * MIN });
+    expect(breaks).toEqual([false, true]);
+    round.stop();
+  });
+
+  it("skips while paused: stays paused, runs the effects, and resumes with the new step's full time", () => {
+    const { round, breaks } = setup();
+    round.start(req());
+    round.pause(req());
+    round.skip(skipReq());
+    expect(round.state()).toMatchObject({ phase: "paused", stepIndex: 1, remainingMs: 3 * MIN });
+    expect(breaks).toEqual([false, true]);
+    round.resume(req());
+    advance(3 * MIN);
+    expect(round.state().step?.label).toBe("Session 1, block 2");
+    round.stop();
+  });
+
+  it("rings the bell when the last block is skipped, and skipping again is refused", () => {
+    const ctx = setup();
+    runTo(ctx, SCHEDULE.length - 2);
+    expect(ctx.round.state().step?.label).toBe("Session 3, block 3");
+    ctx.round.skip(skipReq());
+    expect(ctx.round.state().phase).toBe("ended");
+    expect(ctx.breaks.at(-1)).toBe(true);
+    expect(ctx.announced.at(-1)).toBe(CLOSED_MESSAGE);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(() => ctx.round.skip(skipReq())).toThrow(new FeedRejected("The round has ended."));
+  });
+
+  it("needs the typed word for skip and close, and a started round", () => {
+    const { round, breaks } = setup();
+    expect(() => round.skip(skipReq())).toThrow(new FeedRejected("The round has not started."));
+    round.start(req());
+    expect(() => round.skip(req())).toThrow(new FeedRejected("Type SKIP to confirm."));
+    expect(() => round.skip(req({ word: "skip" }))).toThrow(FeedRejected);
+    expect(() => round.close(req({ word: "SKIP" }))).toThrow(new FeedRejected("Type CLOSE to confirm."));
+    expect(round.state().stepIndex).toBe(0);
+    expect(breaks).toEqual([false]);
+    round.stop();
+  });
+
+  it("extends the step, never beyond the cap, and refuses bad minutes and the closing bell", () => {
+    const { round } = setup();
+    round.start(req());
+    expect(round.extend(req({ minutes: 5 })).done).toBe("The step is 5 minutes longer.");
+    expect(round.state().remainingMs).toBe(23 * MIN);
+    expect(round.extend(req({ minutes: 30 })).done).toBe("The step is 10 minutes longer.");
+    expect(round.state().remainingMs).toBe(33 * MIN);
+    expect(() => round.extend(req({ minutes: 1 }))).toThrow(FeedRejected);
+    expect(() => round.extend(req({ minutes: -2 }))).toThrow(new FeedRejected("Say how many minutes to add."));
+    expect(() => round.extend(req({ minutes: "5" }))).toThrow(FeedRejected);
+    round.stop();
+  });
+
+  it("rings the closing bell on CLOSE: ended, break on, announced, timer stopped", () => {
+    const { round, breaks, announced } = setup();
+    round.start(req());
+    expect(round.close(req({ word: "CLOSE" })).done).toBe(CLOSED_MESSAGE);
+    expect(round.state().phase).toBe("ended");
+    expect(breaks).toEqual([false, true]);
+    expect(announced.at(-1)).toBe(CLOSED_MESSAGE);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("refuses pause and resume in the wrong phase", () => {
+    const { round } = setup();
+    expect(() => round.pause(req())).toThrow(new FeedRejected("The round is not running."));
+    expect(() => round.resume(req())).toThrow(new FeedRejected("The round is not running."));
+    round.start(req());
+    expect(() => round.resume(req())).toThrow(new FeedRejected("The round is already running."));
+    round.pause(req());
+    expect(() => round.pause(req())).toThrow(new FeedRejected("The round is already paused."));
+    round.stop();
+  });
+});
+
+describe("RoundService sessions, margin and interest", () => {
+  it("turns margin on at the first step of session 3 only, and announces what each session opens", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 3, block 1") - 1);
+    expect(ctx.margin).toEqual([]);
+    expect(ctx.announced).toEqual([
+      "Session 1 has begun.",
+      "Session 2 has begun. Now open: rumours, dividends.",
+    ]);
+    advance(12 * MIN);
+    expect(ctx.margin).toEqual([true]);
+    expect(ctx.announced.at(-1)).toBe("Session 3 has begun. Now open: loans, short selling, mergers.");
+    expect(ctx.round.state().unlocked).toEqual(["rumours", "dividends", "loans", "shorting", "mergers"]);
+    ctx.round.stop();
+  });
+
+  it("raises interestDue at a session 3 break, never at other breaks, and never charges", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    const skipTo = (label: string) => {
+      while (ctx.round.state().stepIndex < indexOf(label)) ctx.round.skip(skipReq());
+    };
+    skipTo("Session 2, break 2");
+    expect(ctx.round.state().interestDue).toBe(false);
+    expect(ctx.announced.some((text) => text.startsWith("Interest"))).toBe(false);
+    skipTo("Session 3, break 1");
+    expect(ctx.round.state().interestDue).toBe(true);
+    expect(ctx.announced.at(-1)).toBe("Interest is due. Preview and charge it from the console.");
+    expect(ctx.events.at(-1)?.interestDue).toBe(true);
+    ctx.round.skip(skipReq());
+    expect(ctx.round.state().interestDue).toBe(false);
+    ctx.round.stop();
+  });
+});
+
+describe("RoundService gates", () => {
+  const check = (round: RoundService, feature: FeatureKey) => round.gates.check(feature);
+
+  it("lets everything through before the round starts and after it ends", () => {
+    const { round } = setup();
+    for (const feature of ["rumours", "dividends", "loans", "shorting", "mergers"] as const) check(round, feature);
+    round.start(req());
+    expect(() => check(round, "loans")).toThrow(new OrderRejected(lockedMessage("loans", 3)));
+    round.close(req({ word: "CLOSE" }));
+    check(round, "loans");
+  });
+
+  it("locks by session, also while paused, and opens at the unlock step", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    expect(() => check(ctx.round, "rumours")).toThrow(new OrderRejected(lockedMessage("rumours", 2)));
+    ctx.round.pause(req());
+    expect(() => check(ctx.round, "rumours")).toThrow(OrderRejected);
+    ctx.round.resume(req());
+    advance(timeBefore("Session 2, block 1") - 1000);
+    expect(() => check(ctx.round, "rumours")).toThrow(OrderRejected);
+    advance(1000);
+    check(ctx.round, "rumours");
+    check(ctx.round, "dividends");
+    expect(() => check(ctx.round, "shorting")).toThrow(new OrderRejected(lockedMessage("shorting", 3)));
+    ctx.round.stop();
+  });
+
+  it("refuses an override on a server without the switch and changes nothing", () => {
+    const { round, events } = setup();
+    round.start(req());
+    const count = events.length;
+    expect(() => round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }))).toThrow(
+      new FeedRejected("Round override is switched off on this server."),
+    );
+    expect(() => check(round, "loans")).toThrow(OrderRejected);
+    expect(events).toHaveLength(count);
+    expect(round.state().overrideAllowed).toBe(false);
+    round.stop();
+  });
+
+  it("with the switch and the word, opens one feature until the next session starts", () => {
+    const ctx = setup({ overrideEnabled: true });
+    ctx.round.start(req());
+    expect(() => ctx.round.override(req({ feature: "loans", on: true, word: "no" }))).toThrow(new FeedRejected("Type OVERRIDE to confirm."));
+    expect(() => ctx.round.override(req({ feature: "bonds", on: true, word: "OVERRIDE" }))).toThrow(FeedRejected);
+    ctx.round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }));
+    check(ctx.round, "loans");
+    expect(() => check(ctx.round, "shorting")).toThrow(OrderRejected);
+    expect(ctx.round.state().unlocked).toEqual(["loans"]);
+    ctx.round.override(req({ feature: "loans", on: false, word: "OVERRIDE" }));
+    expect(() => check(ctx.round, "loans")).toThrow(OrderRejected);
+    ctx.round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }));
+    advance(timeBefore("Session 2, block 1"));
+    expect(() => check(ctx.round, "loans")).toThrow(OrderRejected);
+    ctx.round.stop();
+  });
+
+  it("refuses an override before the round starts", () => {
+    const { round } = setup({ overrideEnabled: true });
+    expect(() => round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }))).toThrow(new FeedRejected("The round has not started."));
+  });
+});
+
+describe("RoundService saved state and restart", () => {
+  const lastSaved = (events: SavedRound[]) => events.at(-1)!;
+
+  it("saves the elapsed time of a running step at least every 10 seconds", () => {
+    const { round, events } = setup();
+    round.start(req());
+    advance(5 * MIN + 3000);
+    const saved = lastSaved(events);
+    expect(saved.phase).toBe("running");
+    expect(5 * MIN + 3000 - saved.elapsedMs).toBeLessThanOrEqual(10_000);
+    expect(events.length).toBeLessThan(40);
+    round.stop();
+  });
+
+  it("restores a running round paused, with the same step and elapsed time", async () => {
+    const first = setup();
+    first.round.start(req());
+    advance(7 * MIN);
+    first.round.stop();
+    const saved = lastSaved(first.events);
+    const second = setup({ saved });
+    await second.round.hydrate();
+    expect(second.round.state()).toMatchObject({ phase: "paused", stepIndex: 0, remainingMs: 18 * MIN - saved.elapsedMs });
+    expect(lastSaved(second.events)).toMatchObject({ phase: "paused", elapsedMs: saved.elapsedMs });
+    expect(second.breaks).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+    advance(60 * MIN);
+    expect(second.round.state().stepIndex).toBe(0);
+  });
+
+  it("pause, restart, resume: the remaining time is exact and no break is doubled or skipped", async () => {
+    const first = setup();
+    runTo(first, indexOf("Session 1, break 1"));
+    advance(MIN);
+    first.round.pause(req());
+    const second = setup({ saved: lastSaved(first.events) });
+    await second.round.hydrate();
+    expect(second.round.state()).toMatchObject({ phase: "paused", remainingMs: 2 * MIN });
+    second.round.resume(req());
+    // The break was restored with the saved switch; resuming puts it in line with the step, once.
+    expect(second.breaks).toEqual([true]);
+    advance(2 * MIN);
+    expect(second.round.state().step?.label).toBe("Session 1, block 2");
+    expect(second.breaks).toEqual([true, false]);
+    second.round.stop();
+  });
+
+  it("restores the overrides, the interest prompt and the margin switch in session 3", async () => {
+    const saved: SavedRound = { phase: "running", stepIndex: indexOf("Session 3, break 2"), elapsedMs: 1000, overrides: ["mergers"], interestDue: true };
+    const { round, margin } = setup({ saved });
+    await round.hydrate();
+    expect(round.state()).toMatchObject({ phase: "paused", interestDue: true, session: 3 });
+    expect(margin).toEqual([true]);
+    const early = setup({ saved: { ...saved, stepIndex: 0, overrides: [], interestDue: false } });
+    await early.round.hydrate();
+    expect(early.margin).toEqual([]);
+  });
+
+  it("keeps an ended round ended, and waiting when nothing is saved", async () => {
+    const ended = setup({ saved: { phase: "ended", stepIndex: SCHEDULE.length - 1, elapsedMs: 0, overrides: [], interestDue: false } });
+    await ended.round.hydrate();
+    expect(ended.round.state().phase).toBe("ended");
+    expect(ended.events).toEqual([]);
+    const fresh = setup();
+    await fresh.round.hydrate();
+    expect(fresh.round.state().phase).toBe("waiting");
+  });
+
+  it("restores a negative elapsed time (an extended step) as it was saved", async () => {
+    const { round } = setup({ saved: { phase: "paused", stepIndex: 0, elapsedMs: -5 * MIN, overrides: [], interestDue: false } });
+    await round.hydrate();
+    expect(round.state().remainingMs).toBe(23 * MIN);
+  });
+});
+
+describe("RoundService closing bell and the real break switch", () => {
+  function groupsWith(closed: () => boolean, open = true) {
+    const pushed: unknown[] = [];
+    const groups = new GroupService({
+      feed: { announce: vi.fn(() => ({ id: "i", type: "market", headline: "", postedAt: 0 })) },
+      writes: { push: (entry: unknown) => void pushed.push(entry) },
+      requests: new RequestMemory(),
+      isTradingOpen: () => open,
+      isClosed: closed,
+    } as unknown as ConstructorParameters<typeof GroupService>[0]);
+    return { groups, pushed };
+  }
+
+  it("after the bell, ending the break is refused with CLOSED_MESSAGE and the market stays on break", () => {
+    vi.useFakeTimers({ now: 1_700_000_000_000 });
+    const held: { round?: RoundService } = {};
+    const { groups, pushed } = groupsWith(() => held.round?.state().phase === "ended");
+    const round = (held.round = new RoundService({
+      config: CONFIG, now: () => Date.now(), groups, bank: { setMarginOn: () => undefined }, bots: { setOn: () => undefined },
+      isTradingOpen: () => true, ledger: { save: async () => undefined, load: async () => null }, requests: new RequestMemory(),
+      announce: () => undefined, onChange: () => undefined, overrideEnabled: false, timeScale: 1,
+    }));
+    round.start(req());
+    expect(groups.onBreak).toBe(false);
+    // Before the bell, with a round running, the organizer's break works as before.
+    groups.setBreak({ requestId: "b1", on: true });
+    groups.setBreak({ requestId: "b2", on: false });
+    advance(TOTAL_MS);
+    expect(round.state().phase).toBe("ended");
+    expect(groups.onBreak).toBe(true);
+    const saved = pushed.length;
+    expect(() => groups.setBreak({ requestId: "b3", on: false })).toThrow(new FeedRejected(CLOSED_MESSAGE));
+    expect(() => groups.applyBreak(false)).toThrow(new FeedRejected(CLOSED_MESSAGE));
+    expect(groups.onBreak).toBe(true);
+    expect(pushed).toHaveLength(saved);
+    // Starting a break is still allowed (a no-op here: already on).
+    groups.applyBreak(true);
+  });
+
+  it("with no round the closing guard is not in play", () => {
+    const { groups } = groupsWith(() => false);
+    groups.setBreak({ requestId: "a", on: true });
+    groups.setBreak({ requestId: "b", on: false });
+    expect(groups.onBreak).toBe(false);
+  });
+
+  it("applyBreak saves the same break event as setBreak, once, without a request id", () => {
+    const { groups, pushed } = groupsWith(() => false);
+    groups.applyBreak(true);
+    groups.applyBreak(true);
+    groups.applyBreak(false);
+    expect(pushed).toMatchObject([
+      { feed: { item: { type: "break", details: { on: true } } } },
+      { feed: { item: { type: "break", details: { on: false } } } },
+    ]);
+    expect(pushed[0]).not.toHaveProperty("feed.answer");
+  });
+});

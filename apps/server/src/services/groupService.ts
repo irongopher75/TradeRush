@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BREAK_MESSAGE, captainOnlyMessage, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
+import { BREAK_MESSAGE, captainOnlyMessage, CLOSED_MESSAGE, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
 import type { GroupPayload, Team } from "../db/repositories/groupRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
@@ -79,6 +79,8 @@ export class GroupService {
       /** A team not loaded at boot (registered since), looked up by team code. */
       findTeam?: (teamCode: string) => Promise<Team | null>;
       now?: () => number;
+      /** True once the round has ended: the market stays on a break for good. */
+      isClosed?: () => boolean;
     },
   ) {}
 
@@ -101,17 +103,36 @@ export class GroupService {
     return this.deps.requests.once("break", payload, (requestId) => {
       const { on } = payload as Record<string, unknown>;
       if (typeof on !== "boolean") throw new FeedRejected("Say whether the market break starts or ends.");
+      this.assertNotClosed(on);
       if (on && !this.deps.isTradingOpen()) throw new FeedRejected("A break needs an open market.");
       if (on === this.breakOn) throw new FeedRejected(on ? "The market is already on a break." : "The market is not on a break.");
-      this.breakOn = on;
-      if (!on) this.invites.clear();
-      const postedAt = this.now();
-      this.deps.writes.push({ feed: { item: { id: randomUUID(), type: "break", postedAt, details: { on } }, credits: [], answer: { requestId } } });
-      const item = this.deps.feed.announce(
-        on ? "The market is on a break. New orders are refused until it ends; teams may merge." : "The break is over. Trading resumes.",
-      );
+      const item = this.commitBreak(on, requestId);
       return { done: on ? "The market is on a break." : "The break has ended.", item };
     });
+  }
+
+  /**
+   * The round clock's switch, saved and announced exactly as the organizer's is (but with no request
+   * to answer). Already in that state: nothing happens. Ending a break after the closing bell throws FeedRejected.
+   */
+  applyBreak(on: boolean): void {
+    this.assertNotClosed(on);
+    if (on !== this.breakOn) this.commitBreak(on);
+  }
+
+  private commitBreak(on: boolean, requestId?: string): FeedItem {
+    this.breakOn = on;
+    if (!on) this.invites.clear();
+    const postedAt = this.now();
+    const item = { id: randomUUID(), type: "break" as const, postedAt, details: { on } };
+    this.deps.writes.push({ feed: { item, credits: [], ...(requestId === undefined ? {} : { answer: { requestId } }) } });
+    return this.deps.feed.announce(
+      on ? "The market is on a break. New orders are refused until it ends; teams may merge." : "The break is over. Trading resumes.",
+    );
+  }
+
+  private assertNotClosed(on: boolean): void {
+    if (!on && this.deps.isClosed?.()) throw new FeedRejected(CLOSED_MESSAGE);
   }
 
   /** At boot: the payload of the latest break row; none means no break. */
