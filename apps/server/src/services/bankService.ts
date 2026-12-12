@@ -91,6 +91,7 @@ export class BankService {
       shortLimit: SHORT_LIMIT,
       shortAllowance: Math.max(0, roundMoney(SHORT_LIMIT - shortExposure(availableTo(entity, resting), priceOf))),
       inCall: this.deps.inCall?.(entity.id) ?? false,
+      buyRoom: {},
     };
   }
 

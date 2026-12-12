@@ -15,6 +15,7 @@ const risk = (patch: Partial<RiskSnapshot> = {}): RiskSnapshot => ({
   borrowable: 100000,
   shortLimit: SHORT_LIMIT,
   shortAllowance: 5000,
+  buyRoom: {},
   inCall: false,
   ...patch,
 });
