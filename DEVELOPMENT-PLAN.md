@@ -56,6 +56,12 @@ Skills required by the owner's rules: `ui-consistency:*`, `frontend-design`, `ap
 
 Verify: a manual halt shows on the panel and the big screen from the same event stream.
 
+## Side branch 8A: participant screen redesign (in design, unmerged)
+
+A visual redo of the Phase 4 participant screens, built in a separate worktree off `main`. Web only:
+no server, shared-type or store changes. It must keep every Phase 5 to 7 screen working. Merge order
+against Phase 8 is the owner's decision.
+
 ## Phase 9: round orchestration
 
 **Goal:** the event runs from admin controls alone.

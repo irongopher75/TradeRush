@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written 11 December 2026 for anyone joining the project. What comes next is in
+Written for anyone joining the project; last updated 12 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -23,6 +23,7 @@ feature count.
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer console (no big screen yet) | Built, waiting for audit |
+| 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
 
@@ -44,6 +45,13 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
   own work.
 - The app is deployed, so nothing merges into `main` without the owner's explicit confirmation.
 - Tests come first. Conventional commits.
+- Nothing committed may name or point to the coding tool: no mention in code, comments, commit
+  messages or docs, and no co-author trailers.
+- Docs stay current: a change that alters behaviour, setup, commands, environment variables, rules or
+  status updates `README.md`, this file, `DEVELOPMENT-PLAN.md` and `CHANGELOG.md` in the same change.
+- Two people or agents never share one working folder. Give each its own git worktree
+  (`git worktree add -b <branch> ../<folder> <base>`) so branch switches do not collide. Copy the
+  untracked standing rules file into a new worktree.
 
 Before any pull request:
 
@@ -146,10 +154,18 @@ not checked in a browser.
 - The server keeps the last 300 trades per company so a reconnect keeps the chart's history.
 - Not built: the big screen, and separate Bank and Regulator panels (decided with the owner).
 
-Checks on 12 December: server tests 670 of 670, web tests 554 of 554, typecheck, lint and build pass. A
+Checks on 12 December: server tests 671 of 671, web tests 554 of 554, typecheck, lint and build pass. A
 run against a local server and the real database passed 21 of 21 checks, including the more-than-50
 trades reconnect. The console, the participant screen with the chart, and the break banner and Group
 card were looked at in a browser. Contrast, names, labels and focus showed no faults.
+
+### Side branch 8A: participant screen redesign
+
+A redo of the Phase 4 participant screens (a welcome page, a better login and a clearer trading
+screen) on branch `phase-8a-participant-ui-redesign`, started from `main` at Phase 7, in its own
+worktree. It is not a numbered phase, is not tracked by the coordinator, and touches only `apps/web`
+and the shared UI styles. It has not been merged and nothing merges without the owner's say. Phase 8's
+console and chart sit on the screens it redoes, so merging both needs care: decide the order first.
 
 ## Deployment
 

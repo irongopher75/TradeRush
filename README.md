@@ -183,6 +183,19 @@ done. The terminal commands still work and are the backup if the page is not ava
 shows the last state the server sent, marked "Not live", if the connection drops, and a change whose
 answer was lost says so instead of repeating itself.
 
+### Working on the project
+
+See `PROJECT-STATUS.md` for where things stand and `DEVELOPMENT-PLAN.md` for what is next. Rules for
+everyone:
+
+- One branch per piece of work, one git worktree per person or agent. Never switch branches in a
+  folder someone else is working in.
+- Run `pnpm typecheck --force`, `pnpm lint`, `pnpm build` and `pnpm test` before a pull request.
+- Update this file, `PROJECT-STATUS.md`, `DEVELOPMENT-PLAN.md` and `CHANGELOG.md` in the same change
+  as the code they describe.
+- Never mention the coding tool in commits, code or docs.
+- Nothing merges into `main` without the owner's explicit confirmation.
+
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
