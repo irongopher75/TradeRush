@@ -6,7 +6,9 @@ import {
   type RiskSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { shortSale, shortfall } from "./order";
+import { BREAK_MESSAGE, captainOnlyMessage, floatCapMessage } from "@trade-rush/shared";
+import { floatCap, shortSale, shortfall, tradingBlock } from "./order";
+import { defaultGroup } from "../store/marketStore";
 
 const risk = (patch: Partial<RiskSnapshot> = {}): RiskSnapshot => ({
   marginOn: true,
@@ -91,5 +93,41 @@ describe("shortfall for a sell over the free holding", () => {
 
   it("never stops a sell within the free holding", () => {
     expect(shortfall(sell(10), 0, portfolio(10, { shortAllowance: 0 }), null)).toBeUndefined();
+  });
+});
+
+describe("floatCap", () => {
+  const buy = (quantity: number, stockId = "a"): SubmitOrderPayload => ({ stockId, side: "buy", type: "market", quantity });
+
+  it("refuses a buy above the room left, in the server's words", () => {
+    expect(floatCap(buy(30), risk({ buyRoom: { a: 20 } }))).toBe(floatCapMessage(30, 20));
+  });
+
+  it("allows a buy within the room, and exactly the room", () => {
+    expect(floatCap(buy(20), risk({ buyRoom: { a: 20 } }))).toBeUndefined();
+  });
+
+  it("treats a stock with no entry as unlimited, and never limits a sell", () => {
+    expect(floatCap(buy(9999, "b"), risk({ buyRoom: { a: 20 } }))).toBeUndefined();
+    expect(floatCap({ ...buy(30), side: "sell" }, risk({ buyRoom: { a: 0 } }))).toBeUndefined();
+  });
+
+  it("refuses any buy when the room is 0", () => {
+    expect(floatCap(buy(1), risk({ buyRoom: { a: 0 } }))).toBe(floatCapMessage(1, 0));
+  });
+});
+
+describe("tradingBlock", () => {
+  const group = defaultGroup("Alpha");
+
+  it("lets a captain trade", () => expect(tradingBlock(group)).toBeUndefined());
+
+  it("blocks a member and names the captain", () => {
+    expect(tradingBlock({ ...group, isCaptain: false, captain: "Beta" })).toBe(captainOnlyMessage("Beta"));
+  });
+
+  it("blocks everyone during a break, before the captain rule", () => {
+    expect(tradingBlock({ ...group, onBreak: true })).toBe(BREAK_MESSAGE);
+    expect(tradingBlock({ ...group, onBreak: true, isCaptain: false, captain: "Beta" })).toBe(BREAK_MESSAGE);
   });
 });

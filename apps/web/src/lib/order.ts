@@ -1,12 +1,17 @@
 /** What the order ticket and its confirm step both need to know about an order. */
 import {
+  BREAK_MESSAGE,
+  captainOnlyMessage,
+  floatCapMessage,
   selfCrossMessage,
   shortLimitMessage,
   type BookSnapshot,
+  type GroupState,
   type Order,
   type OrderSide,
   type PortfolioSnapshot,
   type PriceLevel,
+  type RiskSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { estimateFill, toPaise, withoutOwn } from "./calc";
@@ -132,4 +137,17 @@ export function selfCross(order: SubmitOrderPayload, ownOrders: Order[]): string
     .map(({ price }) => price!);
   if (reached.length === 0) return undefined;
   return selfCrossMessage(order.side === "buy" ? Math.min(...reached) : Math.max(...reached));
+}
+
+/** Why this team may not trade at all just now: a break stops everyone, and only the captain trades for a group. */
+export function tradingBlock(group: GroupState): string | undefined {
+  if (group.onBreak) return BREAK_MESSAGE;
+  return group.isCaptain ? undefined : captainOnlyMessage(group.captain);
+}
+
+/** The server's refusal of a buy past the float cap, if it is one. A stock absent from `buyRoom` has no limit. */
+export function floatCap(order: SubmitOrderPayload, risk: RiskSnapshot): string | undefined {
+  const room = risk.buyRoom[order.stockId];
+  if (order.side !== "buy" || room === undefined || order.quantity <= room) return undefined;
+  return floatCapMessage(order.quantity, room);
 }
