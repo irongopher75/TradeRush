@@ -21,7 +21,7 @@ feature count.
 | 4 | Participant web app | Audit passed, merged |
 | 5 | News, rumours, dividends | Audit passed, merged |
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
-| 7 | Mergers and demerges | Built, waiting for audit |
+| 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer panels and big screen | Not started |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
@@ -162,3 +162,4 @@ Because the database is shared:
 - Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
 - Loan interest is charged by hand until round orchestration exists.
 - Speed has not been measured with the server near the database.
+- The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.
