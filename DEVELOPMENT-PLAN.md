@@ -97,6 +97,9 @@ Scope:
 - Database backup before the event, and a tested restore.
 - Separate test data from event data. Today one database serves everything.
 - Feature freeze before the dry run. No code deploys during the event.
+- Deploy checklist, round controls: set `ROUND_OVERRIDE_ENABLED=true` on the server only for the dry run
+  (it also allows `ROUND_TIME_SCALE`), then remove it and confirm it is unset before the live event.
+  A live event must refuse `round:override`.
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
