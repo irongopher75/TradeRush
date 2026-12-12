@@ -49,3 +49,8 @@ export const BREAK_MESSAGE = "The market is on a break.";
 export const captainOnlyMessage = (captain: string): string => `Only ${captain} can trade for this group.`;
 export const floatCapMessage = (quantity: number, room: number): string =>
   `You cannot buy ${quantity} shares: no team may hold more than ${FLOAT_CAP * 100}% of a company. You can buy ${room} more.`;
+/** The word an organizer types to open the market, and to charge interest. */
+export const OPEN_WORD = "OPEN";
+export const INTEREST_WORD = "INTEREST";
+/** The most often the organizer snapshot is pushed. */
+export const ORGANIZER_STATE_MS = 1000;
