@@ -62,3 +62,12 @@ the organizer (`break:start`, `break:end`) and refuses every new order. Only the
 a group. No team or group may hold more than 25% of a company's float (never fewer than 40 shares).
 New organizer commands: `break:start`, `break:end`, `team:split`. Invitations are held in memory
 only, so a restart drops them.
+
+## Phase 8 — Organizer console
+
+One web page for the organizer: open the market, breaks, margin and bot switches, halts, news,
+rumours, dividends, interest, a live table of every team and group split, behind an organizer login on
+the login screen. It uses the same server events as the terminal commands, plus a new `admin:open`.
+Participants get a price chart with an off-by-default 10 and 20 minute average and volume toggle. The
+server now keeps the last 300 trades per company (was 50), so the chart keeps its history after a
+reconnect. There is no big screen yet.

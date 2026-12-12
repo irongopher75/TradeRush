@@ -14,6 +14,7 @@ const socket = { on: vi.fn(), off: vi.fn(), connect: vi.fn(), disconnect: vi.fn(
 beforeEach(() => {
   vi.mocked(createMarketSocket).mockReturnValue(socket as never);
   vi.spyOn(apiClient, "companies").mockResolvedValue([]);
+  vi.mocked(createMarketSocket).mockClear();
   sessionStore.set(() => null);
 });
 
@@ -39,5 +40,14 @@ describe("AppRouter", () => {
     expect(socket.disconnect).toHaveBeenCalled();
     expect(marketStore.get().tradingOpen).toBeNull();
     expect(sessionStore.get()).toBeNull();
+  });
+
+  it("shows the organizer console, connected with the organizer's token, for an organizer", () => {
+    sessionStore.set(() => ({ token: "t2", teamName: "Ops", role: "admin" }));
+    render(<AppRouter />);
+
+    expect(screen.getByRole("heading", { name: "Organizer console" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Ops" })).not.toBeInTheDocument();
+    expect(createMarketSocket).toHaveBeenCalledWith("t2");
   });
 });

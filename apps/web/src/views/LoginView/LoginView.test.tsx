@@ -17,12 +17,15 @@ const session: Session = { token: "t1", teamName: "Bulls", role: "participant" }
 const nameStatus = vi.spyOn(apiClient, "nameStatus");
 const register = vi.spyOn(apiClient, "register");
 const login = vi.spyOn(apiClient, "login");
+const organizerLogin = vi.spyOn(apiClient, "organizerLogin");
+const adminSession: Session = { token: "t2", teamName: "Asha", role: "admin" };
 
 beforeEach(() => {
   sessionStore.set(() => null);
   nameStatus.mockReset().mockResolvedValue(FREE);
   register.mockReset().mockResolvedValue(session);
   login.mockReset().mockResolvedValue(session);
+  organizerLogin.mockReset().mockResolvedValue(adminSession);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -325,5 +328,107 @@ describe("LoginView", () => {
     await press("Create team");
 
     expect(field("Team name")).toHaveFocus();
+  });
+
+  describe("organizer login", () => {
+    const PASSPHRASE = "correct horse battery";
+
+    async function openOrganizer() {
+      render(<LoginView />);
+      await press("Organizer login");
+    }
+    async function fillOrganizer(name = "Asha", passphrase = PASSPHRASE) {
+      await openOrganizer();
+      await enter("Organizer name", name);
+      await enter("Passphrase", passphrase);
+    }
+
+    it("swaps the same card for name and passphrase, with focus on the name", async () => {
+      await openOrganizer();
+
+      expect(screen.getByRole("heading", { level: 1, name: "Trade Rush" })).toBeInTheDocument();
+      expect(field("Organizer name")).toHaveFocus();
+      expect(field("Passphrase")).toHaveAttribute("type", "password");
+      expect(field("Passphrase")).toHaveAccessibleDescription("12 to 128 characters.");
+      expect(screen.queryByLabelText("Team name")).not.toBeInTheDocument();
+      expect(button("Log in as organizer")).toBeEnabled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(nameStatus).not.toHaveBeenCalled();
+    });
+
+    it("returns to team login with the focus on the way in", async () => {
+      await openOrganizer();
+      await press("Back to team login");
+
+      expect(field("Team name")).toBeInTheDocument();
+      expect(button("Organizer login")).toHaveFocus();
+    });
+
+    it("asks for a name and a long enough passphrase before sending anything", async () => {
+      await fillOrganizer("A", "short");
+      await press("Log in as organizer");
+
+      expect(field("Organizer name")).toHaveAccessibleDescription(/Use at least 2 characters\./);
+      expect(field("Passphrase")).toHaveAccessibleDescription(/Use at least 12 characters\./);
+      expect(organizerLogin).not.toHaveBeenCalled();
+    });
+
+    it("logs in with the trimmed name and stores an admin session", async () => {
+      await fillOrganizer(" Asha ");
+      await press("Log in as organizer");
+
+      expect(organizerLogin).toHaveBeenCalledWith("Asha", PASSPHRASE);
+      expect(sessionStore.get()).toEqual(adminSession);
+    });
+
+    it("submits with Enter", async () => {
+      await fillOrganizer();
+      await userEvent.type(field("Passphrase"), "{Enter}");
+
+      expect(organizerLogin).toHaveBeenCalledTimes(1);
+    });
+
+    it("is busy while sending and sends once", async () => {
+      organizerLogin.mockReturnValue(new Promise(() => {}));
+      await fillOrganizer();
+      await press("Log in as organizer");
+      await press("Log in as organizer");
+      await enter("Organizer name", "x{Enter}");
+
+      expect(button("Log in as organizer")).toHaveAttribute("aria-busy", "true");
+      expect(field("Organizer name")).toHaveValue("Asha");
+      expect(organizerLogin).toHaveBeenCalledTimes(1);
+    });
+
+    it("announces a wrong passphrase, clears it and returns to it", async () => {
+      organizerLogin.mockRejectedValue(new ApiError(401, "Wrong name or passphrase."));
+      await fillOrganizer();
+      await press("Log in as organizer");
+
+      expect(screen.getByRole("alert")).toHaveTextContent("Wrong name or passphrase.");
+      expect(field("Passphrase")).toHaveValue("");
+      expect(field("Passphrase")).toHaveFocus();
+      expect(field("Organizer name")).toHaveValue("Asha");
+      expect(sessionStore.get()).toBeNull();
+
+      await enter("Passphrase", "x");
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["the server cannot be reached", new ApiError(0, UNREACHABLE)],
+      [
+        "the server limits attempts",
+        new ApiError(429, "Too many attempts. Wait a minute and try again."),
+      ],
+    ])("shows the reason when %s and keeps what was typed", async (_, failure) => {
+      organizerLogin.mockRejectedValue(failure);
+      await fillOrganizer();
+      await press("Log in as organizer");
+
+      expect(screen.getByRole("alert")).toHaveTextContent(failure.message);
+      expect(field("Passphrase")).toHaveValue(PASSPHRASE);
+      expect(button("Log in as organizer")).toBeEnabled();
+    });
   });
 });

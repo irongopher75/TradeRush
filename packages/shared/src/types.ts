@@ -318,6 +318,35 @@ export interface AdminSplitPayload {
   teamName: string;
 }
 
+export interface OpenPayload {
+  requestId: string;
+}
+
+/** One participant team as the organizer sees it. A group member shows its group and whether it leads. */
+export interface TeamRow {
+  entityId: string;
+  name: string;
+  netValue: number;
+  cash: number;
+  debt: number;
+  /** null when nothing is borrowed or short. */
+  ratio: number | null;
+  inCall: boolean;
+  group: string | null;
+  captain: boolean;
+}
+
+export interface OrganizerState {
+  tradingOpen: boolean;
+  onBreak: boolean;
+  marginOn: boolean;
+  botsOn: boolean;
+  halts: HaltsSnapshot;
+  /** Highest net value first. */
+  teams: TeamRow[];
+  groups: { captain: string; members: string[] }[];
+}
+
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
@@ -332,6 +361,7 @@ export interface ClientToServerEvents {
   "admin:halt": (payload: HaltPayload, ack: AdminAck) => void;
   "admin:bots": (payload: BotsPayload, ack: AdminAck) => void;
   "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
+  "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
   "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
   "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
@@ -356,4 +386,6 @@ export interface ServerToClientEvents {
   /** Oldest first. */
   "margin:recent": (notices: MarginCallNotice[]) => void;
   "group:state": (state: GroupState) => void;
+  /** Organizer sockets only. */
+  "admin:state": (state: OrganizerState) => void;
 }

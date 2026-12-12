@@ -66,7 +66,7 @@ export interface SubmitOrderResult {
  * via the pure engine and settles, all in memory, then hands one write per
  * order to the write queue and answers without waiting for it. Memory is the
  * truth while the server runs; the queue saves it in order just after
- * (owner's decision, replacing CLAUDE.md's write-through). The only layer
+ * (owner's decision, replacing the original write-through plan). The only layer
  * allowed to call both domain/ and db/.
  *
  * Submits and cancels never wait on anything, so each runs whole before the

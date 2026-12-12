@@ -1,10 +1,10 @@
 # Trade Rush
 
-Live stock market simulator for a college techfest. See `CLAUDE.md` for the full spec.
+Live stock market simulator for a college techfest. The project owner keeps the full spec.
 
 ## Stack
 
-pnpm workspaces + Turborepo monorepo. See `CLAUDE.md` section 1 for the locked stack.
+pnpm workspaces + Turborepo monorepo. The stack is locked; ask the project owner before substituting any part of it.
 
 ## Local setup
 
@@ -166,6 +166,36 @@ pnpm --filter @trade-rush/server team:split "Team name"
 - Invitations are kept in memory and vanish on a restart. Groups are rebuilt from the saved merge
   and split events at start.
 
+### The organizer console
+
+Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
+console is one page for one operator:
+
+- **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), start and end
+  a break, turn margin trading and the market bots on or off, halt or resume one company or all.
+- **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
+  company's symbol typed, as `dividend:pay` does in the terminal.
+- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state.
+- **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
+
+Every button sends the same server event as its terminal command, so there is one record of what was
+done. The terminal commands still work and are the backup if the page is not available. The console
+shows the last state the server sent, marked "Not live", if the connection drops, and a change whose
+answer was lost says so instead of repeating itself.
+
+### Working on the project
+
+See `PROJECT-STATUS.md` for where things stand and `DEVELOPMENT-PLAN.md` for what is next. Rules for
+everyone:
+
+- One branch per piece of work, one git worktree per person or agent. Never switch branches in a
+  folder someone else is working in.
+- Run `pnpm typecheck --force`, `pnpm lint`, `pnpm build` and `pnpm test` before a pull request.
+- Update this file, `PROJECT-STATUS.md`, `DEVELOPMENT-PLAN.md` and `CHANGELOG.md` in the same change
+  as the code they describe.
+- Never mention the coding tool in commits, code or docs.
+- Nothing merges into `main` without the owner's explicit confirmation.
+
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
@@ -214,8 +244,7 @@ the values are the constants listed above.
 ## Deployment
 
 Three parts: the web app on **Vercel**, the server on **Render**, the database on **Supabase**.
-`CLAUDE.md` section 1 explains why the server cannot run on Vercel: it holds the market in memory
-and keeps live connections open.
+The server cannot run on Vercel: it holds the market in memory and keeps live connections open.
 
 ### Server on Render
 

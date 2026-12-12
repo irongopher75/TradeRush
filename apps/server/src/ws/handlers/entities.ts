@@ -5,6 +5,7 @@ import { broadcastFeedItem, broadcastGroups } from "../../realtime/broadcast.js"
 import type { GroupOutcome, GroupService } from "../../services/groupService.js";
 import type { MarginCallService } from "../../services/marginCallService.js";
 import type { OrderService } from "../../services/orderService.js";
+import type { OrganizerStateService } from "../../services/organizerStateService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 // Never "try again": a merge or split may have happened whose answer was lost.
@@ -17,7 +18,12 @@ type Outcome = GroupOutcome & { fresh?: boolean };
 export function registerGroupHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { orders: OrderService; calls: MarginCallService; groups: GroupService },
+  deps: {
+    orders: OrderService;
+    calls: MarginCallService;
+    groups: GroupService;
+    organizer?: Pick<OrganizerStateService, "markDirty">;
+  },
 ): void {
   const { entityId } = socket.data;
   if (!entityId || socket.data.role === "admin") return;
@@ -38,6 +44,7 @@ export function registerGroupHandlers(
       if (!fresh) return;
       broadcastGroups(io, deps, affected);
       if (item) broadcastFeedItem(io, item);
+      deps.organizer?.markDirty();
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Group request failed:", error);

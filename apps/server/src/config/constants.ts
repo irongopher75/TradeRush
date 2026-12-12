@@ -16,7 +16,7 @@ export {
 export const SOCKET_PING_INTERVAL_MS = 5000;
 export const SOCKET_PING_TIMEOUT_MS = 8000;
 /** Trades per stock replayed to a client when it (re)subscribes. */
-export const RECENT_TRADES_LIMIT = 50;
+export const RECENT_TRADES_LIMIT = 300;
 /** How often a closed market is checked for the organizer's opening command. */
 export const MARKET_POLL_MS = 2000;
 /** A market state read with no answer in this long is abandoned and retried. */

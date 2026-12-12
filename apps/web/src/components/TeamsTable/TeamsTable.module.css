@@ -1,0 +1,53 @@
+/* The table itself comes from styles/ledger.module.css. */
+.body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stale {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+}
+
+/* Rank, name and any margin-call badge on one line; centred so the badge's border adds nothing. */
+.team,
+.group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* Two digits wide and right-aligned, so names start in one column from 1 to 50. */
+.rank {
+  flex: none;
+  min-width: 2ch;
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+  text-align: right;
+}
+
+.name {
+  min-width: 0;
+}
+
+.group {
+  font-weight: var(--weight-regular);
+}
+
+.none {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* In a margin call: the warning colour, never the loss red. Muted like any figure once not live. */
+[data-live="true"] .row[data-call] :is(.name, [data-figure]) {
+  color: var(--warn);
+}
+
+@media (max-width: 899.98px) {
+  .group {
+    justify-content: flex-end;
+  }
+}

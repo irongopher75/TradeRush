@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   NAME_TAKEN,
   PIN_LENGTH,
@@ -13,6 +13,7 @@ import { apiClient, type ApiError } from "../../lib/apiClient";
 import { formatMoney } from "../../lib/format";
 import { sessionStore } from "../../store/sessionStore";
 import styles from "./LoginView.module.css";
+import { OrganizerForm } from "./OrganizerForm";
 
 const NAME_RULES = `${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters: letters, numbers, spaces and . - _ ' &`;
 const MAYBE_CREATED =
@@ -33,6 +34,9 @@ export function LoginView() {
   const [pinAgain, setPinAgain] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
+  const [organizer, setOrganizer] = useState(false);
+  const organizerEntry = useRef<HTMLButtonElement>(null);
+  const leftOrganizer = useRef(false);
   /** A name whose registration got no answer, so it may exist. */
   const [unsureName, setUnsureName] = useState<string | null>(null);
   const teamName = name.trim();
@@ -42,6 +46,11 @@ export function LoginView() {
   // Both can leave the form while they hold the focus.
   const pinAgainRef = useFocusRescue(() => pinField.current);
   const retryRef = useFocusRescue(() => nameField.current);
+
+  // Back to team login: the focus goes to where the person came from.
+  useEffect(() => {
+    if (!organizer && leftOrganizer.current) organizerEntry.current?.focus();
+  }, [organizer]);
 
   const taken = lookup.status?.taken === true;
   const closed = lookup.status?.taken === false && !lookup.status.registrationOpen;
@@ -103,72 +112,96 @@ export function LoginView() {
       <div className={styles.column}>
         <h1>Trade Rush</h1>
         <p className={styles.intro}>
-          Create a team, start with {formatMoney(STARTING_VALUE)} in cash and shares, and trade.
+          {organizer
+            ? "Organizers log in with a name and passphrase."
+            : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
         </p>
         <Card>
-          {/* Always here, so that what it comes to say is read out. */}
-          <p role="status" data-sr-only>
-            {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
-          </p>
-          <form className={styles.form} onSubmit={submit} noValidate>
-            <TextField
-              ref={nameField}
-              label="Team name"
-              value={name}
-              onChange={(event) => edit(setName)(event.target.value)}
-              hint={showTaken ? NAME_TAKEN : NAME_RULES}
-              error={errors.name ?? refusedName}
-              maxLength={TEAM_NAME_MAX}
-              readOnly={sending}
-              autoComplete="username"
-              spellCheck={false}
+          {organizer ? (
+            <OrganizerForm
+              onBack={() => {
+                leftOrganizer.current = true;
+                setOrganizer(false);
+              }}
             />
-            <TextField
-              ref={pinField}
-              label="PIN"
-              type="password"
-              inputMode="numeric"
-              value={pin}
-              onChange={(event) => edit(setPin)(digits(event.target.value))}
-              hint={taken ? `${PIN_LENGTH} digits.` : `${PIN_LENGTH} digits. You log in with it.`}
-              error={errors.pin}
-              maxLength={PIN_LENGTH}
-              readOnly={sending}
-              autoComplete={taken ? "current-password" : "new-password"}
-            />
-            {!taken && (
-              <TextField
-                ref={pinAgainRef}
-                label="PIN again"
-                type="password"
-                inputMode="numeric"
-                value={pinAgain}
-                onChange={(event) => edit(setPinAgain)(digits(event.target.value))}
-                error={errors.pinAgain}
-                maxLength={PIN_LENGTH}
-                readOnly={sending}
-                autoComplete="new-password"
-              />
-            )}
-            {notice && (
-              <p className={styles.notice} role="alert">
-                {notice}
+          ) : (
+            <>
+              {/* Always here, so that what it comes to say is read out. */}
+              <p role="status" data-sr-only>
+                {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
               </p>
-            )}
-            {failedCheck && (
-              <Button ref={retryRef} variant="secondary" type="button" onClick={lookup.recheck}>
-                Try again
+              <form className={styles.form} onSubmit={submit} noValidate>
+                <TextField
+                  ref={nameField}
+                  label="Team name"
+                  value={name}
+                  onChange={(event) => edit(setName)(event.target.value)}
+                  hint={showTaken ? NAME_TAKEN : NAME_RULES}
+                  error={errors.name ?? refusedName}
+                  maxLength={TEAM_NAME_MAX}
+                  readOnly={sending}
+                  autoComplete="username"
+                  spellCheck={false}
+                />
+                <TextField
+                  ref={pinField}
+                  label="PIN"
+                  type="password"
+                  inputMode="numeric"
+                  value={pin}
+                  onChange={(event) => edit(setPin)(digits(event.target.value))}
+                  hint={
+                    taken ? `${PIN_LENGTH} digits.` : `${PIN_LENGTH} digits. You log in with it.`
+                  }
+                  error={errors.pin}
+                  maxLength={PIN_LENGTH}
+                  readOnly={sending}
+                  autoComplete={taken ? "current-password" : "new-password"}
+                />
+                {!taken && (
+                  <TextField
+                    ref={pinAgainRef}
+                    label="PIN again"
+                    type="password"
+                    inputMode="numeric"
+                    value={pinAgain}
+                    onChange={(event) => edit(setPinAgain)(digits(event.target.value))}
+                    error={errors.pinAgain}
+                    maxLength={PIN_LENGTH}
+                    readOnly={sending}
+                    autoComplete="new-password"
+                  />
+                )}
+                {notice && (
+                  <p className={styles.notice} role="alert">
+                    {notice}
+                  </p>
+                )}
+                {failedCheck && (
+                  <Button ref={retryRef} variant="secondary" type="button" onClick={lookup.recheck}>
+                    Try again
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  type="submit"
+                  pending={sending || lookup.checking}
+                  disabled={closed || Boolean(lookup.error)}
+                >
+                  {lookup.checking ? "Checking name" : taken ? "Log in" : "Create team"}
+                </Button>
+              </form>
+              <Button
+                ref={organizerEntry}
+                className={styles.entry}
+                variant="secondary"
+                type="button"
+                onClick={() => setOrganizer(true)}
+              >
+                Organizer login
               </Button>
-            )}
-            <Button
-              variant="primary"
-              type="submit"
-              pending={sending || lookup.checking}
-              disabled={closed || Boolean(lookup.error)}
-            >
-              {lookup.checking ? "Checking name" : taken ? "Log in" : "Create team"}
-            </Button>
-          </form>
+            </>
+          )}
         </Card>
       </div>
     </main>

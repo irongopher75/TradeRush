@@ -1,0 +1,76 @@
+import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
+import { FeedComposer } from "../../components/FeedComposer/FeedComposer";
+import { GroupRows } from "../../components/GroupRows/GroupRows";
+import { InterestPanel } from "../../components/InterestPanel/InterestPanel";
+import { MarketControls } from "../../components/MarketControls/MarketControls";
+import { TeamsTable } from "../../components/TeamsTable/TeamsTable";
+import { useOrganizer } from "../../hooks/useOrganizer";
+import { useStore } from "../../store/createStore";
+import { logout, sessionStore } from "../../store/sessionStore";
+import { useCompanies } from "./useCompanies";
+import styles from "./OrganizerView.module.css";
+
+const CONNECTION = {
+  connected: { text: "Live", warn: false },
+  connecting: { text: "Connecting", warn: false },
+  offline: { text: "Reconnecting", warn: true },
+} as const;
+
+/** The organizer's one page: the market and the feed on top, the teams and the bank below. */
+export function OrganizerView() {
+  const session = useStore(sessionStore, (stored) => stored);
+  const { state, connection, send } = useOrganizer();
+  const { companies, error, retry } = useCompanies(session?.token);
+  const connected = connection === "connected";
+  const halted = state?.halts.halts.length ?? 0;
+  const warning =
+    connection !== "offline"
+      ? null
+      : state
+        ? "Connection lost. This is the last state the server sent, not live. Reconnecting."
+        : "Cannot reach the server. Reconnecting.";
+
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}>
+        <div className={styles.top}>
+          <h1 className={styles.title}>Organizer console</h1>
+          <span className={styles.name}>{session?.teamName}</span>
+          <Badge tone={CONNECTION[connection].warn ? "warn" : "neutral"}>{CONNECTION[connection].text}</Badge>
+          <Button variant="secondary" onClick={logout}>
+            Log out
+          </Button>
+        </div>
+        <p className={styles.status} data-live={connected}>
+          {state ? (
+            <>
+              <span data-figure>{state.tradingOpen ? "Market open" : "Market not open"}</span>
+              {halted > 0 && <Badge tone="warn">{`${halted} halted`}</Badge>}
+              {!connected && <Badge tone="warn">Not live</Badge>}
+            </>
+          ) : (
+            placeholder
+          )}
+        </p>
+      </header>
+      <BreakBanner onBreak={state?.onBreak ?? false} />
+      <div className={styles.controls}>
+        <MarketControls state={state} companies={companies} connected={connected} send={send} />
+        <div className={styles.zone}>
+          <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} />
+        </div>
+      </div>
+      <div data-slot="teams" className={styles.zone}>
+        <TeamsTable teams={state?.teams ?? null} live={connected} />
+        <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
+        <InterestPanel connected={connected} send={send} />
+      </div>
+      {warning && (
+        <p className={styles.banner} role="alert">
+          {warning}
+        </p>
+      )}
+    </main>
+  );
+}

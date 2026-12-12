@@ -1,0 +1,29 @@
+/* Set apart from the controls around it, as the group split question is. */
+.step {
+  display: grid;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-1);
+  border: var(--stroke) solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+
+/* A halt or break changes trading for everyone: the warning edge, never the loss red. */
+.step[data-warn] {
+  border-color: var(--warn);
+}
+
+.what > :last-child {
+  margin-bottom: 0;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}

@@ -1,0 +1,96 @@
+/* A grid of one, so the card fills its zone and ends level with the feed beside it. */
+.panel {
+  display: grid;
+  position: relative;
+}
+
+/* `Not live`, over the empty end of the title's line. */
+.marks {
+  display: flex;
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  gap: var(--space-1);
+}
+
+.body {
+  display: grid;
+}
+
+/* One control to a row, ruled off like the ledger's rows. */
+.row {
+  display: grid;
+  padding: var(--space-2) 0 var(--space-1);
+  gap: var(--space-1);
+  border-top: var(--stroke) solid var(--border-subtle);
+}
+
+.row:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.row p {
+  margin: 0;
+}
+
+/* The control's name on the left, its state from the snapshot against the right edge. */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.head h3 {
+  margin: 0;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* Offline, the last state stays on screen, muted like any figure no longer updated. */
+.body[data-live="false"] .head :is(span, strong) {
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+.halts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.halts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.halted {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.haltForm {
+  display: grid;
+  gap: var(--space-1);
+}
+
+/* Every company the same width, so the symbols line up in rows. */
+.targets {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--space-5) * 2), 1fr));
+  gap: var(--space-1);
+}
+
+/* "All companies" is longer than any symbol. */
+.targets > :first-child {
+  grid-column: 1 / -1;
+}

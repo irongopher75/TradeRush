@@ -22,9 +22,11 @@ import { HaltService } from "./services/haltService.js";
 import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
+import { OrganizerStateService } from "./services/organizerStateService.js";
 import { RequestMemory } from "./services/requestMemory.js";
 import { WriteQueue } from "./services/writeQueue.js";
 import { createSocketServer } from "./ws/index.js";
+import { roleRoom } from "./ws/rooms.js";
 
 /**
  * How long a normal stop waits for unsaved writes before giving up on them. The host must allow
@@ -47,7 +49,7 @@ async function bootstrap(): Promise<void> {
   });
 
   const entities = new EntityService();
-  const market = new MarketService(marketRepo.readTradingOpen);
+  const market = new MarketService(marketRepo.readTradingOpen, marketRepo.openTrading);
   // One queue for orders, cancels and feed items, so they are saved in the order they happened.
   const writes = new WriteQueue(saveWrite.save);
   const companies = await stockRepo.findAll();
@@ -155,7 +157,24 @@ async function bootstrap(): Promise<void> {
     // Read from the database, so registration closes the moment the market is opened.
     isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
     listCompanies: stockRepo.findAll,
-    onRegistered: (team) => groups.loadTeams([team]),
+    onRegistered: (team) => {
+      groups.loadTeams([team]);
+      organizer.markDirty();
+    },
+  });
+  // Pushed to organizer sockets only, after any change and at most once a second.
+  const organizer = new OrganizerStateService({
+    isOpen: () => market.isOpen,
+    onBreak: () => groups.onBreak,
+    marginOn: () => bank.marginOn,
+    botsOn: () => bots.on,
+    halts: () => halts.snapshot(),
+    roster: () => groups.roster(),
+    // A ledger this server does not hold is skipped, not an error.
+    ledger: (id) => entities.all().find((entity) => entity.id === id),
+    priceOf,
+    inCall: (id) => calls.inCall(id),
+    push: (state) => io.to(roleRoom("admin")).emit("admin:state", state),
   });
   const shared = {
     verifyToken: (token: string) => verifyToken(token, env.jwtSecret),
@@ -163,7 +182,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market, organizer });
 
   // The bots' rows are created (once, awaited) before they tick; a failed creation is tried again.
   let stopBots: () => void = () => undefined;
@@ -182,10 +201,12 @@ async function bootstrap(): Promise<void> {
         if (!botsStopped) botsRetry = setTimeout(startBots, BOT_TICK_MS);
       });
   };
+  // Once, whether the console (admin:open) or the terminal command opened it.
   const stopWatching = market.watch(() => {
     broadcastMarketStatus(io, true);
     console.log("market open");
     startBots();
+    organizer.markDirty();
   });
   if (market.isOpen) startBots();
 
@@ -206,6 +227,7 @@ async function bootstrap(): Promise<void> {
     // No forced order may be placed after this: each would be a write the drain below might miss.
     stopCalls();
     halts.stop();
+    organizer.stop();
     // No bot order either.
     botsStopped = true;
     clearTimeout(botsRetry);

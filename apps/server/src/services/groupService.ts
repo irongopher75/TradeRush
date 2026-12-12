@@ -7,6 +7,7 @@ import { OrderRejected } from "../domain/engine/rejection.js";
 import { splitLedger } from "../domain/entities/demerge.js";
 import type { Entity } from "../domain/entities/entity.js";
 import { mergeLedgers, mergeShares, netValue, type Share } from "../domain/entities/merge.js";
+import type { GroupInfo, Participant } from "../domain/regulator/teamRows.js";
 import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js";
 import { AuthError, parseName } from "./authService.js";
 import type { EntityService } from "./entityService.js";
@@ -168,6 +169,19 @@ export class GroupService {
     return this.nameOf(this.captainOf(this.ledgerOf(ownId)));
   }
 
+  /** For the organizer: every participant team known, and every merged group with its members' own ledger ids. */
+  roster(): { teams: Participant[]; groups: GroupInfo[] } {
+    return {
+      teams: [...this.names].map(([id, name]) => ({ id, name })),
+      groups: [...this.groups].map(([ledger, { captain, members }]) => ({
+        ledger,
+        name: this.groupName(captain),
+        captain,
+        members: members.map(({ entityId }) => entityId),
+      })),
+    };
+  }
+
   state(ownId: string): GroupState {
     const ledger = this.ledgerOf(ownId);
     const captain = this.captainOf(ledger);
@@ -308,7 +322,7 @@ export class GroupService {
 
   private save(type: "merge" | "split", group: Entity, ledgers: Entity[], payload: GroupPayload): void {
     this.lastPosted = Math.max(this.now(), this.lastPosted + 1);
-    const name = `Group of ${this.nameOf(payload.captain)}`;
+    const name = this.groupName(payload.captain);
     this.deps.writes.push({ group: { id: randomUUID(), type, postedAt: this.lastPosted, name, group, ledgers, payload } });
   }
 
@@ -365,6 +379,10 @@ export class GroupService {
 
   private membersOf(ledgerId: string): string[] {
     return this.groups.get(ledgerId)?.members.map(({ entityId }) => entityId) ?? [ledgerId];
+  }
+
+  private groupName(captain: string): string {
+    return `Group of ${this.nameOf(captain)}`;
   }
 
   private nameOf(entityId: string): string {

@@ -1,0 +1,15 @@
+/* A line kept for the server's answer, so nothing moves when it comes. */
+.answer {
+  min-height: calc(var(--size-caption) * var(--line-body));
+  margin: 0;
+  font-size: var(--size-caption);
+}
+
+/* A refusal or an unknown outcome: the warning colour, never the loss red. */
+.answer:is([data-tone="refused"], [data-tone="lost"]) {
+  color: var(--warn);
+}
+
+.answer strong {
+  font-weight: var(--weight-strong);
+}

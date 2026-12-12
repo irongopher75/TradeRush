@@ -138,6 +138,7 @@ describe("ParticipantView", () => {
       "Companies",
       "News",
       "Nexora",
+      "Price chart",
       "Trade Nexora",
       "Bank",
       "Your group",
@@ -230,6 +231,29 @@ describe("ParticipantView", () => {
     expect(heading("Trade Crest")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Nexora" })).not.toBeInTheDocument();
     expect(screen.getByRole("rowgroup", { name: "Sell offers" })).toHaveTextContent("₹91.00");
+  });
+
+  it("charts the selected company's trades, and the indicator toggle leaves the store alone", async () => {
+    const trade = (stockId: string, price: number) => ({
+      id: `${stockId}-${price}`,
+      stockId,
+      buyOrderId: "b",
+      sellOrderId: "s",
+      price,
+      quantity: 1,
+      executedAt: 0,
+    });
+    setup({ ...live, trades: { nexo: [trade("nexo", 201)], crst: [trade("crst", 92)] } });
+    const chart = () => screen.getByRole("img", { name: /^Price of/ });
+
+    expect(chart()).toHaveAccessibleName(/Price of Nexora.*closing at ₹201\.00/);
+    await userEvent.click(companyRow("Crest"));
+    expect(chart()).toHaveAccessibleName(/Price of Crest.*closing at ₹92\.00/);
+
+    const before = marketStore.get();
+    await userEvent.click(screen.getByRole("button", { name: "Averages and volume" }));
+    await userEvent.click(screen.getByRole("button", { name: "Averages and volume" }));
+    expect(marketStore.get()).toBe(before);
   });
 
   it("on a phone, moves to the company's heading at the top, and back to its row", async () => {
@@ -587,8 +611,8 @@ describe("ParticipantView", () => {
   it("reads out one Loading in the offers and the ticket too", () => {
     const { container } = setup({ companies });
 
-    // As above, with the offers and the ticket now there to load.
-    expect(spoken(container)).toEqual({ loading: 9, heard: 0 });
+    // As above, with the offers, the ticket and the price chart now there to load.
+    expect(spoken(container)).toEqual({ loading: 10, heard: 0 });
   });
 
   it("announces trading opening, but not that it was already open", () => {

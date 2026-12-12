@@ -1,0 +1,106 @@
+/* The explanation on the left, the toggle on the right; the toggle drops under it when narrow. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.explain {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: var(--size-caption);
+}
+
+.entry {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+
+/* A short length of the line or bar it names, at the height of the words. */
+.swatch {
+  flex: none;
+  align-self: center;
+  width: var(--space-3);
+}
+
+.short {
+  border-top: var(--stroke-strong) solid var(--chart-average-short);
+}
+
+.long {
+  border-top: var(--stroke-strong) dashed var(--chart-average-long);
+}
+
+.volume {
+  height: var(--space-1);
+  background: linear-gradient(to right, var(--gain) 50%, var(--loss) 50%);
+}
+
+.waiting {
+  display: block;
+  color: var(--text-muted);
+}
+
+.frame {
+  position: relative;
+  border-radius: var(--radius-control);
+}
+
+/* A halted company: its chart is ringed in the warning colour, as its badge is. */
+.frame[data-halted="true"] {
+  outline: var(--stroke) solid var(--warn);
+  outline-offset: var(--stroke-strong);
+}
+
+.plot {
+  height: var(--height-chart);
+}
+
+.badges {
+  display: flex;
+  position: absolute;
+  z-index: 1;
+  top: var(--space-1);
+  left: var(--space-1);
+  gap: var(--space-1);
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+}
+
+/* Centred in the empty plot, where the first candle will be drawn. */
+.empty {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  text-align: center;
+}
+
+@media (max-width: 899.98px) {
+  .plot {
+    height: var(--height-chart-narrow);
+  }
+}

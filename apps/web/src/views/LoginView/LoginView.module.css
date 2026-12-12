@@ -22,3 +22,8 @@
   color: var(--warn);
   font-size: var(--size-caption);
 }
+
+.entry {
+  margin-top: var(--space-2);
+  width: 100%;
+}
