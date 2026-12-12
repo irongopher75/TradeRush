@@ -345,6 +345,76 @@ export interface OrganizerState {
   /** Highest net value first. */
   teams: TeamRow[];
   groups: { captain: string; members: string[] }[];
+  /** Absent until the round service is wired in. */
+  round?: RoundState;
+}
+
+export type RoundStepKind = "block" | "break" | "intermission" | "closing";
+/** Features that open by session. Plain news is always open and is not a key. */
+export type FeatureKey = "rumours" | "dividends" | "loans" | "shorting" | "mergers";
+
+export interface RoundStep {
+  kind: RoundStepKind;
+  session: 1 | 2 | 3;
+  block?: 1 | 2 | 3;
+  /** Generic ("Session 2, block 1"); a session theme is never part of it. */
+  label: string;
+  durationMs: number;
+  /** Absolute end time once the step is running. */
+  endsAtMs?: number;
+}
+
+export interface RoundState {
+  phase: "waiting" | "running" | "paused" | "ended";
+  stepIndex: number;
+  step: RoundStep | null;
+  next: RoundStep | null;
+  remainingMs: number;
+  session: 1 | 2 | 3 | null;
+  unlocked: FeatureKey[];
+  /** True during a session 3 break: the organizer should run the interest preview. */
+  interestDue: boolean;
+  overrideAllowed: boolean;
+}
+
+/** What every socket sees of the round. */
+export interface RoundBroadcast {
+  phase: RoundState["phase"];
+  label: string;
+  remainingMs: number;
+  session: RoundState["session"];
+  unlocked: FeatureKey[];
+}
+
+export interface RoundStartPayload {
+  requestId: string;
+}
+export type RoundPausePayload = RoundStartPayload;
+export type RoundResumePayload = RoundStartPayload;
+
+export interface RoundSkipPayload {
+  requestId: string;
+  /** Must be SKIP_WORD. */
+  word: string;
+}
+
+export interface RoundExtendPayload {
+  requestId: string;
+  minutes: number;
+}
+
+export interface RoundOverridePayload {
+  requestId: string;
+  feature: FeatureKey;
+  on: boolean;
+  /** Must be OVERRIDE_WORD. */
+  word: string;
+}
+
+export interface RoundClosePayload {
+  requestId: string;
+  /** Must be CLOSE_WORD. */
+  word: string;
 }
 
 export interface ClientToServerEvents {
@@ -364,6 +434,13 @@ export interface ClientToServerEvents {
   "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
   "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
+  "round:start": (payload: RoundStartPayload, ack: AdminAck) => void;
+  "round:pause": (payload: RoundPausePayload, ack: AdminAck) => void;
+  "round:resume": (payload: RoundResumePayload, ack: AdminAck) => void;
+  "round:skip": (payload: RoundSkipPayload, ack: AdminAck) => void;
+  "round:extend": (payload: RoundExtendPayload, ack: AdminAck) => void;
+  "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
+  "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
   "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
   "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
   "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;
@@ -386,6 +463,7 @@ export interface ServerToClientEvents {
   /** Oldest first. */
   "margin:recent": (notices: MarginCallNotice[]) => void;
   "group:state": (state: GroupState) => void;
+  "round:state": (state: RoundBroadcast) => void;
   /** Organizer sockets only. */
   "admin:state": (state: OrganizerState) => void;
 }

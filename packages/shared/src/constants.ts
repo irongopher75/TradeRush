@@ -1,3 +1,5 @@
+import type { FeatureKey } from "./types.js";
+
 export const STARTING_CASH = 80000;
 /** Shares of each company granted at registration. */
 export const STARTER_SHARES = 20;
@@ -54,3 +56,26 @@ export const OPEN_WORD = "OPEN";
 export const INTEREST_WORD = "INTEREST";
 /** The most often the organizer snapshot is pushed. */
 export const ORGANIZER_STATE_MS = 1000;
+/** The word an organizer types to skip a step, close the market, or override a lock. */
+export const SKIP_WORD = "SKIP";
+export const CLOSE_WORD = "CLOSE";
+export const OVERRIDE_WORD = "OVERRIDE";
+export const ROUND_SESSIONS = 3;
+export const ROUND_BLOCKS = 3;
+export const ROUND_BLOCK_MS = 18 * 60_000;
+export const ROUND_BREAK_MS = 3 * 60_000;
+export const ROUND_INTERMISSION_MS = 12 * 60_000;
+/** The most a step can be lengthened by extending, in total. */
+export const ROUND_EXTEND_MAX_MS = 15 * 60_000;
+/** After the closing bell every order is refused with this. */
+export const CLOSED_MESSAGE = "The market has closed.";
+const FEATURE_NAMES: Record<FeatureKey, string> = {
+  rumours: "Rumours are",
+  dividends: "Dividends are",
+  loans: "Loans are",
+  shorting: "Short selling is",
+  mergers: "Mergers are",
+};
+/** Why a feature is refused before its session; distinct from halt, break and margin-off wording. */
+export const lockedMessage = (feature: FeatureKey, session: 1 | 2 | 3): string =>
+  `${FEATURE_NAMES[feature]} not available until Session ${session}.`;
