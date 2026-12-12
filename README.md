@@ -166,6 +166,23 @@ pnpm --filter @trade-rush/server team:split "Team name"
 - Invitations are kept in memory and vanish on a restart. Groups are rebuilt from the saved merge
   and split events at start.
 
+### The organizer console
+
+Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
+console is one page for one operator:
+
+- **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), start and end
+  a break, turn margin trading and the market bots on or off, halt or resume one company or all.
+- **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
+  company's symbol typed, as `dividend:pay` does in the terminal.
+- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state.
+- **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
+
+Every button sends the same server event as its terminal command, so there is one record of what was
+done. The terminal commands still work and are the backup if the page is not available. The console
+shows the last state the server sent, marked "Not live", if the connection drops, and a change whose
+answer was lost says so instead of repeating itself.
+
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.

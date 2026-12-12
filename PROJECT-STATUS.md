@@ -22,7 +22,7 @@ feature count.
 | 5 | News, rumours, dividends | Audit passed, merged |
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
-| 8 | Organizer panels and big screen | Not started |
+| 8 | Organizer console (no big screen yet) | Built, waiting for audit |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
 
@@ -135,6 +135,21 @@ pass. A run against a local server and the real database passed 28 of 28 checks 
 captain-only, group loan limit, 6th member refused, split, restart, `team:split`, conservation). It
 found that a team registered after boot was shown as "A team" in groups; fixed. The new screens were
 not checked in a browser.
+
+### Phase 8: organizer console
+
+- One organizer page: market, break, margin, bots and halts, news, rumour and dividend, interest, a live
+  teams table and group split. Organizer login is on the login screen. The terminal commands still work.
+- New server pieces: `admin:open` (opens the market from the console) and a live organizer snapshot
+  (`admin:state`) pushed at most once a second to organizer sockets only.
+- Participant price chart with an off-by-default 10 and 20 minute average and volume toggle.
+- The server keeps the last 300 trades per company so a reconnect keeps the chart's history.
+- Not built: the big screen, and separate Bank and Regulator panels (decided with the owner).
+
+Checks on 12 December: server tests 670 of 670, web tests 554 of 554, typecheck, lint and build pass. A
+run against a local server and the real database passed 21 of 21 checks, including the more-than-50
+trades reconnect. The console, the participant screen with the chart, and the break banner and Group
+card were looked at in a browser. Contrast, names, labels and focus showed no faults.
 
 ## Deployment
 

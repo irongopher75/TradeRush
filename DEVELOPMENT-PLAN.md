@@ -38,7 +38,7 @@ Verify: the cap blocks a 6th member, and a split is proportional with nothing cr
 Decide before design: 4 or 5; how a "market break" is signalled before Phase 9 exists; what happens
 to a captain who disconnects; who gets odd shares and odd paise.
 
-## Phase 8: organizer panels and big screen
+## Phase 8: organizer console (built, waiting for audit; big screen later, if wanted)
 
 **Goal:** organizers stop using the terminal, and the hall can watch.
 
