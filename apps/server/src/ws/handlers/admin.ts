@@ -14,7 +14,9 @@ import type { FeedService } from "../../services/feedService.js";
 import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import type { MarginCallService } from "../../services/marginCallService.js";
+import type { MarketService } from "../../services/marketService.js";
 import type { OrderService } from "../../services/orderService.js";
+import type { OrganizerStateService } from "../../services/organizerStateService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
@@ -22,6 +24,7 @@ const POST_FAILED = "The post could not be sent. Try again.";
 const DIVIDEND_FAILED = "The dividend could not be confirmed. Check the feed before trying again.";
 const CHANGE_FAILED = "The change could not be confirmed. Check the market before trying again.";
 const INTEREST_FAILED = "The interest could not be confirmed. Check debts before trying again.";
+const OPEN_FAILED = "The opening could not be confirmed. Check the market before trying again.";
 
 /** Handlers for an organizer's socket. Each checks the role itself, whoever registered it. */
 export function registerAdminHandlers(
@@ -35,17 +38,21 @@ export function registerAdminHandlers(
     calls: MarginCallService;
     groups: GroupService;
     bots?: BotService;
+    market: Partial<Pick<MarketService, "openRequest">>;
+    organizer?: Pick<OrganizerStateService, "markDirty">;
   },
 ): void {
   /**
    * Runs an organizer request and answers it. Only a FeedRejected or OrderRejected message reaches
-   * the organizer; anything else is internal, so it is logged and `fallback` is sent.
+   * the organizer; anything else is internal, so it is logged and `fallback` is sent. After an
+   * answered request the console's state is refreshed (at most once a second, so a preview costs nothing).
    */
   async function handle(ack: AdminAck, fallback: string, run: () => AdminResult | Promise<AdminResult>): Promise<void> {
     if (socket.data.role !== "admin") return;
     let result: AdminResult;
     try {
       result = await run();
+      deps.organizer?.markDirty();
     } catch (error) {
       if (error instanceof FeedRejected || error instanceof OrderRejected) result = { ok: false, error: error.message };
       else {
@@ -108,6 +115,13 @@ export function registerAdminHandlers(
       return { ok: true, done };
     }),
   );
+  // The announcement and bot start follow from MarketService, once, whether this or the terminal opened it.
+  const { market } = deps;
+  if (market.openRequest) {
+    socket.on("admin:open", (payload, ack) =>
+      handle(ack, OPEN_FAILED, async () => ({ ok: true, ...(await market.openRequest!(payload)) })),
+    );
+  }
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {
       const { charges, preview, fresh } = deps.bank.interest(payload);

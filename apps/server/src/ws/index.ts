@@ -8,7 +8,9 @@ import type { GroupService } from "../services/groupService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { HaltService } from "../services/haltService.js";
 import type { MarginCallService } from "../services/marginCallService.js";
+import type { MarketService } from "../services/marketService.js";
 import type { OrderService } from "../services/orderService.js";
+import type { OrganizerStateService } from "../services/organizerStateService.js";
 import {
   broadcastCancelled,
   broadcastExecuted,
@@ -35,7 +37,10 @@ export interface WsDeps {
   groups: GroupService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
-  market: { readonly isOpen: boolean };
+  /** `openRequest` answers `admin:open`; absent where a test does not use it, which then gets no answer. */
+  market: Pick<MarketService, "isOpen"> & Partial<Pick<MarketService, "openRequest">>;
+  /** The organizer console's state: sent on connect, and refreshed after every change. */
+  organizer?: Pick<OrganizerStateService, "snapshot" | "markDirty">;
   corsOrigin: string;
 }
 
@@ -63,19 +68,31 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     }
   });
 
+  const changed = () => deps.organizer?.markDirty();
   // Every order and cancel, whoever made it (a team, a margin call, a bot), reaches every screen from here.
-  deps.orders.onExecuted((result) => broadcastExecuted(io, deps.orders, result));
-  deps.orders.onCancelled((order) => broadcastCancelled(io, deps.orders, order));
-  deps.calls.onNotice((entityId, notice) => broadcastMarginCall(io, deps.orders, entityId, notice));
+  deps.orders.onExecuted((result) => {
+    broadcastExecuted(io, deps.orders, result);
+    changed();
+  });
+  deps.orders.onCancelled((order) => {
+    broadcastCancelled(io, deps.orders, order);
+    changed();
+  });
+  deps.calls.onNotice((entityId, notice) => {
+    broadcastMarginCall(io, deps.orders, entityId, notice);
+    changed();
+  });
   // Every screen: each stock's badge, and the feed item that says why.
   deps.halts.onChange((updates, item) => {
     for (const update of updates) io.emit("halt:update", update);
     broadcastFeedItem(io, item);
+    changed();
   });
   // A ratio moved by prices alone: the Bank card follows within a check.
-  deps.calls.onRatioChange((entityId) =>
-    io.to(entityRoom(entityId)).emit("portfolio:update", deps.orders.portfolio(entityId)),
-  );
+  deps.calls.onRatioChange((entityId) => {
+    io.to(entityRoom(entityId)).emit("portfolio:update", deps.orders.portfolio(entityId));
+    changed();
+  });
 
   // The hold on a stock in the participant's screen lifts when this arrives.
   deps.orders.onSaved((entityId) =>
@@ -89,6 +106,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.emit("market:status", { tradingOpen: deps.market.isOpen });
       socket.emit("feed:recent", deps.feed.recent());
       socket.emit("halts:recent", deps.halts.snapshot());
+      // At once, not throttled: a refreshed or second console starts complete.
+      if (deps.organizer) socket.emit("admin:state", deps.organizer.snapshot());
       registerAdminHandlers(io, socket, deps);
       return;
     }
