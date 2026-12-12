@@ -53,3 +53,12 @@ one or all. Two disclosed bots, Momentum and Contrarian, trade through the same 
 New organizer commands: `margin:set`, `market:halt`, `market:resume`, `bots:set` and
 `bank:interest`; interest is not automatic until Phase 9. Halts are held in memory only, so a
 restart resumes trading.
+
+## Phase 7 — Mergers and demerges
+
+Teams can merge into a trading group of up to 5 during a market break, led by the inviting captain,
+and split again at a break in proportion to the value each brought. A break is opened and closed by
+the organizer (`break:start`, `break:end`) and refuses every new order. Only the captain trades for
+a group. No team or group may hold more than 25% of a company's float (never fewer than 40 shares).
+New organizer commands: `break:start`, `break:end`, `team:split`. Invitations are held in memory
+only, so a restart drops them.
