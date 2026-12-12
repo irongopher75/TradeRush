@@ -13,6 +13,7 @@ import { NewsStrip } from "../../components/NewsStrip/NewsStrip";
 import { OpenOrders } from "../../components/OpenOrders/OpenOrders";
 import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
+import { PriceChart } from "../../components/PriceChart/PriceChart";
 import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
 import { useCompanyHistory } from "../../hooks/useCompanyHistory";
 import { useGroup } from "../../hooks/useGroup";
@@ -97,6 +98,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const find = (id: string | null | undefined) => companies?.find((company) => company.id === id);
   const selected = find(pickedId) ?? companies?.[0];
   const { book, lastPrice } = useOrderBook(selected?.id ?? "");
+  const selectedTrades = useStore(marketStore, (state) => state.trades[selected?.id ?? ""]);
   const drafted = find(draft?.stockId);
   const { book: draftedBook, lastPrice: draftedPrice } = useOrderBook(draft?.stockId ?? "");
 
@@ -222,6 +224,15 @@ export function ParticipantView({ session }: { session: Session }) {
             <Card title="Offers">
               <p className={styles.waiting}>Offers appear once the companies load.</p>
             </Card>
+          )}
+          {selected && (
+            <PriceChart
+              key={`chart-${selected.id}`}
+              company={selected}
+              trades={selectedTrades}
+              live={connected}
+              halt={halts[selected.id] ?? null}
+            />
           )}
         </div>
         {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}

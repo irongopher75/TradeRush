@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach } from "vitest";
+import { afterEach, vi } from "vitest";
+
+// jsdom has no canvas: every test gets the stand-in, which keeps what each chart was given.
+vi.mock("lightweight-charts", () => import("./lightweightCharts"));
 
 // Newer Node has its own, unusable `localStorage` global, which hides jsdom's.
 const { jsdom } = globalThis as unknown as { jsdom: { window: Window } };
