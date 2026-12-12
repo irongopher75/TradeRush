@@ -9,6 +9,11 @@ const signedPercent = new Intl.NumberFormat("en-IN", {
   maximumFractionDigits: 2,
   signDisplay: "exceptZero",
 });
+const percent = new Intl.NumberFormat("en-IN", {
+  style: "percent",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
 const shares = new Intl.NumberFormat("en-IN");
 
 export const formatMoney = (amount: number): string => money.format(toPaise(amount));
@@ -18,6 +23,9 @@ export const formatSignedMoney = (amount: number): string => signedMoney.format(
 
 /** Takes a fraction: 0.1 reads +10.00%. */
 export const formatSignedPercent = (fraction: number): string => signedPercent.format(fraction);
+
+/** A share of a whole, without a sign: 0.625 reads 62.50%. */
+export const formatPercent = (fraction: number): string => percent.format(fraction);
 
 export const formatShares = (quantity: number): string => shares.format(quantity);
 
