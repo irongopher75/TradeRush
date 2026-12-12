@@ -40,6 +40,8 @@ const post = <T>(path: string, body: unknown) =>
 export const apiClient = {
   register: (credentials: AuthRequest) => post<Session>("/api/auth/register", credentials),
   login: (credentials: AuthRequest) => post<Session>("/api/auth/login", credentials),
+  organizerLogin: (name: string, passphrase: string) =>
+    post<Session>("/api/auth/organizer", { name, passphrase }),
   nameStatus: (name: string) =>
     request<NameStatus>(`/api/auth/name-status?teamName=${encodeURIComponent(name)}`),
   companies: (token: string) =>

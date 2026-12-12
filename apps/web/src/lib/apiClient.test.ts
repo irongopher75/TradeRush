@@ -25,6 +25,16 @@ describe("apiClient", () => {
     });
   });
 
+  it("posts the organizer's name and passphrase to the organizer route", async () => {
+    const fetch = answer(200, '{"token":"t2","teamName":"Ops","role":"admin"}');
+    vi.stubGlobal("fetch", fetch);
+    const session = await apiClient.organizerLogin("Ops", "secret words");
+    expect(session.role).toBe("admin");
+    const [url, init] = fetch.mock.calls[0]!;
+    expect(url).toMatch(/\/api\/auth\/organizer$/);
+    expect(init.body).toBe('{"name":"Ops","passphrase":"secret words"}');
+  });
+
   it("escapes the name it asks about and sends the bearer token", async () => {
     const fetch = answer(200, "{}");
     vi.stubGlobal("fetch", fetch);

@@ -8,6 +8,7 @@ import {
   INVITE_LOST,
   RESPOND_LOST,
   SPLIT_LOST,
+  ADMIN_LOST,
   SUBMIT_LOST,
   borrow,
   cancelOrder,
@@ -17,6 +18,7 @@ import {
   respondToInvite,
   splitGroup,
   repay,
+  sendAdmin,
   submitOrder,
 } from "./socketClient";
 
@@ -207,5 +209,47 @@ describe("group calls", () => {
     const group: GroupState = { onBreak: false, captain: "A", isCaptain: false, members: [], invites: [] };
     (socket as unknown as { emitReserved(e: string, g: GroupState): void }).emitReserved("group:state", group);
     expect(marketStore.get().group).toEqual(group);
+  });
+});
+
+describe("sendAdmin", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("refuses while offline instead of queueing", async () => {
+    const timeout = vi.fn();
+    expect(await sendAdmin({ connected: false, timeout } as never, "admin:open", {})).toEqual(OFFLINE);
+    expect(timeout).not.toHaveBeenCalled();
+  });
+
+  it("adds a fresh request id to each call and passes the answer through", async () => {
+    const { socket, internals, sent } = wired();
+    const first = sendAdmin(socket, "admin:break", { on: true });
+    const second = sendAdmin(socket, "admin:break", { on: true });
+    const [a, b] = sent.mock.calls.map(([packet]) => packet as { id: number; data: [string, { requestId: string }] });
+    expect(a!.data[0]).toBe("admin:break");
+    expect(a!.data[1]).toMatchObject({ on: true });
+    expect(a!.data[1].requestId).not.toBe(b!.data[1].requestId);
+    const done = { ok: true, done: "Break on." };
+    internals.onack({ id: a!.id, data: [done] });
+    internals.onack({ id: b!.id, data: [done] });
+    expect(await first).toEqual(done);
+    expect(await second).toEqual(done);
+  });
+
+  it("reads an answer that does not come within 8 seconds as unconfirmed, and never resends", async () => {
+    vi.useFakeTimers();
+    const { socket, sent } = wired();
+    const result = sendAdmin(socket, "admin:open", {});
+    await vi.advanceTimersByTimeAsync(8_000);
+    expect(await result).toEqual({ ok: false, error: ADMIN_LOST });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads a dropped connection as unconfirmed", async () => {
+    const { socket, internals } = wired();
+    const result = sendAdmin(socket, "admin:open", {});
+    internals.onclose("transport close");
+    expect(await result).toEqual({ ok: false, error: ADMIN_LOST });
   });
 });
