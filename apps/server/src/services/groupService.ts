@@ -14,6 +14,7 @@ import type { EntityService } from "./entityService.js";
 import type { FeedService } from "./feedService.js";
 import type { OrderService } from "./orderService.js";
 import type { RequestMemory } from "./requestMemory.js";
+import type { RoundGates } from "./roundService.js";
 import type { WriteQueue } from "./writeQueue.js";
 
 /** What a merge, split, invitation or answer did. `affected`: own ledger ids of every team whose group state changed. */
@@ -81,6 +82,8 @@ export class GroupService {
       now?: () => number;
       /** True once the round has ended: the market stays on a break for good. */
       isClosed?: () => boolean;
+      /** The round's locks; absent means nothing is locked. */
+      gates?: RoundGates;
     },
   ) {}
 
@@ -223,6 +226,7 @@ export class GroupService {
    * OrderRejected. Affects the invited side.
    */
   async invite(ownId: string, teamName: unknown): Promise<GroupOutcome> {
+    this.deps.gates?.check("mergers");
     this.assertBreak("merge");
     const team = await this.findTeam(teamName);
     // Checked after the lookup, as the break or the groups may have changed meanwhile.
@@ -247,6 +251,7 @@ export class GroupService {
    * OrderRejected. Declining affects the invited side; a merge, both.
    */
   respond(ownId: string, inviteId: unknown, accept: unknown): GroupOutcome {
+    if (accept === true) this.deps.gates?.check("mergers");
     this.assertBreak("merge");
     this.assertCaptain(ownId);
     const invite = typeof inviteId === "string" ? this.invites.get(inviteId) : undefined;

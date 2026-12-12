@@ -19,6 +19,7 @@ import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js
 import { buyRoom } from "../domain/regulator/floatCap.js";
 import type { EntityService } from "./entityService.js";
 import { REMEMBERED_REQUESTS, RequestMemory } from "./requestMemory.js";
+import type { RoundGates } from "./roundService.js";
 import type { WriteQueue } from "./writeQueue.js";
 
 export interface InterestOutcome {
@@ -48,6 +49,8 @@ export class BankService {
       /** A group's members; loan and short limits are multiplied by it. 1 when absent. */
       members?: (entityId: string) => number;
       requests: RequestMemory;
+      /** The round's locks; absent means nothing is locked. */
+      gates?: RoundGates;
     },
   ) {}
 
@@ -118,6 +121,7 @@ export class BankService {
   borrow(entityId: string, payload: unknown): { amount: number; fresh: boolean } {
     if (this.deps.isBot(entityId)) throw new OrderRejected("A market bot cannot borrow.");
     return this.once("loan", entityId, payload, (requestId) => {
+      this.deps.gates?.check("loans");
       const entity = this.deps.entities.get(entityId);
       const amount = parseBorrow(amountOf(payload), entity.debt, this.on, this.limits(entityId).loan);
       this.apply("loan", entity, amount, requestId);

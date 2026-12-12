@@ -10,6 +10,7 @@ import {
 } from "../domain/entities/entity.js";
 import type { Order, Trade } from "../domain/engine/types.js";
 import { money, OrderRejected } from "../domain/engine/rejection.js";
+import type { RoundGates } from "./roundService.js";
 import { checkShort, NO_SHORTS, type ShortPolicy } from "../domain/bank/margin.js";
 
 /**
@@ -19,6 +20,9 @@ import { checkShort, NO_SHORTS, type ShortPolicy } from "../domain/bank/margin.j
  */
 export class EntityService {
   private entities = new Map<string, Entity>();
+
+  /** `gates` are the round's locks; absent means nothing is locked. */
+  constructor(private gates?: RoundGates) {}
 
   register(id: string, startingCash: number): Entity {
     const entity = createEntity(id, startingCash);
@@ -60,6 +64,8 @@ export class EntityService {
   validateOrder(order: Order, resting: Order[] = [], short: ShortPolicy = NO_SHORTS): void {
     if (order.side === "sell") {
       const available = availableTo(this.get(order.entityId), resting);
+      // Selling past the free holding is a short sale; selling shares the team holds never reaches this.
+      if (!canAffordSell(available, order.stockId, order.quantity)) this.gates?.check("shorting");
       if (short.enabled) return checkShort(available, order, short);
       if (!canAffordSell(available, order.stockId, order.quantity)) {
         // A short holding (or one offered in full) leaves nothing free.

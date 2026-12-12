@@ -1,13 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { FEED_RECENT_LIMIT, money, type Company, type DividendPreview, type FeedItem } from "@trade-rush/shared";
+import { FEED_RECENT_LIMIT, money, type Company, type DividendPreview, type FeatureKey, type FeedItem } from "@trade-rush/shared";
 import type { FeedAnswer } from "../db/repositories/feedRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
+import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
 import { availableTo, type Entity } from "../domain/entities/entity.js";
 import { parsePerShare, planDividend } from "../domain/market/dividends.js";
 import { FeedRejected, isRecord, parsePost, parseRequestId } from "../domain/market/news.js";
 import type { EntityService } from "./entityService.js";
 import { RequestMemory } from "./requestMemory.js";
+import type { RoundGates } from "./roundService.js";
 
 export interface DividendOutcome {
   item: FeedItem;
@@ -38,6 +40,8 @@ export class FeedService {
       isTradingOpen: () => boolean;
       /** Every resting order, so a short's dividend charge leaves resting buys their cash. */
       resting: () => Order[];
+      /** The round's locks; absent means nothing is locked. */
+      gates?: RoundGates;
     },
   ) {
     this.companies = new Map(deps.companies.map((company) => [company.id, company]));
@@ -62,9 +66,13 @@ export class FeedService {
     return [...this.items];
   }
 
-  /** Throws FeedRejected for a bad post. A repeated request id returns the first item, not fresh. */
+  /**
+   * Throws FeedRejected for a bad post, or for a rumour while rumours are locked (plain news is never
+   * locked). A repeated request id returns the first item, not fresh.
+   */
   post(type: "news" | "rumour", payload: unknown): { item: FeedItem; fresh: boolean } {
     return this.requests.once(type, payload, (requestId) => {
+      if (type === "rumour") this.assertUnlocked("rumours");
       const { stockId, headline, body } = parsePost(payload, this.stockIds);
       const item: FeedItem = { id: randomUUID(), type, stockId, headline, body, postedAt: Date.now() };
       this.publish(item, [], { requestId });
@@ -89,15 +97,27 @@ export class FeedService {
    */
   dividend(payload: unknown): DividendOutcome & { fresh: boolean } {
     if (isRecord(payload) && payload.preview === true) {
+      this.assertUnlocked("dividends");
       parseRequestId(payload);
       return { ...this.planDividend(payload).outcome, fresh: false };
     }
     return this.requests.once("dividend", payload, (requestId) => {
+      this.assertUnlocked("dividends");
       const { outcome, entities } = this.planDividend(payload as Record<string, unknown>);
       this.deps.entities.commit(entities);
       this.publish(outcome.item, entities, { requestId, credits: outcome.credits, preview: outcome.preview });
       return outcome;
     });
+  }
+
+  /** The round's lock as an organizer refusal, so every feed request reports through FeedRejected. */
+  private assertUnlocked(feature: FeatureKey): void {
+    try {
+      this.deps.gates?.check(feature);
+    } catch (error) {
+      if (error instanceof OrderRejected) throw new FeedRejected(error.message);
+      throw error;
+    }
   }
 
   private planDividend(payload: Record<string, unknown>): { outcome: DividendOutcome; entities: Entity[] } {
