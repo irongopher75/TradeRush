@@ -11,12 +11,12 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
-import { GroupService } from "../../services/groupService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PARTICIPANTS = 50;
@@ -86,7 +86,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
-    groups = new GroupService({ feed, writes: market.writes, requests: new RequestMemory(), isTradingOpen: () => true });
+    groups = groupsFor(market, feed);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,

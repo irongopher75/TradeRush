@@ -6,6 +6,7 @@ import type { Order } from "../domain/engine/types.js";
 import { BankService } from "../services/bankService.js";
 import { EntityService } from "../services/entityService.js";
 import { FeedService } from "../services/feedService.js";
+import { GroupService } from "../services/groupService.js";
 import { HaltService } from "../services/haltService.js";
 import { MarginCallService } from "../services/marginCallService.js";
 import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
@@ -123,5 +124,19 @@ export function haltsFor(market: Awaited<ReturnType<typeof createMarket>>, feed?
     }),
     writes: market.writes,
     requests: new RequestMemory(),
+  });
+}
+
+/** Breaks and groups over a test market's ledger, prices as `bankFor`, nobody in a margin call. */
+export function groupsFor(market: Awaited<ReturnType<typeof createMarket>>, feed: FeedService): GroupService {
+  return new GroupService({
+    feed,
+    writes: market.writes,
+    requests: new RequestMemory(),
+    isTradingOpen: () => true,
+    entities: market.entities,
+    orders: market.orders,
+    priceOf: (stockId) => market.orders.recentTrades(stockId).at(-1)?.price ?? 100,
+    inCall: () => false,
   });
 }

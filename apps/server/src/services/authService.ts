@@ -76,8 +76,8 @@ async function pinMatches(pin: string, stored: string): Promise<boolean> {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** Input comes straight from a request, so its types are checked here. */
-function parseName(
+/** Input comes straight from a request, so its types are checked here. Throws AuthError. */
+export function parseName(
   teamName: unknown,
   refusal = BAD_SHAPE,
 ): { name: string; teamCode: string } {

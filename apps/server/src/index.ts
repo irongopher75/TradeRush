@@ -5,6 +5,7 @@ import * as entityRepo from "./db/repositories/entityRepo.js";
 import { prisma } from "./db/client.js";
 import * as marketRepo from "./db/repositories/marketRepo.js";
 import * as feedRepo from "./db/repositories/feedRepo.js";
+import * as groupRepo from "./db/repositories/groupRepo.js";
 import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
@@ -60,6 +61,8 @@ async function bootstrap(): Promise<void> {
     resting: () => orders.resting(),
     isBot: (entityId) => bots.isBot(entityId),
     inCall: (entityId) => calls.inCall(entityId),
+    // A group's loan and short limits are multiplied by its members.
+    members: (entityId) => groups.memberCount(entityId),
     requests: new RequestMemory(),
   });
   // `halts` and `groups` are built once the books and the feed are loaded; no order is taken before then.
@@ -112,8 +115,21 @@ async function bootstrap(): Promise<void> {
     requests: new RequestMemory(),
   });
   // A break outlasts a restart; a halt does not.
-  const groups = new GroupService({ feed, writes, requests: new RequestMemory(), isTradingOpen: () => market.isOpen });
+  const groups: GroupService = new GroupService({
+    feed,
+    writes,
+    requests: new RequestMemory(),
+    isTradingOpen: () => market.isOpen,
+    entities,
+    orders,
+    priceOf,
+    inCall: (entityId) => calls.inCall(entityId),
+    findTeam: groupRepo.findTeam,
+  });
   groups.restoreBreak(await feedRepo.findLatest("break"));
+  groups.loadTeams(await groupRepo.findTeams());
+  // Membership, before any socket is served: the ledgers themselves were loaded above.
+  groups.replay(await groupRepo.findGroupEvents());
   // The halt starts once the breaching order is complete: listeners run after it.
   orders.onExecuted((result) => halts.recordTrades(result));
   // Likewise a resent loan or repayment is answered, not applied again.

@@ -51,5 +51,7 @@ export const LEDGER_EVENTS = [
   "halt",
   "resume",
   "break",
+  "merge",
+  "split",
 ] as const;
 export type LedgerEventType = (typeof LEDGER_EVENTS)[number];

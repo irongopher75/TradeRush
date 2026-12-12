@@ -56,7 +56,9 @@ function setup({ open = true } = {}) {
     risk: () => NO_MARGIN_RISK,
     buyRoom: () => null,
   });
-  const groups = new GroupService({ feed, writes, requests: new RequestMemory(), isTradingOpen: () => state.open });
+  const groups = new GroupService({
+    feed, writes, requests: new RequestMemory(), isTradingOpen: () => state.open, entities, orders, priceOf, inCall: () => false,
+  });
   const halts = new HaltService({ companies: [COMPANY], priceOf, feed, writes, requests: new RequestMemory() });
   const bank = new BankService({ entities, writes, priceOf, resting: () => orders.resting(), isBot: () => false, requests: new RequestMemory() });
   const calls = new MarginCallService({ orders, entities, writes, priceOf });
@@ -126,7 +128,7 @@ describe("GroupService break", () => {
   });
 
   it("survives a restart: a new service restored from the saved row refuses orders, and from the end row does not", async () => {
-    const { groups, pushed, feed, writes, orders } = setup();
+    const { groups, pushed, feed, writes, orders, entities, priceOf } = setup();
     await orders.rehydrate("s1");
     groups.setBreak(on("a"));
     const saved = (index: number) => {
@@ -134,7 +136,9 @@ describe("GroupService break", () => {
       return { ...item.details, ...answer };
     };
     const restart = (latest: Record<string, unknown> | null) => {
-      const restored = new GroupService({ feed, writes, requests: new RequestMemory(), isTradingOpen: () => true });
+      const restored = new GroupService({
+        feed, writes, requests: new RequestMemory(), isTradingOpen: () => true, entities, orders, priceOf, inCall: () => false,
+      });
       restored.restoreBreak(latest);
       return restored;
     };

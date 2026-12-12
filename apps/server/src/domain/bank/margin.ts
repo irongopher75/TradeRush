@@ -58,13 +58,15 @@ export function shortExposure(available: Entity, priceOf: PriceOf): number {
 export interface ShortPolicy {
   enabled: boolean;
   priceOf: PriceOf;
+  /** SHORT_LIMIT when absent; a group's is multiplied by its members. */
+  limit?: number;
 }
 
 export const NO_SHORTS: ShortPolicy = { enabled: false, priceOf: () => 0 };
 
 /**
  * Called only when policy.enabled: refuses a sell whose resulting short exposure (resting sells
- * counted, as `available` is the entity after them) is over SHORT_LIMIT. A sell within the free
+ * counted, as `available` is the entity after them) is over the policy's limit. A sell within the free
  * holding is never refused here.
  */
 export function checkShort(available: Entity, order: Order, policy: ShortPolicy): void {
@@ -76,8 +78,9 @@ export function checkShort(available: Entity, order: Order, policy: ShortPolicy)
     { ...available, holdings: { ...available.holdings, [order.stockId]: after } },
     policy.priceOf,
   );
-  if (toPaise(resulting) > toPaise(SHORT_LIMIT)) {
-    throw new OrderRejected(shortLimitMessage(Math.max(0, roundMoney(SHORT_LIMIT - before))));
+  const limit = policy.limit ?? SHORT_LIMIT;
+  if (toPaise(resulting) > toPaise(limit)) {
+    throw new OrderRejected(shortLimitMessage(Math.max(0, roundMoney(limit - before))));
   }
 }
 
@@ -88,12 +91,12 @@ function parseAmount(amount: unknown): number {
   return amount;
 }
 
-/** Returns the amount to borrow. */
-export function parseBorrow(amount: unknown, debt: number, marginOn: boolean): number {
+/** Returns the amount to borrow, keeping debt within `limit` (a group's is multiplied by its members). */
+export function parseBorrow(amount: unknown, debt: number, marginOn: boolean, limit = LOAN_LIMIT): number {
   if (!marginOn) throw new OrderRejected(BORROW_CLOSED);
   const value = parseAmount(amount);
-  if (toPaise(debt) + toPaise(value) > toPaise(LOAN_LIMIT)) {
-    throw new OrderRejected(`You can borrow up to ₹${money(Math.max(0, roundMoney(LOAN_LIMIT - debt)))} more.`);
+  if (toPaise(debt) + toPaise(value) > toPaise(limit)) {
+    throw new OrderRejected(`You can borrow up to ₹${money(Math.max(0, roundMoney(limit - debt)))} more.`);
   }
   return value;
 }
