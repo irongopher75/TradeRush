@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Order, Session, SubmitOrderPayload } from "@trade-rush/shared";
 import { Button, Card } from "@trade-rush/ui";
 import { BankCard } from "../../components/BankCard/BankCard";
+import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { CompanyList } from "../../components/CompanyList/CompanyList";
 import { ConfirmOrder } from "../../components/ConfirmOrder/ConfirmOrder";
+import { GroupCard } from "../../components/GroupCard/GroupCard";
 import { Holdings } from "../../components/Holdings/Holdings";
 import { MarginCallNotice } from "../../components/MarginCallNotice/MarginCallNotice";
 import { NewsFeed } from "../../components/NewsFeed/NewsFeed";
@@ -13,6 +15,7 @@ import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
 import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
 import { useCompanyHistory } from "../../hooks/useCompanyHistory";
+import { useGroup } from "../../hooks/useGroup";
 import { useNow } from "../../hooks/useNow";
 import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
@@ -38,6 +41,9 @@ export function ParticipantView({ session }: { session: Session }) {
   const error = useStore(marketStore, (state) => state.error);
   const prices = usePrices();
   const { portfolio, openOrders, priced, value } = usePortfolio();
+  const { group, pending: grouping, error: groupError, invite, respond, split } = useGroup();
+  // The card says it is loading until the server has spoken; the ticket reads the fallback.
+  const groupKnown = useStore(marketStore, (state) => state.group !== null);
   const saving = useSaving();
   const sending = useStore(marketStore, (state) => state.sending);
   const feed = useStore(feedStore, (state) => state);
@@ -163,6 +169,7 @@ export function ParticipantView({ session }: { session: Session }) {
           </div>
         )}
       </div>
+      <BreakBanner onBreak={group.onBreak} />
       <NewsStrip
         latest={feed.items?.at(-1) ?? null}
         unread={feed.unread}
@@ -231,6 +238,7 @@ export function ParticipantView({ session }: { session: Session }) {
               halt={halts[selected.id] ?? null}
               now={now}
               connected={connected}
+              group={group}
               saving={saving[selected.id]}
               sending={Boolean(sending[selected.id])}
               onReview={setDraft}
@@ -243,7 +251,22 @@ export function ParticipantView({ session }: { session: Session }) {
         </div>
       </div>
       <div className={styles.ledger}>
-        <BankCard portfolio={portfolio} connected={connected} onBorrow={borrow} onRepay={repay} />
+        <BankCard
+          portfolio={portfolio}
+          connected={connected}
+          group={group}
+          onBorrow={borrow}
+          onRepay={repay}
+        />
+        <GroupCard
+          group={groupKnown ? group : null}
+          connected={connected}
+          pending={grouping}
+          error={groupError}
+          onInvite={invite}
+          onRespond={respond}
+          onSplit={split}
+        />
         <div data-live={connected}>
           <Holdings
             rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
@@ -288,6 +311,7 @@ export function ParticipantView({ session }: { session: Session }) {
           ownOrders={openOrders ?? []}
           portfolio={portfolio}
           connected={connected}
+          group={group}
           onSubmit={submitDraft}
           onClose={closeDraft}
         />

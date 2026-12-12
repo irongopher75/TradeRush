@@ -1,13 +1,14 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, FeedItem, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
+import type { Company, FeedItem, GroupState, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
 import { useSocket } from "../../hooks/useSocket";
 import { addItem, feedStore, resetFeed, setRecent } from "../../store/feedStore";
 import { stubIntersection } from "../../test/intersection";
 import {
   addMarginCalls,
   applyBook,
+  applyGroup,
   applyHalt,
   marketStore,
   patchMarket,
@@ -139,6 +140,7 @@ describe("ParticipantView", () => {
       "Nexora",
       "Trade Nexora",
       "Bank",
+      "Your group",
       "My shares",
       "Open orders",
     ]);
@@ -388,6 +390,7 @@ describe("ParticipantView", () => {
       "Offers",
       "Trade",
       "Bank",
+      "Your group",
       "My shares",
       "Open orders",
     ]);
@@ -578,14 +581,14 @@ describe("ParticipantView", () => {
 
   it("reads out one Loading for each part still loading", () => {
     // Header, companies, news, bank, my shares and open orders. Offers and ticket explain themselves.
-    expect(spoken(setup({}).container)).toEqual({ loading: 6, heard: 0 });
+    expect(spoken(setup({}).container)).toEqual({ loading: 7, heard: 0 });
   });
 
   it("reads out one Loading in the offers and the ticket too", () => {
     const { container } = setup({ companies });
 
     // As above, with the offers and the ticket now there to load.
-    expect(spoken(container)).toEqual({ loading: 8, heard: 0 });
+    expect(spoken(container)).toEqual({ loading: 9, heard: 0 });
   });
 
   it("announces trading opening, but not that it was already open", () => {
@@ -612,6 +615,46 @@ describe("ParticipantView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Go back" }));
 
     expect(heading("Trade Nexora")).toHaveFocus();
+  });
+
+  describe("groups and breaks", () => {
+    const group = (patch: Partial<GroupState> = {}): GroupState => ({
+      onBreak: false,
+      captain: "Bulls",
+      isCaptain: true,
+      members: [],
+      invites: [],
+      ...patch,
+    });
+
+    it("says nothing about a break, and the ticket trades, until the server says so", () => {
+      setup();
+
+      expect(screen.queryByText("The market is on a break.")).not.toBeInTheDocument();
+      expect(heading("Your group")).toBeInTheDocument();
+    });
+
+    it("shows the break banner and holds the ticket with the reason", async () => {
+      setup();
+      act(() => applyGroup(group({ onBreak: true })));
+
+      expect(screen.getAllByText(/The market is on a break\./)).toHaveLength(2);
+      expect(screen.getByLabelText("Shares")).toBeDisabled();
+      expect(review()).toBeDisabled();
+    });
+
+    it("tells a member that only the captain trades, and holds the Bank", () => {
+      setup({
+        ...live,
+        portfolio: { ...portfolio, debt: 100, risk: { ...portfolio.risk, marginOn: true, borrowable: 500 } },
+      });
+      act(() =>
+        applyGroup(group({ captain: "Lions", isCaptain: false, members: [{ name: "Lions", share: 1 }] })),
+      );
+
+      expect(screen.getAllByText("Only Lions can trade for this group.").length).toBeGreaterThan(1);
+      expect(screen.getByRole("button", { name: "Repay" })).toHaveAttribute("aria-disabled", "true");
+    });
   });
 
   describe("news", () => {
