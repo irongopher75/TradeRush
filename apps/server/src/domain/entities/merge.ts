@@ -7,16 +7,19 @@ export interface Share {
   share: number;
 }
 
-/** Cash plus longs minus shorts minus debt, at the given prices. */
-export function netValue(entity: Entity, priceOf: PriceOf): number {
-  let value = entity.cash - entity.debt;
-  for (const [stockId, quantity] of Object.entries(entity.holdings)) {
-    value += quantity * priceOf(stockId);
-  }
-  return value;
-}
-
 const toPaise = (amount: number) => Math.round(amount * 100);
+
+/**
+ * Cash plus longs minus shorts minus debt, at the given prices, in whole paise: a value that is 0 in
+ * paise but a hair above it in floating point would pass as worth something and get a negative share.
+ */
+export function netValue(entity: Entity, priceOf: PriceOf): number {
+  let value = toPaise(entity.cash) - toPaise(entity.debt);
+  for (const [stockId, quantity] of Object.entries(entity.holdings)) {
+    value += toPaise(quantity * priceOf(stockId));
+  }
+  return value / 100;
+}
 const round4 = (value: number) => Math.round(value * 10_000) / 10_000;
 
 /** Average cost after netting: weighted when both sides lean the same way, else the surviving side's. */
