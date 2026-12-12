@@ -155,6 +155,7 @@ async function bootstrap(): Promise<void> {
     // Read from the database, so registration closes the moment the market is opened.
     isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
     listCompanies: stockRepo.findAll,
+    onRegistered: (team) => groups.loadTeams([team]),
   });
   const shared = {
     verifyToken: (token: string) => verifyToken(token, env.jwtSecret),

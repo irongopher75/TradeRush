@@ -131,6 +131,8 @@ export class AuthService {
       secret: string;
       isRegistrationOpen: () => Promise<boolean>;
       listCompanies: () => Promise<Company[]>;
+      /** Called with each team registered, so other services learn its name. */
+      onRegistered?: (team: { entityId: string; name: string; teamCode: string }) => void;
     },
   ) {}
 
@@ -159,6 +161,7 @@ export class AuthService {
     if (!entity) throw new AuthError(409, NAME_TAKEN);
 
     this.deps.entities.hydrate(entity);
+    this.deps.onRegistered?.({ entityId: entity.id, name, teamCode });
     return this.session({ entityId: entity.id, role: "participant", teamName: name });
   }
 

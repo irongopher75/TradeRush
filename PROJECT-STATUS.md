@@ -21,7 +21,7 @@ feature count.
 | 4 | Participant web app | Audit passed, merged |
 | 5 | News, rumours, dividends | Audit passed, merged |
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
-| 7 | Mergers and demerges | Not started |
+| 7 | Mergers and demerges | Built, waiting for audit |
 | 8 | Organizer panels and big screen | Not started |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
@@ -117,6 +117,25 @@ Checks on 11 December: server tests 555 of 555, web tests 374 of 374, typecheck,
 pass. A run against a local server and the real database passed 27 of 27 checks. A forced buy-back
 of a short was covered by tests only, not by that run.
 
+### Phase 7: mergers and demerges
+
+- Organizer breaks (`break:start`, `break:end`): a break refuses every new order, including bots and
+  margin-call sales. Cancels, loans, repayments, interest and dividends still work.
+- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads and only
+  the captain trades or borrows. A group is a new ledger; logins keep their own ledger id, and the
+  server maps members to the group ledger.
+- A split dissolves the whole group in proportion to the value each team brought (`team:split` for
+  organizers). Rounding goes to the largest contributor, so nothing is created or lost.
+- No team or group may hold more than 25% of a company's float (never fewer than 40 shares).
+- Membership and the break are rebuilt from saved events at start. Invitations are not saved.
+- Participant screen: break banner, Group card, disabled order ticket and Bank actions with the reason.
+
+Checks on 12 December: server tests 648 of 648, web tests 422 of 422, typecheck, lint and build
+pass. A run against a local server and the real database passed 28 of 28 checks (cap, break, merge,
+captain-only, group loan limit, 6th member refused, split, restart, `team:split`, conservation). It
+found that a team registered after boot was shown as "A team" in groups; fixed. The new screens were
+not checked in a browser.
+
 ## Deployment
 
 | Part | Host | Note |
@@ -140,5 +159,6 @@ Because the database is shared:
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.
+- Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
 - Loan interest is charged by hand until round orchestration exists.
 - Speed has not been measured with the server near the database.

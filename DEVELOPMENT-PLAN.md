@@ -14,7 +14,7 @@ the merge. Do not start a phase while an earlier one is half finished.
 Phase 6 is merged. Redeploy the server (Render does not deploy by itself) and the web app, and
 check that both run the same version.
 
-## Phase 7: mergers and demerges
+## Phase 7: mergers and demerges (built, waiting for audit)
 
 **Goal:** participants join into trading groups and split again at breaks.
 
