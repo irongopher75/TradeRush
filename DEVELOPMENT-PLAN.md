@@ -2,9 +2,9 @@
 
 Written 11 December 2026. Current state is in [PROJECT-STATUS.md](PROJECT-STATUS.md).
 
-Sources: the phase list in `CLAUDE.md` and the event proposal PDF. This is an outline, not a design.
+Sources: the owner's phase list and the event proposal PDF. This is an outline, not a design.
 Each phase gets its own design and task plan, approved by the owner, before any code. Where this
-file and `CLAUDE.md` disagree, `CLAUDE.md` wins.
+file and the owner's standing rules disagree, the standing rules win.
 
 Rules for every phase: tests first, the verify step passes, Gemini audits it, and the owner confirms
 the merge. Do not start a phase while an earlier one is half finished.
@@ -20,7 +20,7 @@ check that both run the same version.
 
 Scope:
 
-- Merge with every party's consent, capped at 4 or 5 members (`CLAUDE.md`: a 6th is blocked).
+- Merge with every party's consent, capped at 4 or 5 members (the owner's rules: a 6th is blocked).
 - Cash, holdings, debt and shorts pool into one entity. One captain trades; others view and advise.
 - Members cannot leave until a market break.
 - Demerge only at a break, split in proportion to each member's contribution and the profit or loss
@@ -52,7 +52,7 @@ Scope:
 
 Where it lives: `views/BankPanel`, `views/RegulatorPanel`, `views/BigScreenView`.
 
-Skills required by `CLAUDE.md`: `ui-consistency:*`, `frontend-design`, `apple-design`, `dataviz`.
+Skills required by the owner's rules: `ui-consistency:*`, `frontend-design`, `apple-design`, `dataviz`.
 
 Verify: a manual halt shows on the panel and the big screen from the same event stream.
 
@@ -113,7 +113,7 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 
 | Topic | Proposal | Project today |
 | --- | --- | --- |
-| Participants | 20 to 30 | `CLAUDE.md` says 30 to 50 |
+| Participants | 20 to 30 | The owner's rules say 30 to 50 |
 | Starting capital | ₹1,00,000 cash | ₹80,000 cash plus shares, ₹1,00,000 in total |
 | Rumours | Participants' posted rumours are scored | Only organizers post; participants read (owner's decision) |
 | Market makers | Volunteers place orders | Two automatic bots |

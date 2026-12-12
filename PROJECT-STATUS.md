@@ -31,7 +31,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
 
 ## Read first
 
-1. `CLAUDE.md`: the standing rules (stack, folder layout, design rules, workflow). **It is not in
+1. The standing rules file (stack, folder layout, design rules, workflow). **It is not in
    git**, so a clone does not include it. Ask the project owner for a copy.
 2. `README.md`: local setup, organizer commands, game rules and deployment.
 3. `CHANGELOG.md`: one paragraph per phase.
@@ -40,7 +40,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
 
 - One branch per phase. Branch creation, audit status and merging go through a local coordinator
   tool in `.mcp-coordinator/`, which is also not in git. Ask the owner for it.
-- Claude Code writes the code. Gemini (through Antigravity) audits each phase. Nobody audits their
+- The coding agent writes the code. Gemini (through Antigravity) audits each phase. Nobody audits their
   own work.
 - The app is deployed, so nothing merges into `main` without the owner's explicit confirmation.
 - Tests come first. Conventional commits.

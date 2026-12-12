@@ -1,10 +1,10 @@
 # Trade Rush
 
-Live stock market simulator for a college techfest. See `CLAUDE.md` for the full spec.
+Live stock market simulator for a college techfest. The project owner keeps the full spec.
 
 ## Stack
 
-pnpm workspaces + Turborepo monorepo. See `CLAUDE.md` section 1 for the locked stack.
+pnpm workspaces + Turborepo monorepo. The stack is locked; ask the project owner before substituting any part of it.
 
 ## Local setup
 
@@ -231,8 +231,7 @@ the values are the constants listed above.
 ## Deployment
 
 Three parts: the web app on **Vercel**, the server on **Render**, the database on **Supabase**.
-`CLAUDE.md` section 1 explains why the server cannot run on Vercel: it holds the market in memory
-and keeps live connections open.
+The server cannot run on Vercel: it holds the market in memory and keeps live connections open.
 
 ### Server on Render
 
