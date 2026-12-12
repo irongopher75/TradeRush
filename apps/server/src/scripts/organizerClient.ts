@@ -7,7 +7,9 @@ import {
   MANUAL_HALT_MAX_MINUTES,
   SHORT_LIMIT,
   type AdminResult,
+  type AdminSplitPayload,
   type BotsPayload,
+  type BreakPayload,
   type Company,
   type DividendPayload,
   type HaltPayload,
@@ -25,8 +27,18 @@ type OrganizerEvent =
   | "admin:margin"
   | "admin:halt"
   | "admin:interest"
-  | "admin:bots";
-type OrganizerPayload = PostFeedPayload | DividendPayload | MarginSwitchPayload | HaltPayload | InterestPayload | BotsPayload;
+  | "admin:bots"
+  | "admin:break"
+  | "admin:split";
+type OrganizerPayload =
+  | PostFeedPayload
+  | DividendPayload
+  | MarginSwitchPayload
+  | HaltPayload
+  | InterestPayload
+  | BotsPayload
+  | BreakPayload
+  | AdminSplitPayload;
 
 const ACK_TIMEOUT_MS = 15_000;
 const RETRY_DELAY_MS = 2_000;
@@ -221,6 +233,27 @@ export async function setBots(args: string[]): Promise<void> {
     : "Market bots: OFF — both stop trading and their waiting orders are cancelled.";
   const payload: BotsPayload = { requestId: randomUUID(), on };
   await confirmAndSend(url, token, "admin:bots", payload, shown);
+}
+
+/** break:start and break:end: no arguments. Orders stop everywhere until the break ends; halts are untouched. */
+export async function setBreak(on: boolean, args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error(`Usage: pnpm break:${on ? "start" : "end"}`);
+  const { url, token } = await authenticate();
+  const shown = on
+    ? "Start a market break: every new order is refused, from teams, bots and margin calls. Cancels, loans and repayments still work."
+    : "End the market break: orders are accepted again. Halts stay as they are.";
+  const payload: BreakPayload = { requestId: randomUUID(), on };
+  await confirmAndSend(url, token, "admin:break", payload, shown);
+}
+
+/** team:split: `"<team name>"`. Dissolves the group that team is in, for a captain who is missing or unwilling. */
+export async function splitTeam(args: string[]): Promise<void> {
+  const [teamName, ...extra] = args;
+  if (!teamName?.trim() || extra.length > 0) throw new Error('Usage: pnpm team:split "<team name>"');
+  const { url, token } = await authenticate();
+  const shown = `Split the group ${teamName.trim()} is in: its open orders are cancelled and each member gets back its share of the group's cash, shares and debt. Only during a break.`;
+  const payload: AdminSplitPayload = { requestId: randomUUID(), teamName };
+  await confirmAndSend(url, token, "admin:split", payload, shown);
 }
 
 /** `SYM` or `all`, checked against the server's companies before anything is sent. */

@@ -40,6 +40,7 @@ describe("MarginCallService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       },
       shortPolicy: () => ({ enabled: true, priceOf }),
       risk: () => NO_MARGIN_RISK,
+      buyRoom: () => null,
     };
     const traders = [
       { name: "team", ...team },

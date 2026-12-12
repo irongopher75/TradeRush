@@ -1,0 +1,13 @@
+/* The warning edge shared with the halt and connection notices, never the loss red. */
+.banner {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+}
+
+.banner strong {
+  color: var(--warn);
+  font-weight: var(--weight-strong);
+}

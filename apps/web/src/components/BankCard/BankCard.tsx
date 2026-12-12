@@ -1,9 +1,11 @@
 import { useId, useState, type FormEvent } from "react";
 import {
   BORROW_CLOSED,
+  captainOnlyMessage,
   MAINTENANCE_RATIO,
   RISK_WARN_RATIO,
   type BankResult,
+  type GroupState,
   type PortfolioSnapshot,
 } from "@trade-rush/shared";
 import { Badge, Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
@@ -14,6 +16,8 @@ export interface BankCardProps {
   /** Null while loading. */
   portfolio: PortfolioSnapshot | null;
   connected: boolean;
+  /** Your group: only its captain borrows and repays, break or not. Absent counts as alone. */
+  group?: GroupState;
   onBorrow: (amount: number) => Promise<BankResult>;
   onRepay: (amount: number) => Promise<BankResult>;
 }
@@ -80,11 +84,12 @@ function Figures({ portfolio }: { portfolio: PortfolioSnapshot | null }) {
 interface FormProps {
   portfolio: PortfolioSnapshot;
   connected: boolean;
+  group?: GroupState;
   onBorrow: BankCardProps["onBorrow"];
   onRepay: BankCardProps["onRepay"];
 }
 
-function LoanForm({ portfolio, connected, onBorrow, onRepay }: FormProps) {
+function LoanForm({ portfolio, connected, group, onBorrow, onRepay }: FormProps) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
   const [answer, setAnswer] = useState<{ ok: boolean; text: string } | null>(null);
@@ -98,14 +103,19 @@ function LoanForm({ portfolio, connected, onBorrow, onRepay }: FormProps) {
   const amountReason = !typed ? NO_AMOUNT : undefined;
   const { marginOn, borrowable } = portfolio.risk;
 
+  const notCaptain = group && !group.isCaptain ? captainOnlyMessage(group.captain) : undefined;
   const borrowReason = !connected
     ? OFFLINE
-    : borrowable < 0.01
+    : notCaptain
+      ? notCaptain
+      : borrowable < 0.01
       ? "You have borrowed up to your limit."
       : amountReason;
   const repayReason = !connected
     ? OFFLINE
-    : portfolio.debt <= 0
+    : notCaptain
+      ? notCaptain
+      : portfolio.debt <= 0
       ? "You have no loan to repay."
       : amountReason;
   // One line per different reason: the two buttons often share one.
@@ -180,7 +190,7 @@ function LoanForm({ portfolio, connected, onBorrow, onRepay }: FormProps) {
   );
 }
 
-export function BankCard({ portfolio, connected, onBorrow, onRepay }: BankCardProps) {
+export function BankCard({ portfolio, connected, group, onBorrow, onRepay }: BankCardProps) {
   const risk = portfolio?.risk;
   const near = risk?.ratio != null && risk.ratio <= RISK_WARN_RATIO;
 
@@ -206,6 +216,7 @@ export function BankCard({ portfolio, connected, onBorrow, onRepay }: BankCardPr
             <LoanForm
               portfolio={portfolio}
               connected={connected}
+              group={group}
               onBorrow={onBorrow}
               onRepay={onRepay}
             />

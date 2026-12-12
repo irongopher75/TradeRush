@@ -4,6 +4,7 @@ import {
   MAX_ORDER_QUANTITY,
   type BookSnapshot,
   type Company,
+  type GroupState,
   type Halt,
   type Order,
   type OrderSide,
@@ -18,11 +19,13 @@ import {
   LOADING_PORTFOLIO,
   OFFLINE,
   noMarket,
+  floatCap,
   offersFor,
   quoteOrder,
   selfCross,
   shortSale,
   shortfall,
+  tradingBlock,
 } from "../../lib/order";
 import styles from "./OrderTicket.module.css";
 
@@ -45,6 +48,8 @@ export interface OrderTicketProps {
   /** The server's time now, in ms, kept up to date while a halt counts down. */
   now: number;
   connected: boolean;
+  /** Your group: a break stops everyone, and only a captain trades. Absent counts as trading alone. */
+  group?: GroupState;
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
   /** An order or cancel of yours in this company still awaits the server's answer. */
@@ -93,6 +98,7 @@ function Ticket({
   halt,
   now,
   connected,
+  group,
   saving,
   sending,
   onReview,
@@ -127,13 +133,16 @@ function Ticket({
       ? shortSale(draft, portfolio, lastPrice)
       : undefined;
 
+  const groupBlock = group && tradingBlock(group);
   const reason = !connected
     ? OFFLINE
     : tradingOpen === false
       ? "Trading has not started yet."
       : tradingOpen === null
         ? "Checking whether trading is open."
-        : halt
+        : groupBlock
+          ? groupBlock
+          : halt
           ? haltText(company.name, halt, now)
           : !portfolio
           ? LOADING_PORTFOLIO
@@ -149,9 +158,10 @@ function Ticket({
   const noOffersForIt = type === "market" && Boolean(marketBlock);
   // Said before review, so a placed order is not refused for it.
   const crossing = draft ? selfCross(draft, ownOrders) : undefined;
-  const blocked = Boolean(reason || short || crossing) || noOffersForIt || !draft;
+  const overCap = draft && portfolio ? floatCap(draft, portfolio.risk) : undefined;
+  const blocked = Boolean(reason || short || crossing || overCap) || noOffersForIt || !draft;
 
-  const quantityError = typedQuantity && !quantity ? BAD_QUANTITY : short?.message;
+  const quantityError = typedQuantity && !quantity ? BAD_QUANTITY : (short?.message ?? overCap);
   const priceError =
     type === "limit" && typedPrice && !price
       ? Number(typedPrice) > MAX_ORDER_PRICE
@@ -180,7 +190,7 @@ function Ticket({
   return (
     <Card title={`Trade ${company.name}`} titleRef={headingRef}>
       <form onSubmit={submit} noValidate>
-        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null}>
+        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null || Boolean(groupBlock)}>
           <div role="group" aria-label="Buy or sell" className={styles.sides}>
             {SIDES.map(({ value, label }) => (
               <Button

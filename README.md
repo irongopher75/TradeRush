@@ -136,6 +136,36 @@ event.
   `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
   case, are refused.
 
+### Breaks, groups and the company cap
+
+Teams may merge into a trading group, but only during a break. The organizer opens and closes a
+break; the tools use the same server address and organizer login as the others.
+
+```bash
+pnpm --filter @trade-rush/server break:start
+pnpm --filter @trade-rush/server break:end
+pnpm --filter @trade-rush/server team:split "Team name"
+```
+
+- A break refuses every new order: teams, bots and forced margin-call sales. Cancels, loans,
+  repayments, interest and dividends still work. A manual halt stays in force after `break:end`.
+  A break is kept across a restart.
+- A captain invites another team by its name; the other team's captain accepts or declines.
+  The inviting captain leads the group. A group has at most 5 teams (`GROUP_MAX_MEMBERS`).
+- A team in a margin call, or with a net value of zero or less, cannot join. Open orders of both
+  sides are cancelled when the merge happens.
+- A group is a new ledger holding the cash, debt and shares of its members. Only the captain
+  trades, borrows and repays; the loan and short limits grow with the number of members.
+- A split, by the captain or `team:split`, runs only during a break and dissolves the whole group.
+  Each team gets back its share of the group's net value, in proportion to what it brought. Cash is
+  rounded down to the paisa and shares to whole shares; the remainder goes to the largest contributor,
+  so nothing is created or lost. Every member gets the group's average cost.
+- No team or group may hold more than 25% of a company's float, counting its open buy orders
+  (`FLOAT_CAP`), and never less than 40 shares (`FLOAT_CAP_MIN`) so small dry runs can still trade.
+  Only new buys are refused; a ledger above the cap may still sell. Bots follow the same rule.
+- Invitations are kept in memory and vanish on a restart. Groups are rebuilt from the saved merge
+  and split events at start.
+
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.

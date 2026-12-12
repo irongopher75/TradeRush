@@ -1,4 +1,4 @@
-import type { BookSnapshot, PortfolioSnapshot, RiskSnapshot } from "@trade-rush/shared";
+import { floatCapMessage, type BookSnapshot, type PortfolioSnapshot, type RiskSnapshot } from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import {
   assertNoSelfCross,
@@ -26,6 +26,7 @@ export const NO_MARGIN_RISK: RiskSnapshot = {
   shortLimit: SHORT_LIMIT,
   shortAllowance: 0,
   inCall: false,
+  buyRoom: {},
 };
 
 /** The rules an order must pass that live outside the ledger: halts, the short policy, and risk. */
@@ -34,6 +35,8 @@ export interface OrderRules {
   assertTradable(stockId: string): void;
   shortPolicy(entityId: string): ShortPolicy;
   risk(entity: Entity, resting: Order[]): RiskSnapshot;
+  /** How many more shares of the stock this ledger may ask to buy under the float cap; null for no cap. */
+  buyRoom(entityId: string, stockId: string, resting: Order[]): number | null;
 }
 
 /** Never halted, no short sales, no margin: Phase 5 behaviour. */
@@ -41,6 +44,7 @@ export const OPEN_RULES: OrderRules = {
   assertTradable: () => undefined,
   shortPolicy: () => NO_SHORTS,
   risk: () => NO_MARGIN_RISK,
+  buyRoom: () => null,
 };
 
 /** What the write queue counts unsaved writes by: one entity's position in one stock. */
@@ -190,6 +194,10 @@ export class OrderService {
     // Ahead of the funds check, so bad input is reported as bad input.
     assertValidOrder(order);
     const resting = this.resting();
+    if (order.side === "buy") {
+      const room = this.rules.buyRoom(order.entityId, order.stockId, resting);
+      if (room !== null && order.quantity > room) throw new OrderRejected(floatCapMessage(order.quantity, room));
+    }
     this.entities.validateOrder(order, resting, this.rules.shortPolicy(order.entityId));
     // After the funds check: cancelling the named order frees nothing this one needs.
     assertNoSelfCross(this.getBook(order.stockId), order);

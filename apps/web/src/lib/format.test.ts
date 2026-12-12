@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatCountdown,
   formatMoney,
+  formatPercent,
   formatRatio,
   formatShares,
   formatSignedMoney,
@@ -74,5 +75,13 @@ describe("formatTime", () => {
     expect(formatTime(new Date(2026, 0, 5, 9, 5).getTime())).toBe("09:05");
     expect(formatTime(new Date(2026, 0, 5, 21, 30).getTime())).toBe("21:30");
     expect(formatTime(new Date(2026, 0, 5, 0, 0).getTime())).toBe("00:00");
+  });
+});
+
+describe("formatPercent", () => {
+  it("reads a fraction as an unsigned percentage to two decimals", () => {
+    expect(formatPercent(0.625)).toBe("62.50%");
+    expect(formatPercent(1)).toBe("100.00%");
+    expect(formatPercent(0.3333)).toBe("33.33%");
   });
 });

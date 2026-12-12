@@ -76,8 +76,8 @@ async function pinMatches(pin: string, stored: string): Promise<boolean> {
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-/** Input comes straight from a request, so its types are checked here. */
-function parseName(
+/** Input comes straight from a request, so its types are checked here. Throws AuthError. */
+export function parseName(
   teamName: unknown,
   refusal = BAD_SHAPE,
 ): { name: string; teamCode: string } {
@@ -131,6 +131,8 @@ export class AuthService {
       secret: string;
       isRegistrationOpen: () => Promise<boolean>;
       listCompanies: () => Promise<Company[]>;
+      /** Called with each team registered, so other services learn its name. */
+      onRegistered?: (team: { entityId: string; name: string; teamCode: string }) => void;
     },
   ) {}
 
@@ -159,6 +161,7 @@ export class AuthService {
     if (!entity) throw new AuthError(409, NAME_TAKEN);
 
     this.deps.entities.hydrate(entity);
+    this.deps.onRegistered?.({ entityId: entity.id, name, teamCode });
     return this.session({ entityId: entity.id, role: "participant", teamName: name });
   }
 

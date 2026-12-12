@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import type {
   BookSnapshot,
   Company,
+  GroupState,
   Order,
   PortfolioSnapshot,
   SubmitOrderPayload,
@@ -37,6 +38,7 @@ const portfolio: PortfolioSnapshot = {
     borrowable: 0,
     shortLimit: 50000,
     shortAllowance: 0,
+    buyRoom: {},
     inCall: false,
   },
 };
@@ -447,5 +449,31 @@ describe("ConfirmOrder", () => {
     expect(screen.queryByRole("button", { name: /^(buy|sell)/i })).not.toBeInTheDocument();
     await pressEscape();
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("ConfirmOrder in a group and under the float cap", () => {
+  const alone: GroupState = { onBreak: false, captain: "Bulls", isCaptain: true, members: [], invites: [] };
+
+  it("cannot send on a break, and says why", () => {
+    setup({ draft: limitBuy, group: { ...alone, onBreak: true } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("The market is on a break.");
+    expect(confirm()).toBeDisabled();
+  });
+
+  it("cannot send for a member, naming the captain", () => {
+    setup({ draft: limitBuy, group: { ...alone, captain: "Lions", isCaptain: false } });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Only Lions can trade for this group.");
+    expect(confirm()).toBeDisabled();
+  });
+
+  it("cannot send a buy past the float cap", () => {
+    const capped = { ...portfolio, availableCash: 100000, risk: { ...portfolio.risk, buyRoom: { nexo: 1 } } };
+    setup({ draft: limitBuy, portfolio: capped });
+
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(confirm()).toBeDisabled();
   });
 });

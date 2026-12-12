@@ -1,11 +1,19 @@
 import { INTEREST_RATE, money, type AdminAck, type AdminResult } from "@trade-rush/shared";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected, isRecord } from "../../domain/market/news.js";
-import { broadcastDividend, broadcastEntityUpdate, broadcastFeedItem, broadcastPortfolios } from "../../realtime/broadcast.js";
+import {
+  broadcastDividend,
+  broadcastEntityUpdate,
+  broadcastFeedItem,
+  broadcastGroups,
+  broadcastPortfolios,
+} from "../../realtime/broadcast.js";
 import type { BankService } from "../../services/bankService.js";
 import type { BotService } from "../../services/botService.js";
 import type { FeedService } from "../../services/feedService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
+import type { MarginCallService } from "../../services/marginCallService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
@@ -19,17 +27,25 @@ const INTEREST_FAILED = "The interest could not be confirmed. Check debts before
 export function registerAdminHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService; bots?: BotService },
+  deps: {
+    orders: OrderService;
+    feed: FeedService;
+    bank: BankService;
+    halts: HaltService;
+    calls: MarginCallService;
+    groups: GroupService;
+    bots?: BotService;
+  },
 ): void {
   /**
    * Runs an organizer request and answers it. Only a FeedRejected or OrderRejected message reaches
    * the organizer; anything else is internal, so it is logged and `fallback` is sent.
    */
-  function handle(ack: AdminAck, fallback: string, run: () => AdminResult): void {
+  async function handle(ack: AdminAck, fallback: string, run: () => AdminResult | Promise<AdminResult>): Promise<void> {
     if (socket.data.role !== "admin") return;
     let result: AdminResult;
     try {
-      result = run();
+      result = await run();
     } catch (error) {
       if (error instanceof FeedRejected || error instanceof OrderRejected) result = { ok: false, error: error.message };
       else {
@@ -65,7 +81,7 @@ export function registerAdminHandlers(
     handle(ack, CHANGE_FAILED, () => {
       const { done, fresh } = deps.bank.setMargin(payload);
       // Every Bank card shows the switch at once.
-      if (fresh) broadcastPortfolios(io, deps.orders);
+      if (fresh) broadcastPortfolios(io, deps.orders, deps.groups);
       return { ok: true, done };
     }),
   );
@@ -74,6 +90,24 @@ export function registerAdminHandlers(
   // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
   const { bots } = deps;
   if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
+  // The break reaches every screen as its feed item, and every team its group state; the organizer who sent it is answered too.
+  socket.on("admin:break", (payload, ack) =>
+    handle(ack, CHANGE_FAILED, () => {
+      const { done, fresh, item } = deps.groups.setBreak(payload);
+      if (fresh && item) broadcastFeedItem(io, item);
+      if (fresh) broadcastGroups(io, deps);
+      return { ok: true, done };
+    }),
+  );
+  // For a captain who is missing or unwilling: every member moves back to its own ledger, as on a captain's split.
+  socket.on("admin:split", (payload, ack) =>
+    handle(ack, CHANGE_FAILED, async () => {
+      const { done, fresh, item, affected } = await deps.groups.splitByName(payload);
+      if (fresh) broadcastGroups(io, deps, affected);
+      if (fresh && item) broadcastFeedItem(io, item);
+      return { ok: true, done };
+    }),
+  );
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {
       const { charges, preview, fresh } = deps.bank.interest(payload);

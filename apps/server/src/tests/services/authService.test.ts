@@ -92,6 +92,19 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     });
   });
 
+  it("tells the caller about a new team", async () => {
+    const seen: unknown[] = [];
+    const watched = new AuthService({
+      entities,
+      secret: SECRET,
+      isRegistrationOpen: async () => open,
+      listCompanies: async () => companies,
+      onRegistered: (team) => seen.push(team),
+    });
+    const session = await watched.register({ teamName: name, pin: "123456" });
+    expect(seen).toEqual([{ entityId: verifyToken(session.token, SECRET).entityId, name, teamCode: name.toLowerCase() }]);
+  });
+
   it("stores a salted hash, never the PIN", async () => {
     await auth.register({ teamName: name, pin: "123456" });
     await auth.register({ teamName: `${name}2`, pin: "123456" });

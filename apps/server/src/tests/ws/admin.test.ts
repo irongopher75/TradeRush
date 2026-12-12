@@ -11,11 +11,12 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PARTICIPANTS = 50;
@@ -34,6 +35,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   let bank: BankService;
   let halts: HaltService;
   let bots: BotService;
+  let groups: GroupService;
   const sockets: ClientSocket[] = [];
   const posted = new Set<string>();
   /** Saving waits for this while it is set. */
@@ -55,6 +57,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
         assertTradable: (stockId) => halts.assertTradable(stockId),
         shortPolicy: (entityId) => bank.shortPolicy(entityId),
         risk: (entity, resting) => bank.risk(entity, resting),
+        buyRoom: () => null,
       },
     );
     // Every ledger row and feed item saved, whoever made it, is deleted afterwards.
@@ -83,6 +86,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
+    groups = groupsFor(market, feed);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -91,6 +95,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       calls: callsFor(market),
       halts,
       bots,
+      groups,
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -305,7 +310,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       restarted.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
       const server = createServer();
       const io2 = createSocketServer(server, {
-        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), halts: haltsFor(market!), market: { isOpen: true },
+        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), halts: haltsFor(market!), groups: groupsFor(market!), market: { isOpen: true },
         verifyToken: (token) => verifyToken(token, SECRET), corsOrigin: "*",
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -456,6 +461,24 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       });
     });
 
+    it("starts and ends a break, answering a repeat once and telling every screen through the feed", async () => {
+      const organizer = await connect(adminToken());
+      const { socket: bob } = await team("bob");
+      const headlines: string[] = [];
+      bob.on("feed:item", (item: FeedItem) => headlines.push(item.headline));
+      const start = { requestId: randomUUID(), on: true };
+
+      expect(await send(organizer.socket, "admin:break", start)).toEqual({ ok: true, done: "The market is on a break." });
+      expect(await send(organizer.socket, "admin:break", start)).toEqual({ ok: true, done: "The market is on a break." });
+      expect(groups.onBreak).toBe(true);
+      expect(await send(organizer.socket, "admin:break", { requestId: randomUUID(), on: true })).toEqual({
+        ok: false, error: "The market is already on a break.",
+      });
+      expect(await send(organizer.socket, "admin:break", { requestId: randomUUID(), on: false })).toEqual({ ok: true, done: "The break has ended." });
+      expect(groups.onBreak).toBe(false);
+      await vi.waitFor(() => expect(headlines).toHaveLength(2));
+    });
+
     it("refuses an unexpected failure with a message that never invites a blind retry", async () => {
       const organizer = await connect(adminToken());
       const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
@@ -483,16 +506,17 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
 
     it("does nothing for a participant's token", async () => {
       const { socket } = await team("bob");
-      const before = { on: bank.marginOn, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() };
+      const before = { on: bank.marginOn, onBreak: groups.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() };
       for (const [event, payload] of [
         ["admin:margin", { requestId: randomUUID(), on: true }],
         ["admin:bots", { requestId: randomUUID(), on: false }],
         ["admin:halt", { requestId: randomUUID(), action: "halt" }],
         ["admin:interest", { requestId: randomUUID() }],
+        ["admin:break", { requestId: randomUUID(), on: true }],
       ] as const) {
         expect(await socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true)).toBe(true);
       }
-      expect({ on: bank.marginOn, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
+      expect({ on: bank.marginOn, onBreak: groups.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
     });
   });
 });

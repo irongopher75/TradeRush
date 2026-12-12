@@ -69,6 +69,7 @@ async function market(seeds: Seed[]) {
     assertTradable: (stockId) => ref.halts!.assertTradable(stockId),
     shortPolicy: (id) => ref.bank!.shortPolicy(id),
     risk: (entity, resting) => ref.bank!.risk(entity, resting),
+    buyRoom: () => null,
   };
   const orders = new OrderService(entities, () => flags.open, writes, rules);
   for (const stockId of STOCKS) await orders.rehydrate(stockId);
@@ -146,7 +147,8 @@ async function market(seeds: Seed[]) {
 
   /** Replays a write onto the shadow ledger, checking that each change adds up. */
   function audit(entry: Write): void {
-    if ("cancelled" in entry) return;
+    // This test makes no merge or split.
+    if ("cancelled" in entry || "group" in entry) return;
     if ("placed" in entry) {
       const { order, fills, entities: after } = entry.placed;
       const moved = new Map<string, { cash: number; shares: number }>();

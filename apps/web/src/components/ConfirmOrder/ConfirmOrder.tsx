@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } 
 import type {
   BookSnapshot,
   Company,
+  GroupState,
   Order,
   PortfolioSnapshot,
   SubmitOrderPayload,
@@ -13,11 +14,13 @@ import {
   LOADING_PORTFOLIO,
   OFFLINE,
   countShares,
+  floatCap,
   noMarket,
   offersFor,
   quoteOrder,
   shortSale,
   shortfall,
+  tradingBlock,
 } from "../../lib/order";
 import type { OrderResult } from "../../lib/socketClient";
 import styles from "./ConfirmOrder.module.css";
@@ -34,6 +37,8 @@ export interface ConfirmOrderProps {
   ownOrders: Order[];
   portfolio: PortfolioSnapshot | null;
   connected: boolean;
+  /** Your group, as the ticket reads it. Absent counts as trading alone. */
+  group?: GroupState;
   onSubmit: (draft: SubmitOrderPayload) => Promise<OrderResult>;
   onClose: () => void;
 }
@@ -171,6 +176,7 @@ export function ConfirmOrder({
   ownOrders,
   portfolio,
   connected,
+  group,
   onSubmit,
   onClose,
 }: ConfirmOrderProps) {
@@ -204,11 +210,11 @@ export function ConfirmOrder({
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
   const short = portfolio ? shortfall(order, total, portfolio, lastPrice) : undefined;
+  const overCap = portfolio ? floatCap(order, portfolio.risk) : undefined;
   const block = !connected
     ? OFFLINE
-    : !portfolio
-      ? LOADING_PORTFOLIO
-      : (noOffers ?? short?.message);
+    : ((group && tradingBlock(group)) ??
+      (!portfolio ? LOADING_PORTFOLIO : (noOffers ?? short?.message ?? overCap)));
   const figures = block === short?.message ? short?.figures : undefined;
   // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.
   const sale =

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { BookSnapshot, Company, Order, PortfolioSnapshot } from "@trade-rush/shared";
+import type { BookSnapshot, Company, GroupState, Order, PortfolioSnapshot } from "@trade-rush/shared";
 import { OrderTicket, type OrderTicketProps } from "./OrderTicket";
 
 const company: Company = {
@@ -29,6 +29,7 @@ const portfolio: PortfolioSnapshot = {
     borrowable: 0,
     shortLimit: 50000,
     shortAllowance: 0,
+    buyRoom: {},
     inCall: false,
   },
 };
@@ -426,5 +427,46 @@ describe("OrderTicket", () => {
     );
     await enter(price(), "98");
     expect(review()).toBeEnabled();
+  });
+});
+
+describe("OrderTicket in a group and under the float cap", () => {
+  const alone: GroupState = { onBreak: false, captain: "Bulls", isCaptain: true, members: [], invites: [] };
+
+  it("is shut on a break, saying so, with the fields held", () => {
+    setup({ group: { ...alone, onBreak: true } });
+
+    expect(screen.getByText("The market is on a break.")).toBeInTheDocument();
+    expect(shares()).toBeDisabled();
+    expect(review()).toBeDisabled();
+  });
+
+  it("is shut for a member, naming the captain", () => {
+    setup({ group: { ...alone, captain: "Lions", isCaptain: false } });
+
+    expect(screen.getByText("Only Lions can trade for this group.")).toBeInTheDocument();
+    expect(review()).toBeDisabled();
+  });
+
+  it("trades for a captain off a break", async () => {
+    setup({ group: alone });
+    await enter(shares(), "1");
+    await enter(price(), "100");
+
+    expect(review()).toBeEnabled();
+  });
+
+  it("blocks a buy past the room under the float cap with the server's message, but not a sell", async () => {
+    const capped = { ...portfolio, availableCash: 100000, risk: { ...portfolio.risk, buyRoom: { nexo: 3 } } };
+    setup({ portfolio: capped });
+    await enter(shares(), "4");
+    await enter(price(), "100");
+
+    expect(review()).toBeDisabled();
+    expect(screen.getByRole("alert")).toHaveTextContent("3");
+
+    await press("Sell");
+    await enter(shares(), "4");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

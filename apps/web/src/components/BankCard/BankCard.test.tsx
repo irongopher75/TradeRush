@@ -16,6 +16,7 @@ const risk = (patch: Partial<RiskSnapshot> = {}): RiskSnapshot => ({
   borrowable: 100000,
   shortLimit: 50000,
   shortAllowance: 50000,
+  buyRoom: {},
   inCall: false,
   ...patch,
 });
@@ -178,6 +179,27 @@ describe("BankCard", () => {
     await userEvent.type(amount(), "1");
     expect(borrowButton()).toHaveAttribute("aria-disabled", "true");
     expect(borrowButton()).toHaveAccessibleDescription("You have borrowed up to your limit.");
+    expect(repayButton()).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("BankCard for a group", () => {
+  const member = { onBreak: false, captain: "Lions", isCaptain: false, members: [], invites: [] };
+
+  it("holds Borrow and Repay for a member, with the captain named, even on a break", () => {
+    setup({ portfolio: portfolio(5000), group: { ...member, onBreak: true } });
+
+    for (const control of [borrowButton(), repayButton()]) {
+      expect(control).toHaveAttribute("aria-disabled", "true");
+      expect(control).toHaveAccessibleDescription("Only Lions can trade for this group.");
+    }
+  });
+
+  it("leaves them to the captain", async () => {
+    setup({ portfolio: portfolio(5000), group: { ...member, captain: "Bulls", isCaptain: true, onBreak: true } });
+    await userEvent.type(amount(), "10");
+
+    expect(borrowButton()).not.toHaveAttribute("aria-disabled");
     expect(repayButton()).not.toHaveAttribute("aria-disabled");
   });
 });

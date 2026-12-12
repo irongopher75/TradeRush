@@ -20,6 +20,7 @@ const portfolio = (saving: Record<string, number>): PortfolioSnapshot => ({
     borrowable: 0,
     shortLimit: 50000,
     shortAllowance: 0,
+    buyRoom: {},
     inCall: false,
   },
 });

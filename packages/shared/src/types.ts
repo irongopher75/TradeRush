@@ -116,6 +116,8 @@ export interface RiskSnapshot {
   /** Counts resting sells, never below 0. */
   shortAllowance: number;
   inCall: boolean;
+  /** Shares still buyable under the float cap, by stock id. A stock that is absent has no limit. */
+  buyRoom: Record<string, number>;
 }
 
 export type HaltReason = "breaker" | "manual";
@@ -268,6 +270,54 @@ export type AdminResult =
 
 export type AdminAck = (response: AdminResult) => void;
 
+export interface GroupMember {
+  name: string;
+  /** Fraction of the group's net value this team brought, 0 to 1. */
+  share: number;
+}
+
+export interface GroupInvite {
+  id: string;
+  from: string;
+  /** Members the group would have after joining. */
+  size: number;
+}
+
+/** A team on its own has no members, is its own captain, and may trade. */
+export interface GroupState {
+  onBreak: boolean;
+  captain: string;
+  isCaptain: boolean;
+  members: GroupMember[];
+  invites: GroupInvite[];
+}
+
+export interface GroupInvitePayload {
+  teamName: string;
+}
+
+export interface GroupRespondPayload {
+  inviteId: string;
+  accept: boolean;
+}
+
+export interface GroupSplitPayload {
+  requestId: string;
+}
+
+export type GroupResult = { ok: true; done: string } | { ok: false; error: string };
+export type GroupAck = (response: GroupResult) => void;
+
+export interface BreakPayload {
+  requestId: string;
+  on: boolean;
+}
+
+export interface AdminSplitPayload {
+  requestId: string;
+  teamName: string;
+}
+
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
@@ -282,6 +332,11 @@ export interface ClientToServerEvents {
   "admin:halt": (payload: HaltPayload, ack: AdminAck) => void;
   "admin:bots": (payload: BotsPayload, ack: AdminAck) => void;
   "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
+  "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
+  "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
+  "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
+  "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
+  "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;
 }
 
 export interface ServerToClientEvents {
@@ -300,4 +355,5 @@ export interface ServerToClientEvents {
   "margin:call": (notice: MarginCallNotice) => void;
   /** Oldest first. */
   "margin:recent": (notices: MarginCallNotice[]) => void;
+  "group:state": (state: GroupState) => void;
 }

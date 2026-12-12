@@ -16,6 +16,7 @@ import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
 import { availableTo, roundMoney, type Entity } from "../domain/entities/entity.js";
 import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js";
+import { buyRoom } from "../domain/regulator/floatCap.js";
 import type { EntityService } from "./entityService.js";
 import { REMEMBERED_REQUESTS, RequestMemory } from "./requestMemory.js";
 import type { WriteQueue } from "./writeQueue.js";
@@ -44,9 +45,16 @@ export class BankService {
       resting: () => Order[];
       isBot: (entityId: string) => boolean;
       inCall?: (entityId: string) => boolean;
+      /** A group's members; loan and short limits are multiplied by it. 1 when absent. */
+      members?: (entityId: string) => number;
       requests: RequestMemory;
     },
   ) {}
+
+  private limits(entityId: string): { loan: number; short: number } {
+    const members = this.deps.members?.(entityId) ?? 1;
+    return { loan: LOAN_LIMIT * members, short: SHORT_LIMIT * members };
+  }
 
   get marginOn(): boolean {
     return this.on;
@@ -78,20 +86,29 @@ export class BankService {
 
   /** A bot never shorts. */
   shortPolicy(entityId: string): ShortPolicy {
-    return { enabled: this.on && !this.deps.isBot(entityId), priceOf: this.deps.priceOf };
+    return { enabled: this.on && !this.deps.isBot(entityId), priceOf: this.deps.priceOf, limit: this.limits(entityId).short };
   }
 
   risk(entity: Entity, resting: Order[]): RiskSnapshot {
     const { priceOf } = this.deps;
+    const { loan, short } = this.limits(entity.id);
     return {
       marginOn: this.on,
       ratio: marginRatio(entity, priceOf),
-      loanLimit: LOAN_LIMIT,
-      borrowable: Math.max(0, roundMoney(LOAN_LIMIT - entity.debt)),
-      shortLimit: SHORT_LIMIT,
-      shortAllowance: Math.max(0, roundMoney(SHORT_LIMIT - shortExposure(availableTo(entity, resting), priceOf))),
+      loanLimit: loan,
+      borrowable: Math.max(0, roundMoney(loan - entity.debt)),
+      shortLimit: short,
+      shortAllowance: Math.max(0, roundMoney(short - shortExposure(availableTo(entity, resting), priceOf))),
       inCall: this.deps.inCall?.(entity.id) ?? false,
+      buyRoom: this.buyRoomByStock(entity, resting),
     };
+  }
+
+  /** The float-cap room in every stock anyone holds or has an order in, so the ticket can warn. */
+  private buyRoomByStock(entity: Entity, resting: Order[]): Record<string, number> {
+    const all = this.deps.entities.all();
+    const stockIds = new Set([...all.flatMap((other) => Object.keys(other.holdings)), ...resting.map((order) => order.stockId)]);
+    return Object.fromEntries([...stockIds].map((stockId) => [stockId, buyRoom(entity, all, stockId, resting)]));
   }
 
   /**
@@ -102,7 +119,7 @@ export class BankService {
     if (this.deps.isBot(entityId)) throw new OrderRejected("A market bot cannot borrow.");
     return this.once("loan", entityId, payload, (requestId) => {
       const entity = this.deps.entities.get(entityId);
-      const amount = parseBorrow(amountOf(payload), entity.debt, this.on);
+      const amount = parseBorrow(amountOf(payload), entity.debt, this.on, this.limits(entityId).loan);
       this.apply("loan", entity, amount, requestId);
       return { amount };
     });
