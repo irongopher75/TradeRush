@@ -1,7 +1,10 @@
 import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
 import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { FeedComposer } from "../../components/FeedComposer/FeedComposer";
+import { GroupRows } from "../../components/GroupRows/GroupRows";
+import { InterestPanel } from "../../components/InterestPanel/InterestPanel";
 import { MarketControls } from "../../components/MarketControls/MarketControls";
+import { TeamsTable } from "../../components/TeamsTable/TeamsTable";
 import { useOrganizer } from "../../hooks/useOrganizer";
 import { useStore } from "../../store/createStore";
 import { logout, sessionStore } from "../../store/sessionStore";
@@ -58,19 +61,10 @@ export function OrganizerView() {
           <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} />
         </div>
       </div>
-      {/* The teams table, groups and interest go here. */}
       <div data-slot="teams" className={styles.zone}>
-        <Card title="Teams and bank">
-          {state ? (
-            <p className={styles.note}>
-              {state.teams.length === 0
-                ? "No team has registered yet."
-                : `${state.teams.length} team${state.teams.length === 1 ? "" : "s"} registered.`}
-            </p>
-          ) : (
-            spokenLoading
-          )}
-        </Card>
+        <TeamsTable teams={state?.teams ?? null} live={connected} />
+        <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
+        <InterestPanel connected={connected} send={send} />
       </div>
       {warning && (
         <p className={styles.banner} role="alert">

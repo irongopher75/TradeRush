@@ -48,7 +48,7 @@ describe("OrganizerView", () => {
     expect(screen.getByRole("region", { name: "Feed" })).toBeInTheDocument();
     const slot = document.querySelector('[data-slot="teams"]');
     expect(slot).not.toBeNull();
-    expect(slot).toHaveTextContent("1 team registered.");
+    expect(slot).toHaveTextContent("Bulls");
     expect(apiClient.companies).toHaveBeenCalledWith("t1");
   });
 
