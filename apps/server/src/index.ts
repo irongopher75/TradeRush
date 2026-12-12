@@ -16,6 +16,7 @@ import { buyRoom } from "./domain/regulator/floatCap.js";
 import { BotService } from "./services/botService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
+import { GroupService } from "./services/groupService.js";
 import { HaltService } from "./services/haltService.js";
 import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
@@ -61,9 +62,13 @@ async function bootstrap(): Promise<void> {
     inCall: (entityId) => calls.inCall(entityId),
     requests: new RequestMemory(),
   });
-  // `halts` is built once the books and the feed are loaded; no order is taken before then.
+  // `halts` and `groups` are built once the books and the feed are loaded; no order is taken before then.
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
-    assertTradable: (stockId) => halts.assertTradable(stockId),
+    // A break refuses every new order first, then a halt refuses its stock.
+    assertTradable: (stockId) => {
+      groups.assertTradable();
+      halts.assertTradable(stockId);
+    },
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
     risk: (entity, resting) => bank.risk(entity, resting),
     buyRoom: (entityId, stockId, resting) => buyRoom(entities.get(entityId), entities.all(), stockId, resting),
@@ -106,6 +111,9 @@ async function bootstrap(): Promise<void> {
     writes,
     requests: new RequestMemory(),
   });
+  // A break outlasts a restart; a halt does not.
+  const groups = new GroupService({ feed, writes, requests: new RequestMemory(), isTradingOpen: () => market.isOpen });
+  groups.restoreBreak(await feedRepo.findLatest("break"));
   // The halt starts once the breaching order is complete: listeners run after it.
   orders.onExecuted((result) => halts.recordTrades(result));
   // Likewise a resent loan or repayment is answered, not applied again.
@@ -138,7 +146,7 @@ async function bootstrap(): Promise<void> {
   };
 
   const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, market });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market });
 
   // The bots' rows are created (once, awaited) before they tick; a failed creation is tried again.
   let stopBots: () => void = () => undefined;

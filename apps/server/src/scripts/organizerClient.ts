@@ -8,6 +8,7 @@ import {
   SHORT_LIMIT,
   type AdminResult,
   type BotsPayload,
+  type BreakPayload,
   type Company,
   type DividendPayload,
   type HaltPayload,
@@ -25,8 +26,9 @@ type OrganizerEvent =
   | "admin:margin"
   | "admin:halt"
   | "admin:interest"
-  | "admin:bots";
-type OrganizerPayload = PostFeedPayload | DividendPayload | MarginSwitchPayload | HaltPayload | InterestPayload | BotsPayload;
+  | "admin:bots"
+  | "admin:break";
+type OrganizerPayload = PostFeedPayload | DividendPayload | MarginSwitchPayload | HaltPayload | InterestPayload | BotsPayload | BreakPayload;
 
 const ACK_TIMEOUT_MS = 15_000;
 const RETRY_DELAY_MS = 2_000;
@@ -221,6 +223,17 @@ export async function setBots(args: string[]): Promise<void> {
     : "Market bots: OFF — both stop trading and their waiting orders are cancelled.";
   const payload: BotsPayload = { requestId: randomUUID(), on };
   await confirmAndSend(url, token, "admin:bots", payload, shown);
+}
+
+/** break:start and break:end: no arguments. Orders stop everywhere until the break ends; halts are untouched. */
+export async function setBreak(on: boolean, args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error(`Usage: pnpm break:${on ? "start" : "end"}`);
+  const { url, token } = await authenticate();
+  const shown = on
+    ? "Start a market break: every new order is refused, from teams, bots and margin calls. Cancels, loans and repayments still work."
+    : "End the market break: orders are accepted again. Halts stay as they are.";
+  const payload: BreakPayload = { requestId: randomUUID(), on };
+  await confirmAndSend(url, token, "admin:break", payload, shown);
 }
 
 /** `SYM` or `all`, checked against the server's companies before anything is sent. */

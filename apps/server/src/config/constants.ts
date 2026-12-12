@@ -50,5 +50,6 @@ export const LEDGER_EVENTS = [
   "bots_switch",
   "halt",
   "resume",
+  "break",
 ] as const;
 export type LedgerEventType = (typeof LEDGER_EVENTS)[number];

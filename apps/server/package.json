@@ -24,7 +24,9 @@
     "market:halt": "tsx src/scripts/marketHalt.ts",
     "market:resume": "tsx src/scripts/marketResume.ts",
     "bank:interest": "tsx src/scripts/bankInterest.ts",
-    "bots:set": "tsx src/scripts/botsSet.ts"
+    "bots:set": "tsx src/scripts/botsSet.ts",
+    "break:start": "tsx src/scripts/breakStart.ts",
+    "break:end": "tsx src/scripts/breakEnd.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",

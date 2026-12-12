@@ -5,6 +5,7 @@ import { broadcastDividend, broadcastEntityUpdate, broadcastFeedItem, broadcastP
 import type { BankService } from "../../services/bankService.js";
 import type { BotService } from "../../services/botService.js";
 import type { FeedService } from "../../services/feedService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
@@ -19,7 +20,7 @@ const INTEREST_FAILED = "The interest could not be confirmed. Check debts before
 export function registerAdminHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService; bots?: BotService },
+  deps: { orders: OrderService; feed: FeedService; bank: BankService; halts: HaltService; bots?: BotService; groups?: GroupService },
 ): void {
   /**
    * Runs an organizer request and answers it. Only a FeedRejected or OrderRejected message reaches
@@ -74,6 +75,17 @@ export function registerAdminHandlers(
   // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
   const { bots } = deps;
   if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
+  // The break reaches every screen as its feed item; the organizer who sent it is answered too.
+  const { groups } = deps;
+  if (groups) {
+    socket.on("admin:break", (payload, ack) =>
+      handle(ack, CHANGE_FAILED, () => {
+        const { done, fresh, item } = groups.setBreak(payload);
+        if (fresh && item) broadcastFeedItem(io, item);
+        return { ok: true, done };
+      }),
+    );
+  }
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {
       const { charges, preview, fresh } = deps.bank.interest(payload);

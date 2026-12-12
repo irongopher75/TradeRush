@@ -7,13 +7,14 @@ import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setMargin } from "../../scripts/organizerClient.js";
+import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setBreak, setMargin } from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { AuthError, signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
+import { GroupService } from "../../services/groupService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
@@ -45,6 +46,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   let bank: BankService;
   let halts: HaltService;
   let bots: BotService;
+  let groups: GroupService;
 
   beforeAll(async () => {
     market = await createMarket([{ name: "alice", cash: 1000, shares: 0 }], () => true, saveWrite.save);
@@ -89,6 +91,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
+    groups = new GroupService({ feed, writes: market.writes, requests: new RequestMemory(), isTradingOpen: () => true });
     httpServer = createServer(app);
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -97,6 +100,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       calls: callsFor(market),
       halts,
       bots,
+      groups,
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
       corsOrigin: "*",
@@ -316,6 +320,31 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       await expect(run(() => setBots(["off"]), { yes: false })).rejects.toThrow("Not sent.");
       expect(packets).toEqual([]);
       expect(bots.on).toBe(true);
+    });
+
+    it("break:start and break:end show what they will do, ask, and send one request id, reused on a retry", async () => {
+      const { printed, sent } = await run(() => setBreak(true, []), { drop: 1 });
+
+      expect(printed).toEqual([
+        "Start a market break: every new order is refused, from teams, bots and margin calls. Cancels, loans and repayments still work.",
+        "The market is on a break.",
+      ]);
+      expect(sent).toEqual([1, 2].map(() => ({ event: "admin:break", payload: { requestId: sent[0]!.payload.requestId, on: true } })));
+      expect(groups.onBreak).toBe(true);
+
+      expect((await run(() => setBreak(false, []))).printed).toEqual([
+        "End the market break: orders are accepted again. Halts stay as they are.",
+        "The break has ended.",
+      ]);
+      expect(groups.onBreak).toBe(false);
+    });
+
+    it("break:start refuses arguments, sends nothing when not confirmed, and prints the server's refusal", async () => {
+      await expect(run(() => setBreak(true, ["now"]))).rejects.toThrow("Usage: pnpm break:start");
+      await expect(run(() => setBreak(false, ["now"]))).rejects.toThrow("Usage: pnpm break:end");
+      await expect(run(() => setBreak(true, []), { yes: false })).rejects.toThrow("Not sent.");
+      expect(packets).toEqual([]);
+      await expect(run(() => setBreak(false, []))).rejects.toThrow("The market is not on a break.");
     });
 
     it("dividend:pay shows the charge to shorts with one rupee sign, and pays nothing unless the symbol is typed", async () => {
