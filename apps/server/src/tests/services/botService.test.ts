@@ -74,6 +74,7 @@ async function setup({ teams = 30, seed = 1 } = {}) {
     risk: () => {
       throw new Error("unused");
     },
+    buyRoom: () => null,
   });
   for (const { id } of COMPANIES) await orders.rehydrate(id);
   const bots: BotService = new BotService({

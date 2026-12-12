@@ -53,6 +53,7 @@ describe("state after a restart", { timeout: NETWORK_TIMEOUT_MS * 2 }, () => {
       assertTradable: () => undefined,
       shortPolicy: (id) => ref.bank?.shortPolicy(id) ?? { enabled: false, priceOf },
       risk: () => NO_MARGIN_RISK,
+      buyRoom: () => null,
     };
     const write = (entry: saveWrite.Write): Promise<void> => {
       if ("feed" in entry && entry.feed.item.type === "margin_switch") {

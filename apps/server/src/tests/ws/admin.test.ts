@@ -55,6 +55,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
         assertTradable: (stockId) => halts.assertTradable(stockId),
         shortPolicy: (entityId) => bank.shortPolicy(entityId),
         risk: (entity, resting) => bank.risk(entity, resting),
+        buyRoom: () => null,
       },
     );
     // Every ledger row and feed item saved, whoever made it, is deleted afterwards.

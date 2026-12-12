@@ -129,7 +129,17 @@ describe("BankService risk", () => {
       shortLimit: SHORT_LIMIT,
       shortAllowance: SHORT_LIMIT - 500,
       inCall: true,
+      buyRoom: {},
     });
+  });
+
+  it("reports the float-cap room in every stock held or ordered, from the net float", () => {
+    const { bank, entities, resting } = setup({ resting: [{ ...restingSell(1), side: "buy", entityId: "team", stockId: "u" }] });
+    entities.hydrate(entity({ holdings: { s: 30, t: -5 } }));
+    entities.hydrate(entity({ id: "other", holdings: { s: 370 } }));
+
+    // s: float 400, cap 100, holds 30. t: float -5, cap 40, short 5 covers first. u: only an open buy of 1.
+    expect(bank.risk(entities.get("team"), resting).buyRoom).toEqual({ s: 70, t: 45, u: 39 });
   });
 
   it("has a null ratio and full allowances with nothing borrowed or short", () => {

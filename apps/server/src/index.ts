@@ -12,6 +12,7 @@ import { BOT_TICK_MS } from "./config/constants.js";
 import { broadcastFeedItem, broadcastMarketStatus } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
+import { buyRoom } from "./domain/regulator/floatCap.js";
 import { BotService } from "./services/botService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
@@ -65,6 +66,7 @@ async function bootstrap(): Promise<void> {
     assertTradable: (stockId) => halts.assertTradable(stockId),
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
     risk: (entity, resting) => bank.risk(entity, resting),
+    buyRoom: (entityId, stockId, resting) => buyRoom(entities.get(entityId), entities.all(), stockId, resting),
   });
   unsaved = () => writes.size;
   const calls = new MarginCallService({ orders, entities, writes, priceOf });

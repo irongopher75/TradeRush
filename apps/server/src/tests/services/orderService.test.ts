@@ -3,6 +3,8 @@ import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
+import { buyRoom } from "../../domain/regulator/floatCap.js";
+import { floatCapMessage } from "@trade-rush/shared";
 import { NO_MARGIN_RISK, OPEN_RULES, OrderService, type OrderRules } from "../../services/orderService.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
@@ -288,6 +290,70 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       expect(push).not.toHaveBeenCalled();
       expect(orders.getBook(stockId).asks).toHaveLength(0);
       expect(entities.get(ids.bob!)).toBe(bobBefore);
+    });
+
+    describe("the 25% float cap", () => {
+      // Float 10 (bob's shares), so the cap is the 40-share minimum.
+      const capped = (): OrderRules => ({
+        ...OPEN_RULES,
+        shortPolicy: () => ({ enabled: true, priceOf: () => 100 }),
+        buyRoom: (entityId, stockId, resting) =>
+          buyRoom(market.entities.get(entityId), market.entities.all(), stockId, resting),
+      });
+
+      it("accepts a buy exactly at the cap and refuses one more, changing nothing", async () => {
+        const { orders, order, stockId } = await setup(undefined, capped());
+
+        expect(() => orders.place(order("alice", "buy", 41, 1))).toThrow(new OrderRejected(floatCapMessage(41, 40)));
+        expect(orders.getBook(stockId).bids).toHaveLength(0);
+        orders.place(order("alice", "buy", 40, 1));
+        expect(orders.getBook(stockId).bids).toHaveLength(1);
+      });
+
+      it("counts the ledger's resting buys", async () => {
+        const { orders, order } = await setup(undefined, capped());
+        orders.place(order("alice", "buy", 30, 1));
+
+        expect(() => orders.place(order("alice", "buy", 11, 1))).toThrow(new OrderRejected(floatCapMessage(11, 10)));
+        orders.place(order("alice", "buy", 10, 1));
+        // Another ledger's resting buys do not.
+        orders.place(order("carol", "buy", 40, 1));
+      });
+
+      it("refuses a market buy before it matches anything", async () => {
+        const { orders, order, ids, entities } = await setup(undefined, capped());
+        orders.place(order("bob", "sell", 10, 1));
+        const aliceBefore = entities.get(ids.alice!);
+
+        expect(() => orders.place(order("alice", "buy", 41))).toThrow(new OrderRejected(floatCapMessage(41, 40)));
+        expect(orders.resting()).toHaveLength(1);
+        expect(entities.get(ids.alice!)).toBe(aliceBefore);
+      });
+
+      it("lets a short cover first", async () => {
+        const { orders, order } = await setup(undefined, capped());
+        orders.place(order("alice", "buy", 15, 60));
+        orders.place(order("bob", "sell", 15, 60)); // bob holds -5
+
+        expect(() => orders.place(order("bob", "buy", 46, 1))).toThrow(new OrderRejected(floatCapMessage(46, 45)));
+        orders.place(order("bob", "buy", 45, 1));
+      });
+
+      it("lets a ledger above the cap sell but not buy", async () => {
+        market = await createMarket(
+          [{ name: "alice", cash: 1000, shares: 10 }, { name: "bob", cash: 1000, shares: 100 }],
+          undefined, undefined, capped(),
+        );
+        const { orders, order } = market;
+
+        expect(() => orders.place(order("bob", "buy", 1, 1))).toThrow(new OrderRejected(floatCapMessage(1, 0)));
+        orders.place(order("bob", "sell", 1, 1));
+      });
+
+      it("never refuses with OPEN_RULES", async () => {
+        const { orders, order } = await setup();
+        orders.place(order("alice", "buy", 500, 1));
+      });
     });
 
     it("carries rules.risk in the portfolio, given the entity and every resting order", async () => {

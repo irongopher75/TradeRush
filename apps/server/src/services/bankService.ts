@@ -16,6 +16,7 @@ import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Order } from "../domain/engine/types.js";
 import { availableTo, roundMoney, type Entity } from "../domain/entities/entity.js";
 import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js";
+import { buyRoom } from "../domain/regulator/floatCap.js";
 import type { EntityService } from "./entityService.js";
 import { REMEMBERED_REQUESTS, RequestMemory } from "./requestMemory.js";
 import type { WriteQueue } from "./writeQueue.js";
@@ -91,8 +92,15 @@ export class BankService {
       shortLimit: SHORT_LIMIT,
       shortAllowance: Math.max(0, roundMoney(SHORT_LIMIT - shortExposure(availableTo(entity, resting), priceOf))),
       inCall: this.deps.inCall?.(entity.id) ?? false,
-      buyRoom: {},
+      buyRoom: this.buyRoomByStock(entity, resting),
     };
+  }
+
+  /** The float-cap room in every stock anyone holds or has an order in, so the ticket can warn. */
+  private buyRoomByStock(entity: Entity, resting: Order[]): Record<string, number> {
+    const all = this.deps.entities.all();
+    const stockIds = new Set([...all.flatMap((other) => Object.keys(other.holdings)), ...resting.map((order) => order.stockId)]);
+    return Object.fromEntries([...stockIds].map((stockId) => [stockId, buyRoom(entity, all, stockId, resting)]));
   }
 
   /**

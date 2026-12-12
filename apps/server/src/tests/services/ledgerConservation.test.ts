@@ -55,6 +55,7 @@ async function market(cashOf: (id: string) => number) {
     assertTradable: () => undefined,
     shortPolicy: (id) => ref.bank!.shortPolicy(id),
     risk: (entity, resting) => ref.bank!.risk(entity, resting),
+    buyRoom: () => null,
   };
   const orders = new OrderService(entities, () => flags.open, writes, rules);
   for (const stockId of STOCKS) await orders.rehydrate(stockId);
