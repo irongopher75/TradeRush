@@ -1,0 +1,114 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Company, OrganizerState } from "@trade-rush/shared";
+import { useOrganizer } from "../../hooks/useOrganizer";
+import { ApiError, apiClient } from "../../lib/apiClient";
+import { sessionStore } from "../../store/sessionStore";
+import { OrganizerView } from "./OrganizerView";
+
+vi.mock("../../hooks/useOrganizer", () => ({ useOrganizer: vi.fn() }));
+
+const companies: Company[] = [
+  { id: "s1", symbol: "NEXO", name: "Nexora", sector: "Technology", risk: "high", profile: "", openingPrice: 200 },
+];
+const state: OrganizerState = {
+  tradingOpen: true,
+  onBreak: false,
+  marginOn: true,
+  botsOn: true,
+  halts: { halts: [], serverNow: 0 },
+  teams: [
+    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true },
+  ],
+  groups: [],
+};
+const send = vi.fn();
+
+function show(organizer: Partial<ReturnType<typeof useOrganizer>> = {}) {
+  vi.mocked(useOrganizer).mockReturnValue({ state, connection: "connected", pending: false, send, ...organizer });
+  return render(<OrganizerView />);
+}
+
+beforeEach(() => {
+  sessionStore.set(() => ({ token: "t1", teamName: "Asha", role: "admin" }));
+  vi.spyOn(apiClient, "companies").mockResolvedValue(companies);
+});
+
+describe("OrganizerView", () => {
+  it("shows the console with the market and feed side by side, and the teams slot below", async () => {
+    show();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Organizer console" })).toBeInTheDocument();
+    expect(screen.getByText("Asha")).toBeInTheDocument();
+    expect(screen.getByText("Live")).toBeInTheDocument();
+    expect(screen.getByText("Market open")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Market" })).toBeInTheDocument();
+    expect(await screen.findAllByRole("button", { name: "NEXO" })).toHaveLength(2);
+    expect(screen.getByRole("region", { name: "Feed" })).toBeInTheDocument();
+    const slot = document.querySelector('[data-slot="teams"]');
+    expect(slot).not.toBeNull();
+    expect(slot).toHaveTextContent("1 team registered.");
+    expect(apiClient.companies).toHaveBeenCalledWith("t1");
+  });
+
+  it("says it is connecting and loading until the first state comes", () => {
+    show({ state: null, connection: "connecting" });
+
+    expect(screen.getByText("Connecting")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Market" })).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Market open")).not.toBeInTheDocument();
+  });
+
+  it("keeps the last state while offline, marks it not live, and says so", () => {
+    show({ connection: "offline" });
+
+    expect(screen.getByText("Reconnecting")).toBeInTheDocument();
+    expect(screen.getByText("Market open")).toBeInTheDocument();
+    expect(screen.getAllByText("Not live").length).toBeGreaterThan(0);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Connection lost. This is the last state the server sent, not live. Reconnecting.",
+    );
+  });
+
+  it("says when the server cannot be reached before any state came", () => {
+    show({ state: null, connection: "offline" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the server. Reconnecting.");
+  });
+
+  it("shows the break banner and the halts in the header", () => {
+    show({
+      state: { ...state, onBreak: true, halts: { halts: [{ stockId: "s1", until: null, reason: "manual" }], serverNow: 0 } },
+    });
+
+    expect(screen.getByText("The market is on a break.", { selector: "strong" })).toBeInTheDocument();
+    expect(within(screen.getByRole("banner")).getByText("1 halted")).toBeInTheDocument();
+  });
+
+  it("says when no team has registered yet", () => {
+    show({ state: { ...state, tradingOpen: false, teams: [] } });
+
+    expect(screen.getByText("Market not open")).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="teams"]')).toHaveTextContent("No team has registered yet.");
+  });
+
+  it("says why the companies did not load, and loads them again", async () => {
+    vi.mocked(apiClient.companies).mockRejectedValueOnce(new ApiError(0, "Cannot reach the server. Check your connection."));
+    show();
+
+    expect(await screen.findByText("Cannot reach the server. Check your connection.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(apiClient.companies).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole("group", { name: "Company" })).toBeInTheDocument();
+  });
+
+  it("logs out", async () => {
+    show();
+
+    await userEvent.click(screen.getByRole("button", { name: "Log out" }));
+
+    expect(sessionStore.get()).toBeNull();
+  });
+});

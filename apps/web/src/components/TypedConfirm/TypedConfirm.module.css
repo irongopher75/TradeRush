@@ -1,0 +1,11 @@
+/* The field, then its action, as one column. Padding, corners and focus come from the shared controls. */
+.gate {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}

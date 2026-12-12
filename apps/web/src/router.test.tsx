@@ -42,11 +42,12 @@ describe("AppRouter", () => {
     expect(sessionStore.get()).toBeNull();
   });
 
-  it("shows the organizer console, and no participant connection, for an organizer", () => {
+  it("shows the organizer console, connected with the organizer's token, for an organizer", () => {
     sessionStore.set(() => ({ token: "t2", teamName: "Ops", role: "admin" }));
     render(<AppRouter />);
 
     expect(screen.getByRole("heading", { name: "Organizer console" })).toBeInTheDocument();
-    expect(createMarketSocket).not.toHaveBeenCalled();
+    expect(screen.queryByRole("heading", { name: "Ops" })).not.toBeInTheDocument();
+    expect(createMarketSocket).toHaveBeenCalledWith("t2");
   });
 });

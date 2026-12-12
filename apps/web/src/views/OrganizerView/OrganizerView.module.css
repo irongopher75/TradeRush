@@ -1,0 +1,94 @@
+.page {
+  composes: page from "../../styles/page.module.css";
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: var(--width-page);
+  margin: 0 auto;
+}
+
+/* As the participant header: ruled off from the zones below, its words inset like theirs. */
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--stroke) solid var(--border-subtle);
+}
+
+.top,
+.status {
+  padding: 0 var(--space-2);
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--size-heading);
+}
+
+/* The organizer's name takes the free room, so the badge and Log out sit at the right edge. */
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* The market at a glance. Room for its badges, so nothing moves when one shows. */
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: calc(var(--size-body) * var(--line-body) + 2 * var(--stroke));
+  margin: 0;
+  font-weight: var(--weight-strong);
+}
+
+.status[data-live="false"] [data-figure] {
+  color: var(--text-muted);
+}
+
+/* A grid of one, so each card fills its zone and the two on top end level. */
+.zone {
+  display: grid;
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* Held at the foot of the screen, as on the participant screen, so it is seen anywhere. */
+.banner {
+  position: sticky;
+  z-index: 1;
+  bottom: var(--space-2);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+  background: var(--bg-raised);
+  color: var(--warn);
+}
+
+@media (min-width: 900px) {
+  /* Market and feed side by side, the same width, with the teams the full width below. */
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
