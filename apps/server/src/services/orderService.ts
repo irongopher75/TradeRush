@@ -26,6 +26,7 @@ export const NO_MARGIN_RISK: RiskSnapshot = {
   shortLimit: SHORT_LIMIT,
   shortAllowance: 0,
   inCall: false,
+  buyRoom: {},
 };
 
 /** The rules an order must pass that live outside the ledger: halts, the short policy, and risk. */
