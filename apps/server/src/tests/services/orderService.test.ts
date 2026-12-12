@@ -229,6 +229,29 @@ describe("OrderService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(restarted.recentTrades(stockId)).toHaveLength(1);
   });
 
+  it("keeps the last 300 trades of a company, enough to fill a chart after a reconnect", async () => {
+    market = await createMarket(
+      [
+        { name: "alice", cash: 100_000, shares: 0 },
+        { name: "bob", cash: 1000, shares: 400 },
+      ],
+      () => true,
+      // Only the in-memory list is under test, so nothing is saved.
+      async () => {},
+    );
+    const { orders, order, stockId } = market;
+    for (let i = 0; i < 320; i += 1) {
+      const price = 100 + (i % 7);
+      await orders.submitOrder(order("bob", "sell", 1, price));
+      await orders.submitOrder(order("alice", "buy", 1, price));
+    }
+
+    const kept = orders.recentTrades(stockId);
+    expect(kept).toHaveLength(300);
+    expect(kept.at(-1)?.price).toBe(100 + (319 % 7));
+    expect(kept.at(0)?.price).toBe(100 + (20 % 7));
+  });
+
   it("restores the fills of one sweeping order in match order", async () => {
     const { orders, order, entities, stockId } = await setup();
     for (const price of [100, 101, 102, 103]) await orders.submitOrder(order("bob", "sell", 1, price));
