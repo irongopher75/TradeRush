@@ -10,7 +10,7 @@ import { FeedService } from "../../services/feedService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 
@@ -47,6 +47,7 @@ describe("halts over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
       bank: bankFor(market),
       calls: callsFor(market),
       halts,
+      groups: groupsFor(market, feed),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

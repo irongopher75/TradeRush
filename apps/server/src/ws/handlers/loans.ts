@@ -1,6 +1,7 @@
 import type { BankAck, BankResult, LoanPayload } from "@trade-rush/shared";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { BankService } from "../../services/bankService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
 import { entityRoom } from "../rooms.js";
 import type { MarketServer, MarketSocket } from "../types.js";
@@ -19,7 +20,7 @@ function isLoanPayload(value: unknown): value is LoanPayload {
 export function registerLoanHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { bank: BankService; orders: OrderService },
+  deps: { bank: BankService; orders: OrderService; groups: Pick<GroupService, "actingLedger"> },
 ): void {
   const { entityId } = socket.data;
   if (!entityId || socket.data.role === "admin") return;
@@ -29,15 +30,17 @@ export function registerLoanHandlers(
    * Runs the request and answers it, then sends the team its portfolio. Only an OrderRejected
    * message reaches the client; anything else is internal, so it is logged and LOAN_FAILED is sent.
    */
-  function handle(payload: unknown, ack: BankAck, run: (payload: LoanPayload) => { amount: number }): void {
+  function handle(payload: unknown, ack: BankAck, run: (ledger: string, payload: LoanPayload) => { amount: number }): void {
     const reply = (result: BankResult) => {
       if (typeof ack === "function") ack(result);
     };
     try {
       if (!isLoanPayload(payload)) throw new OrderRejected("Malformed request.");
-      const { amount } = run(payload);
+      // Resolved at each request: a merge or split may have moved this team since it connected.
+      const ledger = deps.groups.actingLedger(owner);
+      const { amount } = run(ledger, payload);
       reply({ ok: true, amount });
-      io.to(entityRoom(owner)).emit("portfolio:update", deps.orders.portfolio(owner));
+      io.to(entityRoom(ledger)).emit("portfolio:update", deps.orders.portfolio(ledger));
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Loan request failed:", error);
@@ -45,6 +48,6 @@ export function registerLoanHandlers(
     }
   }
 
-  socket.on("loan:borrow", (payload, ack) => handle(payload, ack, (loan) => deps.bank.borrow(owner, loan)));
-  socket.on("loan:repay", (payload, ack) => handle(payload, ack, (loan) => deps.bank.repay(owner, loan)));
+  socket.on("loan:borrow", (payload, ack) => handle(payload, ack, (ledger, loan) => deps.bank.borrow(ledger, loan)));
+  socket.on("loan:repay", (payload, ack) => handle(payload, ack, (ledger, loan) => deps.bank.repay(ledger, loan)));
 }

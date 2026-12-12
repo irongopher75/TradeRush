@@ -14,9 +14,11 @@ import {
   broadcastExecuted,
   broadcastFeedItem,
   broadcastMarginCall,
+  sendLedger,
 } from "../realtime/broadcast.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
+import { registerGroupHandlers } from "./handlers/entities.js";
 import { registerLoanHandlers } from "./handlers/loans.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
 import type { MarketServer } from "./types.js";
@@ -29,8 +31,8 @@ export interface WsDeps {
   halts: HaltService;
   /** The market bots' switch (`admin:bots`); absent where a test does not use it, which then gets no answer. */
   bots?: BotService;
-  /** Market breaks (`admin:break`); absent where a test does not use it, which then gets no answer. */
-  groups?: GroupService;
+  /** Market breaks and groups: which ledger each team trades on, and whether it may. */
+  groups: GroupService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   market: { readonly isOpen: boolean };
@@ -91,14 +93,15 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       return;
     }
     if (!entityId) return;
-    socket.join([roleRoom(role), entityRoom(entityId)]);
+    // A group's member is in its group ledger's room, never its own emptied one. Merges and splits
+    // move connected sockets (broadcastGroups); one connecting later lands here.
+    const ledger = deps.groups.ledgerOf(entityId);
+    socket.join([roleRoom(role), entityRoom(ledger)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
-    socket.emit("portfolio:update", deps.orders.portfolio(entityId));
-    socket.emit("orders:open", deps.orders.openOrders(entityId));
+    sendLedger(socket, deps.orders, deps.calls, ledger);
+    socket.emit("group:state", deps.groups.state(entityId));
     socket.emit("feed:recent", deps.feed.recent());
     socket.emit("halts:recent", deps.halts.snapshot());
-    // A call made while this team was away is still told.
-    socket.emit("margin:recent", deps.calls.recent(entityId));
 
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.
@@ -116,6 +119,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
 
     registerOrderHandlers(socket, deps);
     registerLoanHandlers(io, socket, deps);
+    registerGroupHandlers(io, socket, deps);
   });
 
   return io;

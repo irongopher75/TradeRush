@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BREAK_MESSAGE, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
+import { BREAK_MESSAGE, captainOnlyMessage, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
 import type { GroupPayload, Team } from "../db/repositories/groupRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
@@ -150,6 +150,12 @@ export class GroupService {
   /** Only a group's captain trades, borrows and repays for it; a team on its own always may. */
   canTrade(ownId: string): boolean {
     return this.captainOf(this.ledgerOf(ownId)) === ownId;
+  }
+
+  /** The ledger a team's order, cancel, loan or repayment acts on, now. Throws OrderRejected for a member who is not the captain. */
+  actingLedger(ownId: string): string {
+    if (!this.canTrade(ownId)) throw new OrderRejected(captainOnlyMessage(this.captainName(ownId)));
+    return this.ledgerOf(ownId);
   }
 
   /** 1 for a team's own ledger. */

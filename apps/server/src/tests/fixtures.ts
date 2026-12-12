@@ -127,10 +127,13 @@ export function haltsFor(market: Awaited<ReturnType<typeof createMarket>>, feed?
   });
 }
 
-/** Breaks and groups over a test market's ledger, prices as `bankFor`, nobody in a margin call. */
-export function groupsFor(market: Awaited<ReturnType<typeof createMarket>>, feed: FeedService): GroupService {
+/** Breaks and groups over a test market's ledger, prices as `bankFor`, nobody in a margin call, no team merged. */
+export function groupsFor(market: Awaited<ReturnType<typeof createMarket>>, feed?: FeedService): GroupService {
   return new GroupService({
-    feed,
+    feed: feed ?? new FeedService({
+      writes: market.writes, entities: market.entities, companies: [], lastPrice: () => undefined,
+      isTradingOpen: () => true, resting: () => market.orders.resting(),
+    }),
     writes: market.writes,
     requests: new RequestMemory(),
     isTradingOpen: () => true,

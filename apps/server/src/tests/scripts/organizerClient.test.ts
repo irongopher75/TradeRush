@@ -7,7 +7,7 @@ import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setBreak, setMargin } from "../../scripts/organizerClient.js";
+import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setBreak, setMargin, splitTeam } from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
@@ -345,6 +345,28 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       await expect(run(() => setBreak(true, []), { yes: false })).rejects.toThrow("Not sent.");
       expect(packets).toEqual([]);
       await expect(run(() => setBreak(false, []))).rejects.toThrow("The market is not on a break.");
+    });
+
+    it("team:split shows what it will do, asks, sends the name with one request id reused on a retry, and prints the refusal", async () => {
+      await expect(run(() => splitTeam([]))).rejects.toThrow('Usage: pnpm team:split "<team name>"');
+      await expect(run(() => splitTeam(["Alpha", "Bravo"]))).rejects.toThrow('Usage: pnpm team:split "<team name>"');
+      await expect(run(() => splitTeam(["Alpha"]), { yes: false })).rejects.toThrow("Not sent.");
+      expect(packets).toEqual([]);
+
+      let sent: { event: string; payload: Record<string, unknown> }[] = [];
+      await expect(
+        run(async () => {
+          try {
+            await splitTeam(["Alpha"]);
+          } finally {
+            sent = [...packets];
+          }
+        }, { drop: 1 }),
+      ).rejects.toThrow("Teams can split only during a market break.");
+      expect(printed).toEqual([
+        "Split the group Alpha is in: its open orders are cancelled and each member gets back its share of the group's cash, shares and debt. Only during a break.",
+      ]);
+      expect(sent).toEqual([1, 2].map(() => ({ event: "admin:split", payload: { requestId: sent[0]!.payload.requestId, teamName: "Alpha" } })));
     });
 
     it("dividend:pay shows the charge to shorts with one rupee sign, and pays nothing unless the symbol is typed", async () => {
