@@ -1,0 +1,70 @@
+/* The market card's frame: the `Not live` mark, the head of a section and its quiet notes. */
+.panel {
+  composes: panel from "../MarketControls/MarketControls.module.css";
+}
+
+.marks {
+  composes: marks from "../MarketControls/MarketControls.module.css";
+}
+
+.head {
+  composes: head from "../MarketControls/MarketControls.module.css";
+}
+
+.note {
+  composes: note from "../MarketControls/MarketControls.module.css";
+}
+
+/* The clock, then the controls; side by side where there is room. */
+.body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.clock,
+.controls,
+.override,
+.extend {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+}
+
+.body p {
+  margin: 0;
+}
+
+/* The one figure read from across the desk. */
+.time {
+  font-size: var(--size-display);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+/* Something to do now: the warning edge, never the loss red. */
+.due,
+.typed {
+  display: grid;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-1);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+}
+
+/* Offline, the last state stays on screen, muted like any figure no longer updated. */
+.body[data-live="false"] .head :is(span, h3) {
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+}
+
+@media (min-width: 900px) {
+  .body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

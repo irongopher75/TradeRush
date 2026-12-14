@@ -113,3 +113,30 @@ describe("OrganizerView", () => {
     expect(sessionStore.get()).toBeNull();
   });
 });
+
+describe("OrganizerView round", () => {
+  it("shows the Round card, whose interest prompt moves focus to the Interest panel", async () => {
+    show({
+      state: {
+        ...state,
+        round: {
+          phase: "running",
+          stepIndex: 1,
+          step: { kind: "break", session: 3, block: 1, label: "Session 3, break 1", durationMs: 180_000 },
+          next: null,
+          remainingMs: 180_000,
+          session: 3,
+          unlocked: [],
+          interestDue: true,
+          overrideAllowed: false,
+        },
+      },
+    });
+
+    expect(screen.getByRole("region", { name: "Round" })).toHaveTextContent("Session 3, break 1");
+    await userEvent.click(screen.getByRole("button", { name: "Go to Interest" }));
+
+    expect(screen.getByRole("group", { name: "Interest panel" })).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+  });
+});

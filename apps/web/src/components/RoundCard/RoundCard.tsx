@@ -1,0 +1,300 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  CLOSED_MESSAGE,
+  CLOSE_WORD,
+  OVERRIDE_WORD,
+  ROUND_EXTEND_MAX_MS,
+  SKIP_WORD,
+  type AdminResult,
+  type FeatureKey,
+  type RoundState,
+} from "@trade-rush/shared";
+import { Badge, Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
+import { useFocusRescue } from "../../hooks/useFocusRescue";
+import { useTimeLeft } from "../../hooks/useRound";
+import { formatCountdown } from "../../lib/format";
+import { AnswerLine } from "../MarketControls/AnswerLine";
+import { ConfirmStep } from "../MarketControls/ConfirmStep";
+import type { OrganizerSend } from "../MarketControls/MarketControls";
+import { OFFLINE, answerOf, type Answer } from "../MarketControls/answer";
+import { TypedConfirm } from "../TypedConfirm/TypedConfirm";
+import styles from "./RoundCard.module.css";
+
+export interface RoundCardProps {
+  /** Null until the server's first snapshot; the last one stays while offline. */
+  round: RoundState | null;
+  tradingOpen: boolean;
+  connected: boolean;
+  send: OrganizerSend;
+  /** Takes the organizer to the Interest panel; nothing is charged from here. */
+  onInterest: () => void;
+}
+
+/** The question open on screen, with what it was asked about. */
+type Asking =
+  | { kind: "start" | "pause" | "resume" | "skip" | "close" }
+  | { kind: "extend"; minutes: number; step: string }
+  | { kind: "override"; feature: FeatureKey; on: boolean };
+
+const PHASES: Record<RoundState["phase"], string> = {
+  waiting: "Waiting",
+  running: "Running",
+  paused: "Paused",
+  ended: "Ended",
+};
+const FEATURES: Record<FeatureKey, string> = {
+  rumours: "rumours",
+  dividends: "dividends",
+  loans: "loans",
+  shorting: "short selling",
+  mergers: "mergers",
+};
+const MAX_EXTEND = ROUND_EXTEND_MAX_MS / 60_000;
+const BAD_MINUTES = `Enter whole minutes from 1 to ${MAX_EXTEND}.`;
+const NOT_OPEN = "Open the market before starting the round.";
+
+const overrideLabel = (feature: FeatureKey, on: boolean) => `${on ? "Open" : "Reset"} ${FEATURES[feature]}`;
+
+/** The event clock: where the round is, what comes next, and the organizer's controls over it. */
+export function RoundCard({ round, tradingOpen, connected, send, onInterest }: RoundCardProps) {
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [pending, setPending] = useState(false);
+  const [answer, setAnswer] = useState<Answer>();
+  const [minutesText, setMinutesText] = useState("");
+  const reasonId = useId();
+  const startId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const rescue = useFocusRescue(() => titleRef.current);
+  const timeLeftMs = useTimeLeft(round, round?.remainingMs ?? 0, round?.phase === "running");
+
+  // A question about one step must not be answered about the next.
+  useEffect(() => setAsking(null), [round?.phase, round?.stepIndex]);
+
+  async function run(call: () => Promise<AdminResult>) {
+    if (pending) return;
+    setPending(true);
+    setAnswer(undefined);
+    const result = await call();
+    setPending(false);
+    setAnswer(answerOf(result));
+    setAsking(null);
+    return result;
+  }
+
+  const card = (body: ReactNode) => (
+    <div className={styles.panel}>
+      <Card title="Round" titleRef={titleRef}>
+        <span className={styles.marks}>{!connected && round && <Badge tone="warn">Not live</Badge>}</span>
+        {body}
+      </Card>
+    </div>
+  );
+
+  if (!round) {
+    return card(
+      <div className={styles.body}>
+        {spokenLoading}
+        <div className={styles.clock}>
+          <p className={styles.time}>{placeholder}</p>
+          <p className={styles.note}>{placeholder}</p>
+        </div>
+      </div>,
+    );
+  }
+
+  const offline = connected ? undefined : OFFLINE;
+  const held = Boolean(offline) || pending;
+  const active = round.phase === "running" || round.phase === "paused";
+  const minutes = /^\d+$/.test(minutesText.trim()) ? Number(minutesText.trim()) : 0;
+  const validMinutes = minutes >= 1 && minutes <= MAX_EXTEND;
+
+  const action = (label: string, ask: Asking, reason?: string) => (
+    <Button
+      variant="secondary"
+      aria-disabled={held || Boolean(reason)}
+      aria-describedby={offline ? reasonId : reason ? startId : undefined}
+      onClick={() => !reason && setAsking(ask)}
+    >
+      {label}
+    </Button>
+  );
+
+  const confirm = (name: string, label: string, text: string, call: () => Promise<AdminResult>) => (
+    <ConfirmStep
+      name={name}
+      confirmLabel={label}
+      pending={pending}
+      disabledReason={offline}
+      onConfirm={() => void run(call)}
+      onCancel={() => setAsking(null)}
+    >
+      <p>{text}</p>
+    </ConfirmStep>
+  );
+
+  const typed = (word: string, label: string, text: string, call: () => Promise<AdminResult>) => (
+    <div className={styles.typed} role="group" aria-label={`Confirm ${label.toLowerCase()}`}>
+      <p>{text}</p>
+      <TypedConfirm word={word} label={label} pending={pending} disabledReason={offline} onConfirm={() => run(call)} />
+      <Button variant="secondary" autoFocus aria-disabled={pending} onClick={() => setAsking(null)}>
+        Cancel
+      </Button>
+    </div>
+  );
+
+  const question = (ask: Asking) => {
+    switch (ask.kind) {
+      case "start":
+        return confirm(
+          "Confirm start",
+          "Start round",
+          "Start the event clock and switch the market bots on. A started round cannot be set back to waiting.",
+          () => send("round:start", {}),
+        );
+      case "pause":
+        return confirm("Confirm pause", "Pause round", "Stop the clock. Trading carries on as it is now.", () =>
+          send("round:pause", {}),
+        );
+      case "resume":
+        return confirm("Confirm resume", "Resume round", "Start the clock again from the time shown.", () =>
+          send("round:resume", {}),
+        );
+      case "extend":
+        return confirm(
+          "Confirm extend",
+          "Extend step",
+          `Add ${ask.minutes} minute${ask.minutes === 1 ? "" : "s"} to ${ask.step}.`,
+          async () => {
+            const result = await send("round:extend", { minutes: ask.minutes });
+            if (result.ok) setMinutesText("");
+            return result;
+          },
+        );
+      case "skip":
+        return typed(
+          SKIP_WORD,
+          "Skip step",
+          `End ${round.step?.label} now and move on. A skipped step cannot be brought back.`,
+          () => send("round:skip", { word: SKIP_WORD }),
+        );
+      case "close":
+        return typed(CLOSE_WORD, "Close market", "Ring the closing bell now. Trading stops for good.", () =>
+          send("round:close", { word: CLOSE_WORD }),
+        );
+      case "override":
+        return typed(
+          OVERRIDE_WORD,
+          overrideLabel(ask.feature, ask.on),
+          ask.on
+            ? `Open ${FEATURES[ask.feature]} ahead of the schedule, until the next session starts.`
+            : `Return ${FEATURES[ask.feature]} to the session schedule. What this session has opened stays open.`,
+          () => send("round:override", { feature: ask.feature, on: ask.on, word: OVERRIDE_WORD }),
+        );
+    }
+  };
+
+  const controls = (
+    <>
+      {round.phase === "waiting" && (
+        <>
+          {action("Start round", { kind: "start" }, tradingOpen ? undefined : NOT_OPEN)}
+          {!tradingOpen && !offline && (
+            <p id={startId} className={styles.note}>
+              {NOT_OPEN}
+            </p>
+          )}
+        </>
+      )}
+      {active && (
+        <>
+          <div className={styles.buttons}>
+            {round.phase === "running"
+              ? action("Pause round", { kind: "pause" })
+              : action("Resume round", { kind: "resume" })}
+            {action("Skip step", { kind: "skip" })}
+            {action("Close market", { kind: "close" })}
+          </div>
+          <form
+            className={styles.extend}
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (held || !validMinutes || !round.step) return;
+              setAsking({ kind: "extend", minutes, step: round.step.label });
+            }}
+          >
+            <TextField
+              label="Extra minutes"
+              inputMode="numeric"
+              autoComplete="off"
+              value={minutesText}
+              onChange={(event) => setMinutesText(event.target.value)}
+              error={minutesText.trim() && !validMinutes ? BAD_MINUTES : undefined}
+            />
+            <Button
+              type="submit"
+              variant="secondary"
+              aria-disabled={held || !validMinutes}
+              aria-describedby={offline ? reasonId : undefined}
+            >
+              Extend step
+            </Button>
+          </form>
+          {round.overrideAllowed && (
+            <div role="group" aria-label="Override locks" className={styles.override}>
+              <p className={styles.note}>Override locks, for dry runs.</p>
+              <div className={styles.buttons}>
+                {(Object.keys(FEATURES) as FeatureKey[]).map((feature) => {
+                  const on = !round.unlocked.includes(feature);
+                  return (
+                    <span key={feature}>{action(overrideLabel(feature, on), { kind: "override", feature, on })}</span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {offline && round.phase !== "ended" && (
+        <p id={reasonId} className={styles.note}>
+          {offline}
+        </p>
+      )}
+    </>
+  );
+
+  return card(
+    <div className={styles.body} data-live={connected}>
+      <div className={styles.clock}>
+        <div className={styles.head}>
+          <h3>{round.session ? `Session ${round.session}` : "Not started"}</h3>
+          <Badge tone={round.phase === "paused" ? "warn" : "neutral"}>{PHASES[round.phase]}</Badge>
+        </div>
+        {round.step && (
+          <>
+            <p className={styles.time}>
+              <span data-figure>{formatCountdown(timeLeftMs)}</span> <span className={styles.note}>left</span>
+            </p>
+            <p>{round.step.label}</p>
+          </>
+        )}
+        {round.phase === "ended" && <p>{CLOSED_MESSAGE}</p>}
+        {round.next && <p className={styles.note}>Next: {round.next.label}</p>}
+        {round.interestDue && (
+          <div className={styles.due}>
+            <p>
+              <strong>Interest due.</strong> Preview it, then charge it in the Interest panel.
+            </p>
+            <Button variant="secondary" onClick={onInterest}>
+              Go to Interest
+            </Button>
+          </div>
+        )}
+      </div>
+      <div className={styles.controls}>
+        {asking ? <div ref={rescue}>{question(asking)}</div> : controls}
+        <AnswerLine answer={answer} />
+      </div>
+    </div>,
+  );
+}
