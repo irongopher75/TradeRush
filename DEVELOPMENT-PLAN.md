@@ -6,7 +6,7 @@ Sources: the owner's phase list and the event proposal PDF. This is an outline, 
 Each phase gets its own design and task plan, approved by the owner, before any code. Where this
 file and the owner's standing rules disagree, the standing rules win.
 
-Rules for every phase: tests first, the verify step passes, Gemini audits it, and the owner confirms
+Rules for every phase: tests first, the verify step passes, a separate reviewer audits it, and the owner confirms
 the merge. Do not start a phase while an earlier one is half finished.
 
 ## Before Phase 10

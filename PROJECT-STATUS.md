@@ -43,8 +43,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
 
 - One branch per phase. Branch creation, audit status and merging go through a local coordinator
   tool in `.mcp-coordinator/`, which is also not in git. Ask the owner for it.
-- The coding agent writes the code. Gemini (through Antigravity) audits each phase. Nobody audits their
-  own work.
+- One party writes the code and a separate reviewer audits each phase. Nobody audits their own work.
 - The app is deployed, so nothing merges into `main` without the owner's explicit confirmation.
 - Tests come first. Conventional commits.
 - Nothing committed may name or point to the coding tool: no mention in code, comments, commit
@@ -169,7 +168,7 @@ worktree. It is not a numbered phase, is not tracked by the coordinator, and tou
 and the shared UI styles. It has not been merged and nothing merges without the owner's say. Phase 8's
 console and chart sit on the screens it redoes, so merging both needs care: decide the order first.
 
-Gemini's audit passed with two minor notes: a loan borrow or repay does not refresh the organizer's
+The audit passed with two minor notes: a loan borrow or repay does not refresh the organizer's
 Teams table at once (it catches up at the next margin check or event), and `OrganizerView.tsx`
 imports `Card` and `spokenLoading` without using them.
 
@@ -211,7 +210,6 @@ Because the database is shared:
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.
 - A round request retried across a server restart can act twice.
-- After the closing bell teams can still borrow and repay.
 - In a compressed run the on-screen countdown is not scaled.
 - Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
 - Loan interest is charged by hand; the round only prompts for it.
