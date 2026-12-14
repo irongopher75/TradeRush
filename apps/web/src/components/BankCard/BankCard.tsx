@@ -18,6 +18,8 @@ export interface BankCardProps {
   connected: boolean;
   /** Your group: only its captain borrows and repays, break or not. Absent counts as alone. */
   group?: GroupState;
+  /** The server's refusal of a loan while the round keeps loans locked. */
+  lockedReason?: string;
   onBorrow: (amount: number) => Promise<BankResult>;
   onRepay: (amount: number) => Promise<BankResult>;
 }
@@ -85,11 +87,12 @@ interface FormProps {
   portfolio: PortfolioSnapshot;
   connected: boolean;
   group?: GroupState;
+  lockedReason?: string;
   onBorrow: BankCardProps["onBorrow"];
   onRepay: BankCardProps["onRepay"];
 }
 
-function LoanForm({ portfolio, connected, group, onBorrow, onRepay }: FormProps) {
+function LoanForm({ portfolio, connected, group, lockedReason, onBorrow, onRepay }: FormProps) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
   const [answer, setAnswer] = useState<{ ok: boolean; text: string } | null>(null);
@@ -108,6 +111,8 @@ function LoanForm({ portfolio, connected, group, onBorrow, onRepay }: FormProps)
     ? OFFLINE
     : notCaptain
       ? notCaptain
+      : lockedReason
+      ? lockedReason
       : borrowable < 0.01
       ? "You have borrowed up to your limit."
       : amountReason;
@@ -190,7 +195,14 @@ function LoanForm({ portfolio, connected, group, onBorrow, onRepay }: FormProps)
   );
 }
 
-export function BankCard({ portfolio, connected, group, onBorrow, onRepay }: BankCardProps) {
+export function BankCard({
+  portfolio,
+  connected,
+  group,
+  lockedReason,
+  onBorrow,
+  onRepay,
+}: BankCardProps) {
   const risk = portfolio?.risk;
   const near = risk?.ratio != null && risk.ratio <= RISK_WARN_RATIO;
 
@@ -208,7 +220,7 @@ export function BankCard({ portfolio, connected, group, onBorrow, onRepay }: Ban
         </span>
         {!portfolio && spokenLoading}
         <div className={styles.body} data-live={connected}>
-          {risk && !risk.marginOn && <p className={styles.closed}>{BORROW_CLOSED}</p>}
+          {risk && !risk.marginOn && <p className={styles.closed}>{lockedReason ?? BORROW_CLOSED}</p>}
           {(!risk || risk.marginOn || portfolio.debt > 0 || risk.ratio !== null) && (
             <Figures portfolio={portfolio} />
           )}
@@ -217,6 +229,7 @@ export function BankCard({ portfolio, connected, group, onBorrow, onRepay }: Ban
               portfolio={portfolio}
               connected={connected}
               group={group}
+              lockedReason={lockedReason}
               onBorrow={onBorrow}
               onRepay={onRepay}
             />

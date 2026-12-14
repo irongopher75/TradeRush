@@ -5,6 +5,7 @@ import { ApiError, apiClient } from "../lib/apiClient";
 import { createMarketSocket } from "../lib/socketClient";
 import { feedStore, resetFeed } from "../store/feedStore";
 import { marketStore, resetMarket } from "../store/marketStore";
+import { participantRoundStore, resetRound } from "../store/participantRoundStore";
 import { sessionStore } from "../store/sessionStore";
 import { useSocket } from "./useSocket";
 
@@ -56,6 +57,7 @@ function mount(token = "t1") {
 beforeEach(() => {
   resetMarket();
   resetFeed();
+  resetRound();
   sockets = [];
   vi.mocked(createMarketSocket).mockImplementation(() => {
     sockets.push(new FakeSocket());
@@ -249,5 +251,15 @@ describe("useSocket", () => {
     sockets[1]!.receive("feed:recent", [item]);
     unmount();
     expect(feedStore.get().items).toBeNull();
+  });
+
+
+  it("keeps the round the server reports and forgets it on leaving", () => {
+    const round = { phase: "running", label: "Session 1, block 1", remainingMs: 1000, session: 1, unlocked: [] };
+    const { socket, unmount } = mount();
+    socket.receive("round:state", round);
+    expect(participantRoundStore.get()).toMatchObject(round);
+    unmount();
+    expect(participantRoundStore.get()).toBeNull();
   });
 });

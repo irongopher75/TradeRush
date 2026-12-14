@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   BORROW_CLOSED,
+  lockedMessage,
   type BankResult,
   type PortfolioSnapshot,
   type RiskSnapshot,
@@ -201,5 +202,28 @@ describe("BankCard for a group", () => {
 
     expect(borrowButton()).not.toHaveAttribute("aria-disabled");
     expect(repayButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+
+  it("says why loans are locked, in the server's words, in place of the closed note", () => {
+    const locked = lockedMessage("loans", 3);
+    setup({ portfolio: portfolio(0, { marginOn: false, borrowable: 0 }), lockedReason: locked });
+    expect(screen.getByText(locked)).toBeVisible();
+    expect(screen.queryByText(BORROW_CLOSED)).not.toBeInTheDocument();
+  });
+
+  it("gives the lock as the reason on Borrow, should margin be on while loans are locked", () => {
+    const locked = lockedMessage("loans", 3);
+    setup({ lockedReason: locked });
+    expect(borrowButton()).toHaveAttribute("aria-disabled", "true");
+    expect(borrowButton()).toHaveAccessibleDescription(locked);
+  });
+
+  it("shows a refused borrow's locked message exactly as sent", async () => {
+    const locked = lockedMessage("loans", 3);
+    setup({ onBorrow: () => Promise.resolve({ ok: false, error: locked }) });
+    await userEvent.type(amount(), "100");
+    await userEvent.click(borrowButton());
+    expect(status()).toHaveTextContent(locked);
   });
 });

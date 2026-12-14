@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { GroupState } from "@trade-rush/shared";
+import { lockedMessage, type GroupState } from "@trade-rush/shared";
 import type { GroupResult } from "../../lib/socketClient";
 import { GroupCard, type GroupCardProps } from "./GroupCard";
 
@@ -192,5 +192,12 @@ describe("GroupCard", () => {
     setup({ group: merged, pending: true });
 
     expect(held(button("Split group"))).toBe(true);
+  });
+
+
+  it("shows a refused invitation's locked message exactly as sent", () => {
+    const locked = lockedMessage("mergers", 3);
+    setup({ error: locked });
+    expect(screen.getByRole("alert").textContent).toBe(locked);
   });
 });

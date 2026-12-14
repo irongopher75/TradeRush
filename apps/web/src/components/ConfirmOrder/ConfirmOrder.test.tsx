@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, describe, expect, it, vi } from "vitest";
+import { lockedMessage } from "@trade-rush/shared";
 import type {
   BookSnapshot,
   Company,
@@ -475,5 +476,29 @@ describe("ConfirmOrder in a group and under the float cap", () => {
 
     expect(screen.getByRole("alert")).toBeInTheDocument();
     expect(confirm()).toBeDisabled();
+  });
+
+
+  it("shows a short sale refused as locked exactly as the server sent it", async () => {
+    const locked = lockedMessage("shorting", 3);
+    setup({
+      draft: { ...limitSell, quantity: 8 },
+      portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
+      onSubmit: () => Promise.resolve({ ok: false, error: locked }),
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sell 8 shares" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(locked);
+  });
+
+  it("blocks a short sale that became locked with the step open", () => {
+    const locked = lockedMessage("shorting", 3);
+    setup({
+      draft: { ...limitSell, quantity: 8 },
+      portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
+      shortLocked: locked,
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(locked);
+    expect(screen.getByRole("button", { name: "Sell 8 shares" })).toBeDisabled();
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
   });
 });

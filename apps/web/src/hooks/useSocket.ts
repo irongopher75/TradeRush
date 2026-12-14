@@ -23,6 +23,7 @@ import {
   patchMarket,
   resetMarket,
 } from "../store/marketStore";
+import { applyRound, resetRound } from "../store/participantRoundStore";
 import { logout } from "../store/sessionStore";
 
 /**
@@ -90,6 +91,7 @@ export function useSocket(token: string) {
     socket.on("halt:update", applyHalt);
     socket.on("margin:call", (notice) => addMarginCalls([notice]));
     socket.on("margin:recent", addMarginCalls);
+    socket.on("round:state", applyRound);
 
     connection.current = { socket, loadCompanies: () => void loadCompanies(), active: () => active };
     socket.connect();
@@ -101,6 +103,7 @@ export function useSocket(token: string) {
       socket.disconnect();
       resetMarket();
       resetFeed();
+      resetRound();
     };
   }, [token]);
 

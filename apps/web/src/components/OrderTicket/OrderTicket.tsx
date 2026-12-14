@@ -54,6 +54,8 @@ export interface OrderTicketProps {
   saving?: number;
   /** An order or cancel of yours in this company still awaits the server's answer. */
   sending?: boolean;
+  /** The server's refusal of a short sale while the round keeps short selling locked. */
+  shortLocked?: string;
   onReview: (draft: SubmitOrderPayload) => void;
 }
 
@@ -101,6 +103,7 @@ function Ticket({
   group,
   saving,
   sending,
+  shortLocked,
   onReview,
 }: OrderTicketProps) {
   const [side, setSide] = useState<OrderSide>("buy");
@@ -127,9 +130,11 @@ function Ticket({
   // Before the market opens there are no offers to speak of; the ticket says why it is shut.
   const marketNote = tradingOpen ? marketBlock : undefined;
   const short =
-    draft && portfolio ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, lastPrice) : undefined;
+    draft && portfolio
+      ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, lastPrice, shortLocked)
+      : undefined;
   const sale =
-    draft && portfolio?.risk.marginOn && lastPrice !== null
+    draft && !shortLocked && portfolio?.risk.marginOn && lastPrice !== null
       ? shortSale(draft, portfolio, lastPrice)
       : undefined;
 
