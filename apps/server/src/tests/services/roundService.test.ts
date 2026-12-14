@@ -282,6 +282,16 @@ describe("RoundService sessions, margin and interest", () => {
     expect(ctx.round.state().interestDue).toBe(false);
     ctx.round.stop();
   });
+
+  it("drops the interest prompt when the closing bell rings", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    while (ctx.round.state().stepIndex < indexOf("Session 3, break 1")) ctx.round.skip(skipReq());
+    expect(ctx.round.state().interestDue).toBe(true);
+    ctx.round.close(req({ word: "CLOSE" }));
+    expect(ctx.round.state().interestDue).toBe(false);
+    expect(ctx.events.at(-1)?.interestDue).toBe(false);
+  });
 });
 
 describe("RoundService gates", () => {

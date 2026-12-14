@@ -73,6 +73,7 @@ async function bootstrap(): Promise<void> {
     members: (entityId) => groups.memberCount(entityId),
     requests: new RequestMemory(),
     gates,
+    isClosed: () => round.state().phase === "ended",
   });
   // `halts` and `groups` are built once the books and the feed are loaded; no order is taken before then.
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {

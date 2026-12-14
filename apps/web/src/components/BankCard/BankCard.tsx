@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import {
   BORROW_CLOSED,
   captainOnlyMessage,
+  CLOSED_MESSAGE,
   MAINTENANCE_RATIO,
   RISK_WARN_RATIO,
   type BankResult,
@@ -20,6 +21,8 @@ export interface BankCardProps {
   group?: GroupState;
   /** The server's refusal of a loan while the round keeps loans locked. */
   lockedReason?: string;
+  /** The closing bell has rung: nothing is borrowed or repaid any more. */
+  closed?: boolean;
   onBorrow: (amount: number) => Promise<BankResult>;
   onRepay: (amount: number) => Promise<BankResult>;
 }
@@ -88,11 +91,12 @@ interface FormProps {
   connected: boolean;
   group?: GroupState;
   lockedReason?: string;
+  closed?: boolean;
   onBorrow: BankCardProps["onBorrow"];
   onRepay: BankCardProps["onRepay"];
 }
 
-function LoanForm({ portfolio, connected, group, lockedReason, onBorrow, onRepay }: FormProps) {
+function LoanForm({ portfolio, connected, group, lockedReason, closed, onBorrow, onRepay }: FormProps) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
   const [answer, setAnswer] = useState<{ ok: boolean; text: string } | null>(null);
@@ -109,7 +113,9 @@ function LoanForm({ portfolio, connected, group, lockedReason, onBorrow, onRepay
   const notCaptain = group && !group.isCaptain ? captainOnlyMessage(group.captain) : undefined;
   const borrowReason = !connected
     ? OFFLINE
-    : notCaptain
+    : closed
+      ? CLOSED_MESSAGE
+      : notCaptain
       ? notCaptain
       : lockedReason
       ? lockedReason
@@ -118,7 +124,9 @@ function LoanForm({ portfolio, connected, group, lockedReason, onBorrow, onRepay
       : amountReason;
   const repayReason = !connected
     ? OFFLINE
-    : notCaptain
+    : closed
+      ? CLOSED_MESSAGE
+      : notCaptain
       ? notCaptain
       : portfolio.debt <= 0
       ? "You have no loan to repay."
@@ -200,6 +208,7 @@ export function BankCard({
   connected,
   group,
   lockedReason,
+  closed,
   onBorrow,
   onRepay,
 }: BankCardProps) {
@@ -220,7 +229,10 @@ export function BankCard({
         </span>
         {!portfolio && spokenLoading}
         <div className={styles.body} data-live={connected}>
-          {risk && !risk.marginOn && <p className={styles.closed}>{lockedReason ?? BORROW_CLOSED}</p>}
+          {/* Once closed, a loan's form gives the reason itself. */}
+          {risk && !risk.marginOn && !(closed && portfolio.debt > 0) && (
+            <p className={styles.closed}>{closed ? CLOSED_MESSAGE : (lockedReason ?? BORROW_CLOSED)}</p>
+          )}
           {(!risk || risk.marginOn || portfolio.debt > 0 || risk.ratio !== null) && (
             <Figures portfolio={portfolio} />
           )}
@@ -230,6 +242,7 @@ export function BankCard({
               connected={connected}
               group={group}
               lockedReason={lockedReason}
+              closed={closed}
               onBorrow={onBorrow}
               onRepay={onRepay}
             />

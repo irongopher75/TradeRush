@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { CLOSED_MESSAGE } from "@trade-rush/shared";
 import { BreakBanner } from "./BreakBanner";
 
 describe("BreakBanner", () => {
@@ -15,5 +16,13 @@ describe("BreakBanner", () => {
     const { container } = render(<BreakBanner onBreak={false} />);
 
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("after the closing bell, says the market has closed and does not invite merging", () => {
+    render(<BreakBanner onBreak ended />);
+
+    expect(screen.getByRole("status")).toHaveTextContent(CLOSED_MESSAGE);
+    expect(screen.getByRole("status")).not.toHaveTextContent("merge");
+    expect(screen.getByRole("status")).not.toHaveTextContent("break");
   });
 });

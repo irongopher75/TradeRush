@@ -195,7 +195,6 @@ Colours, spacing and type come from `styles/tokens.css`.
 
 - No login or order rate limiting yet.
 - Round requests are remembered in memory only, so a request retried across a restart can act twice.
-- After the closing bell teams can still borrow and repay.
 - In a compressed run (`ROUND_TIME_SCALE`) the on-screen countdown is not scaled: it counts real
   seconds and jumps when the next message arrives.
 - The server does not retry the database if it is down at start.

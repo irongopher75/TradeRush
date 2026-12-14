@@ -1,5 +1,5 @@
 import { useRef } from "react";
-import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { Badge, Button, placeholder } from "@trade-rush/ui";
 import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { FeedComposer } from "../../components/FeedComposer/FeedComposer";
 import { GroupRows } from "../../components/GroupRows/GroupRows";
@@ -57,7 +57,7 @@ export function OrganizerView() {
           )}
         </p>
       </header>
-      <BreakBanner onBreak={state?.onBreak ?? false} />
+      <BreakBanner onBreak={state?.onBreak ?? false} ended={state?.round.phase === "ended"} />
       <RoundCard
         round={state?.round ?? null}
         tradingOpen={state?.tradingOpen ?? false}

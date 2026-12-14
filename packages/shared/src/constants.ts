@@ -69,6 +69,14 @@ export const ROUND_INTERMISSION_MS = 12 * 60_000;
 export const ROUND_EXTEND_MAX_MS = 15 * 60_000;
 /** After the closing bell every order is refused with this. */
 export const CLOSED_MESSAGE = "The market has closed.";
+/** The session each gated feature opens in. Plain news is always open and is not listed. */
+export const FEATURE_OPENS_IN: Record<FeatureKey, 2 | 3> = {
+  rumours: 2,
+  dividends: 2,
+  loans: 3,
+  shorting: 3,
+  mergers: 3,
+};
 const FEATURE_NAMES: Record<FeatureKey, string> = {
   rumours: "Rumours are",
   dividends: "Dividends are",

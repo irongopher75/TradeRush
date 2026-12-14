@@ -299,6 +299,7 @@ export class RoundService {
   }
 
   private ring(): void {
+    this.interestDue = false;
     this.deps.groups.applyBreak(true);
     this.deps.announce(CLOSED_MESSAGE);
   }

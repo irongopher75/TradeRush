@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
   BORROW_CLOSED,
+  CLOSED_MESSAGE,
   lockedMessage,
   type BankResult,
   type PortfolioSnapshot,
@@ -225,5 +226,32 @@ describe("BankCard for a group", () => {
     await userEvent.type(amount(), "100");
     await userEvent.click(borrowButton());
     expect(status()).toHaveTextContent(locked);
+  });
+});
+
+describe("BankCard after the closing bell", () => {
+  it("holds both buttons and says once that the market has closed", async () => {
+    const { onBorrow, onRepay } = setup({ portfolio: portfolio(500), closed: true });
+    await userEvent.type(amount(), "100");
+    await userEvent.click(borrowButton());
+    await userEvent.click(repayButton());
+
+    expect(borrowButton()).toHaveAttribute("aria-disabled", "true");
+    expect(repayButton()).toHaveAttribute("aria-disabled", "true");
+    expect(borrowButton()).toHaveAccessibleDescription(CLOSED_MESSAGE);
+    expect(repayButton()).toHaveAccessibleDescription(CLOSED_MESSAGE);
+    expect(screen.getAllByText(CLOSED_MESSAGE)).toHaveLength(1);
+    expect(onBorrow).not.toHaveBeenCalled();
+    expect(onRepay).not.toHaveBeenCalled();
+  });
+
+  it("says the market has closed, once, when margin is off, with or without a loan", () => {
+    const { rerender } = setup({ portfolio: portfolio(500, { marginOn: false }), closed: true });
+    expect(screen.getAllByText(CLOSED_MESSAGE)).toHaveLength(1);
+    expect(screen.queryByText(BORROW_CLOSED)).not.toBeInTheDocument();
+
+    rerender({ portfolio: portfolio(0, { marginOn: false }) });
+    expect(screen.getAllByText(CLOSED_MESSAGE)).toHaveLength(1);
+    expect(screen.queryByText(BORROW_CLOSED)).not.toBeInTheDocument();
   });
 });

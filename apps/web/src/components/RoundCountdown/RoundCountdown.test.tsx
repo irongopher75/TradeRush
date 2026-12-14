@@ -1,18 +1,23 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOSED_MESSAGE, type RoundBroadcast } from "@trade-rush/shared";
-import type { ParticipantRound } from "../../store/participantRoundStore";
+import { applyRound, resetRound } from "../../store/roundStore";
 import { RoundCountdown } from "./RoundCountdown";
 
-const round = (patch: Partial<RoundBroadcast> = {}): ParticipantRound => ({
+const round = (patch: Partial<RoundBroadcast> = {}): RoundBroadcast => ({
   phase: "running",
   label: "Session 2, block 1",
   remainingMs: 90_000,
   session: 2,
   unlocked: [],
-  receivedAt: Date.now(),
   ...patch,
 });
+/** Draws the countdown, then has the server speak. */
+const show = (patch?: Partial<RoundBroadcast>) => {
+  const view = render(<RoundCountdown />);
+  act(() => applyRound(round(patch)));
+  return view;
+};
 const pass = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 const status = () => document.querySelector('[aria-live="polite"]')!;
 
@@ -20,12 +25,13 @@ beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000 });
 });
 afterEach(() => {
+  resetRound();
   vi.useRealTimers();
 });
 
 describe("RoundCountdown", () => {
   it("shows the step label and the time left, counting down on its own", () => {
-    render(<RoundCountdown round={round()} />);
+    show();
     expect(status()).toHaveTextContent("Session 2, block 1");
     expect(screen.getByText("1:30")).toHaveAttribute("data-figure");
 
@@ -36,7 +42,7 @@ describe("RoundCountdown", () => {
   });
 
   it("works from the time the message arrived, so late ticks do not add up", () => {
-    render(<RoundCountdown round={round()} />);
+    show();
     // A tab in the background: the clock moves on and no timer runs.
     vi.setSystemTime(Date.now() + 40_000);
     pass(250);
@@ -44,41 +50,41 @@ describe("RoundCountdown", () => {
   });
 
   it("takes the server's figure from each new message", () => {
-    const { rerender } = render(<RoundCountdown round={round()} />);
+    show();
     pass(10_000);
-    rerender(<RoundCountdown round={round({ remainingMs: 300_000 })} />);
+    act(() => applyRound(round({ remainingMs: 300_000 })));
     expect(screen.getByText("5:00")).toBeInTheDocument();
   });
 
   it("never counts below nothing", () => {
-    render(<RoundCountdown round={round({ remainingMs: 1_000 })} />);
+    show({ remainingMs: 1_000 });
     pass(5_000);
     expect(screen.getByText("0:00")).toBeInTheDocument();
   });
 
   it("stands still and says so while paused", () => {
-    render(<RoundCountdown round={round({ phase: "paused" })} />);
+    show({ phase: "paused" });
     expect(status()).toHaveTextContent("Paused");
     pass(10_000);
     expect(screen.getByText("1:30")).toBeInTheDocument();
   });
 
   it("says the market has closed when the round has ended, with no clock", () => {
-    render(<RoundCountdown round={round({ phase: "ended", label: "Closing bell", remainingMs: 0 })} />);
+    show({ phase: "ended", label: "Closing bell", remainingMs: 0 });
     expect(status()).toHaveTextContent(CLOSED_MESSAGE);
     expect(screen.queryByText(/\d:\d\d/)).not.toBeInTheDocument();
   });
 
   it("shows no words before the round starts, keeping the same place on screen", () => {
-    const { container, rerender } = render(<RoundCountdown round={null} />);
+    const { container } = render(<RoundCountdown />);
     const place = container.firstElementChild;
     expect(place).toBeInTheDocument();
     expect(place).toHaveTextContent("");
 
-    rerender(<RoundCountdown round={round({ phase: "waiting", label: "", remainingMs: 0 })} />);
+    act(() => applyRound(round({ phase: "waiting", label: "", remainingMs: 0 })));
     expect(place).toHaveTextContent("");
 
-    rerender(<RoundCountdown round={round()} />);
+    act(() => applyRound(round()));
     expect(container.firstElementChild).toBe(place);
     expect(status()).toHaveTextContent("Session 2, block 1");
   });

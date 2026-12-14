@@ -1,24 +1,17 @@
 import { CLOSED_MESSAGE } from "@trade-rush/shared";
 import { Badge } from "@trade-rush/ui";
-import { useNow } from "../../hooks/useNow";
+import { useRound } from "../../hooks/useRound";
 import { formatCountdown } from "../../lib/format";
-import type { ParticipantRound } from "../../store/participantRoundStore";
 import styles from "./RoundCountdown.module.css";
 
-/** Often enough that the second shown is never visibly behind. */
-const TICK_MS = 250;
-
 /**
- * The round's current step and the time left in it, counted from when the server last spoke, so late
- * ticks never add up. Empty before the round, but always in place so that nothing moves when it starts.
+ * The round's current step and the time left in it, ticked down from when the server last spoke.
+ * Empty before the round, but always in place so that nothing moves when it starts.
  */
-export function RoundCountdown({ round }: { round: ParticipantRound | null }) {
-  const running = round?.phase === "running";
-  const now = useNow(running, TICK_MS);
+export function RoundCountdown() {
+  const { round, timeLeftMs } = useRound();
   const shown = round && round.phase !== "waiting" ? round : null;
   const ended = shown?.phase === "ended";
-  // A tick older than the message counts as no time passed.
-  const left = shown && shown.remainingMs - (running ? Math.max(0, now - shown.receivedAt) : 0);
 
   return (
     <div>
@@ -30,7 +23,7 @@ export function RoundCountdown({ round }: { round: ParticipantRound | null }) {
         </p>
         {shown && !ended && (
           <p className={styles.time}>
-            <span data-figure>{formatCountdown(left!)}</span> left
+            <span data-figure>{formatCountdown(timeLeftMs)}</span> left
           </p>
         )}
       </div>

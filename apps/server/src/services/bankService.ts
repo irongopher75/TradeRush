@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { InterestPreview, RiskSnapshot } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, type InterestPreview, type RiskSnapshot } from "@trade-rush/shared";
 import { INTEREST_RATE, LOAN_LIMIT, SHORT_LIMIT, type LedgerEventType } from "../config/constants.js";
 import type { FeedAnswer } from "../db/repositories/feedRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
@@ -51,6 +51,8 @@ export class BankService {
       requests: RequestMemory;
       /** The round's locks; absent means nothing is locked. */
       gates?: RoundGates;
+      /** True once the closing bell has rung: no loan or repayment after it. */
+      isClosed?: () => boolean;
     },
   ) {}
 
@@ -121,6 +123,7 @@ export class BankService {
   borrow(entityId: string, payload: unknown): { amount: number; fresh: boolean } {
     if (this.deps.isBot(entityId)) throw new OrderRejected("A market bot cannot borrow.");
     return this.once("loan", entityId, payload, (requestId) => {
+      this.refuseIfClosed();
       this.deps.gates?.check("loans");
       const entity = this.deps.entities.get(entityId);
       const amount = parseBorrow(amountOf(payload), entity.debt, this.on, this.limits(entityId).loan);
@@ -132,11 +135,16 @@ export class BankService {
   /** Pays debt from free cash (cash a resting buy has reserved is not free), capped at both. Resends as `borrow`. */
   repay(entityId: string, payload: unknown): { amount: number; fresh: boolean } {
     return this.once("repay", entityId, payload, (requestId) => {
+      this.refuseIfClosed();
       const entity = this.deps.entities.get(entityId);
       const amount = parseRepay(amountOf(payload), entity.debt, availableTo(entity, this.deps.resting()).cash);
       this.apply("repay", entity, -amount, requestId);
       return { amount };
     });
+  }
+
+  private refuseIfClosed(): void {
+    if (this.deps.isClosed?.()) throw new OrderRejected(CLOSED_MESSAGE);
   }
 
   /** At boot: loans or repayments saved before a restart, oldest first, so a resend applies nothing. */

@@ -1,11 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, PortfolioSnapshot, Session } from "@trade-rush/shared";
+import type { Company, PortfolioSnapshot, RoundBroadcast, Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../lib/apiClient";
 import { createMarketSocket } from "../lib/socketClient";
 import { feedStore, resetFeed } from "../store/feedStore";
 import { marketStore, resetMarket } from "../store/marketStore";
-import { participantRoundStore, resetRound } from "../store/participantRoundStore";
+import { applyRound, resetRound, roundStore } from "../store/roundStore";
 import { sessionStore } from "../store/sessionStore";
 import { useSocket } from "./useSocket";
 
@@ -254,12 +254,18 @@ describe("useSocket", () => {
   });
 
 
-  it("keeps the round the server reports and forgets it on leaving", () => {
-    const round = { phase: "running", label: "Session 1, block 1", remainingMs: 1000, session: 1, unlocked: [] };
-    const { socket, unmount } = mount();
-    socket.receive("round:state", round);
-    expect(participantRoundStore.get()).toMatchObject(round);
+  it("forgets the round on leaving", () => {
+    const round: RoundBroadcast = {
+      phase: "running",
+      label: "Session 1, block 1",
+      remainingMs: 1000,
+      session: 1,
+      unlocked: [],
+    };
+    const { unmount } = mount();
+    applyRound(round);
+    expect(roundStore.get()).toEqual(round);
     unmount();
-    expect(participantRoundStore.get()).toBeNull();
+    expect(roundStore.get()).toBeNull();
   });
 });

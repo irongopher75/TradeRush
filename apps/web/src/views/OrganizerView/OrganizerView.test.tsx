@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, OrganizerState } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, type Company, type OrganizerState } from "@trade-rush/shared";
 import { useOrganizer } from "../../hooks/useOrganizer";
 import { ApiError, apiClient } from "../../lib/apiClient";
 import { sessionStore } from "../../store/sessionStore";
@@ -138,5 +138,18 @@ describe("OrganizerView round", () => {
 
     expect(screen.getByRole("group", { name: "Interest panel" })).toHaveFocus();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("after the closing bell, says the market has closed instead of inviting merges", () => {
+    show({
+      state: {
+        ...state,
+        onBreak: true,
+        round: { ...state.round!, phase: "ended" },
+      },
+    });
+
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
+    expect(screen.getByText(CLOSED_MESSAGE, { selector: "strong" })).toBeInTheDocument();
   });
 });
