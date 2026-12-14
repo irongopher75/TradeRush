@@ -7,7 +7,24 @@ import type { Company, FeedItem, Session } from "@trade-rush/shared";
 import { createApp } from "../../api/app.js";
 import { prisma } from "../../db/client.js";
 import * as saveWrite from "../../db/repositories/saveWrite.js";
-import { chargeInterest, haltMarket, login, payDividend, resumeMarket, runTool, send, setBots, setBreak, setMargin, splitTeam } from "../../scripts/organizerClient.js";
+import {
+  chargeInterest,
+  closeRound,
+  extendStep,
+  haltMarket,
+  login,
+  overrideFeature,
+  payDividend,
+  resumeMarket,
+  roundControl,
+  runTool,
+  send,
+  setBots,
+  setBreak,
+  setMargin,
+  skipStep,
+  splitTeam,
+} from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
@@ -16,6 +33,7 @@ import { AuthError, signToken, verifyToken } from "../../services/authService.js
 import { FeedService } from "../../services/feedService.js";
 import type { GroupService } from "../../services/groupService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
+import { RoundService } from "../../services/roundService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -47,6 +65,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   let halts: HaltService;
   let bots: BotService;
   let groups: GroupService;
+  let round: RoundService;
 
   beforeAll(async () => {
     market = await createMarket([{ name: "alice", cash: 1000, shares: 0 }], () => true, saveWrite.save);
@@ -92,6 +111,21 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
     groups = groupsFor(market, feed);
+    // In memory: no saved `round` row may be left behind for a server to pick up.
+    round = new RoundService({
+      config: { sessions: 3, blocks: 3, blockMs: 18 * 60_000, breakMs: 3 * 60_000, intermissionMs: 12 * 60_000 },
+      now: Date.now,
+      groups: { applyBreak: () => undefined },
+      bank: { setMarginOn: () => undefined },
+      bots: { setOn: () => undefined },
+      isTradingOpen: () => true,
+      ledger: { save: async () => undefined, load: async () => null },
+      requests: new RequestMemory(),
+      announce: () => undefined,
+      onChange: () => undefined,
+      overrideEnabled: true,
+      timeScale: 1,
+    });
     httpServer = createServer(app);
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -101,6 +135,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       halts,
       bots,
       groups,
+      round,
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
       corsOrigin: "*",
@@ -128,6 +163,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   }, NETWORK_TIMEOUT_MS);
 
   afterAll(async () => {
+    round?.stop();
     halts?.stop();
     observer?.disconnect();
     io?.close();
@@ -367,6 +403,51 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
         "Split the group Alpha is in: its open orders are cancelled and each member gets back its share of the group's cash, shares and debt. Only during a break.",
       ]);
       expect(sent).toEqual([1, 2].map(() => ({ event: "admin:split", payload: { requestId: sent[0]!.payload.requestId, teamName: "Alpha" } })));
+    });
+
+    it("the round commands drive the clock, skip, override and close each needing its typed word", async () => {
+      for (const [tool, word] of [
+        [() => skipStep([]), "SKIP"],
+        [() => closeRound([]), "CLOSE"],
+        [() => overrideFeature(["loans", "on"]), "OVERRIDE"],
+      ] as const) {
+        await expect(run(tool, { typed: word.toLowerCase() })).rejects.toThrow("Not sent.");
+        expect(packets).toEqual([]);
+      }
+      await expect(run(() => roundControl("start", []), { yes: false })).rejects.toThrow("Not sent.");
+      expect(round.state().phase).toBe("waiting");
+
+      const started = await run(() => roundControl("start", []));
+      expect(started.printed.at(-1)).toBe("The round has started.");
+      expect(started.sent).toEqual([{ event: "round:start", payload: { requestId: expect.any(String) } }]);
+
+      expect((await run(() => roundControl("pause", []))).printed.at(-1)).toBe("The round is paused.");
+      expect((await run(() => extendStep(["2"]))).printed.at(-1)).toBe("The step is 2 minutes longer.");
+      expect((await run(() => roundControl("resume", []))).printed.at(-1)).toBe("The round has resumed.");
+
+      const override = await run(() => overrideFeature(["loans", "on"]), { typed: "OVERRIDE" });
+      expect(override.sent[0]!.payload).toMatchObject({ feature: "loans", on: true, word: "OVERRIDE" });
+      expect(round.state().unlocked).toEqual(["loans"]);
+
+      const skipped = await run(() => skipStep([]), { typed: "SKIP" });
+      expect(skipped.printed.at(-1)).toBe("Skipped to Session 1, break 1.");
+      expect(skipped.sent[0]).toMatchObject({ event: "round:skip", payload: { word: "SKIP" } });
+
+      const closed = await run(() => closeRound([]), { typed: "CLOSE" });
+      expect(closed.printed.at(-1)).toBe("The market has closed.");
+      expect(round.state().phase).toBe("ended");
+      await expect(run(() => roundControl("pause", []))).rejects.toThrow("The round is not running.");
+    });
+
+    it("the round commands refuse bad arguments before sending anything", async () => {
+      await expect(run(() => roundControl("resume", ["now"]))).rejects.toThrow("Usage: pnpm round:resume");
+      await expect(run(() => skipStep(["2"]))).rejects.toThrow("Usage: pnpm round:skip");
+      await expect(run(() => closeRound(["now"]))).rejects.toThrow("Usage: pnpm round:close");
+      await expect(run(() => extendStep([]))).rejects.toThrow("Usage: pnpm round:extend <minutes>");
+      await expect(run(() => extendStep(["-1"]))).rejects.toThrow("Usage: pnpm round:extend <minutes>");
+      await expect(run(() => overrideFeature(["news", "on"]))).rejects.toThrow("Usage: pnpm round:override");
+      await expect(run(() => overrideFeature(["loans", "maybe"]))).rejects.toThrow("Usage: pnpm round:override");
+      expect(packets).toEqual([]);
     });
 
     it("dividend:pay shows the charge to shorts with one rupee sign, and pays nothing unless the symbol is typed", async () => {

@@ -27,6 +27,13 @@
     "bots:set": "tsx src/scripts/botsSet.ts",
     "break:start": "tsx src/scripts/breakStart.ts",
     "break:end": "tsx src/scripts/breakEnd.ts",
+    "round:start": "tsx src/scripts/roundStart.ts",
+    "round:pause": "tsx src/scripts/roundPause.ts",
+    "round:resume": "tsx src/scripts/roundResume.ts",
+    "round:skip": "tsx src/scripts/roundSkip.ts",
+    "round:extend": "tsx src/scripts/roundExtend.ts",
+    "round:close": "tsx src/scripts/roundClose.ts",
+    "round:override": "tsx src/scripts/roundOverride.ts",
     "team:split": "tsx src/scripts/teamSplit.ts"
   },
   "dependencies": {

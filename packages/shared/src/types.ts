@@ -345,8 +345,7 @@ export interface OrganizerState {
   /** Highest net value first. */
   teams: TeamRow[];
   groups: { captain: string; members: string[] }[];
-  /** Absent until the round service is wired in. */
-  round?: RoundState;
+  round: RoundState;
 }
 
 export type RoundStepKind = "block" | "break" | "intermission" | "closing";

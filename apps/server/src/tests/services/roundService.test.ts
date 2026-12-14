@@ -462,6 +462,13 @@ describe("RoundService closing bell and the real break switch", () => {
     groups.applyBreak(true);
   });
 
+  it("after the bell, inviting and accepting are refused although the market is on a break", async () => {
+    const { groups } = groupsWith(() => true);
+    groups.restoreBreak({ on: true });
+    await expect(groups.invite("a", "Bravo")).rejects.toThrow(new OrderRejected(CLOSED_MESSAGE));
+    expect(() => groups.respond("a", "invite-id", true)).toThrow(new OrderRejected(CLOSED_MESSAGE));
+  });
+
   it("with no round the closing guard is not in play", () => {
     const { groups } = groupsWith(() => false);
     groups.setBreak({ requestId: "a", on: true });

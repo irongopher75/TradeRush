@@ -17,6 +17,7 @@ const state: OrganizerState = {
   onBreak: false,
   marginOn: true,
   botsOn: true,
+  round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
     { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true },

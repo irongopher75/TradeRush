@@ -117,10 +117,11 @@ export class GroupService {
   /**
    * The round clock's switch, saved and announced exactly as the organizer's is (but with no request
    * to answer). Already in that state: nothing happens. Ending a break after the closing bell throws FeedRejected.
+   * Returns the announcement to send to every screen, or nothing when the state did not change.
    */
-  applyBreak(on: boolean): void {
+  applyBreak(on: boolean): FeedItem | undefined {
     this.assertNotClosed(on);
-    if (on !== this.breakOn) this.commitBreak(on);
+    if (on !== this.breakOn) return this.commitBreak(on);
   }
 
   private commitBreak(on: boolean, requestId?: string): FeedItem {
@@ -226,10 +227,12 @@ export class GroupService {
    * OrderRejected. Affects the invited side.
    */
   async invite(ownId: string, teamName: unknown): Promise<GroupOutcome> {
+    this.assertInvitationsOpen();
     this.deps.gates?.check("mergers");
     this.assertBreak("merge");
     const team = await this.findTeam(teamName);
-    // Checked after the lookup, as the break or the groups may have changed meanwhile.
+    // Checked after the lookup, as the bell, the break or the groups may have changed meanwhile.
+    this.assertInvitationsOpen();
     this.assertBreak("merge");
     this.assertCaptain(ownId);
     if (!team) throw new OrderRejected(`There is no team called “${typeof teamName === "string" ? teamName.trim() : ""}”.`);
@@ -251,7 +254,10 @@ export class GroupService {
    * OrderRejected. Declining affects the invited side; a merge, both.
    */
   respond(ownId: string, inviteId: unknown, accept: unknown): GroupOutcome {
-    if (accept === true) this.deps.gates?.check("mergers");
+    if (accept === true) {
+      this.assertInvitationsOpen();
+      this.deps.gates?.check("mergers");
+    }
     this.assertBreak("merge");
     this.assertCaptain(ownId);
     const invite = typeof inviteId === "string" ? this.invites.get(inviteId) : undefined;
@@ -389,6 +395,11 @@ export class GroupService {
         throw new OrderRejected(`${who} is worth nothing or less and cannot merge.`);
       }
     }
+  }
+
+  /** The closing bell leaves a break that never ends, so it must not open a new round of mergers. */
+  private assertInvitationsOpen(): void {
+    if (this.deps.isClosed?.()) throw new OrderRejected(CLOSED_MESSAGE);
   }
 
   private assertBreak(action: "merge" | "split"): void {

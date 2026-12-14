@@ -3,7 +3,7 @@ import type { Server as HttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
-import { ORGANIZER_STATE_MS, type AdminResult, type OrganizerState } from "@trade-rush/shared";
+import { ORGANIZER_STATE_MS, type AdminResult, type OrganizerState, type RoundState } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import { broadcastMarketStatus } from "../../realtime/broadcast.js";
 import { signToken, verifyToken } from "../../services/authService.js";
@@ -20,6 +20,7 @@ import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_M
 const SECRET = "test-secret";
 const participantToken = (entityId: string) => signToken({ entityId, role: "participant", teamName: "Test team" }, SECRET);
 const adminToken = () => signToken({ role: "admin", teamName: "Org" }, SECRET);
+const ROUND: RoundState = { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false };
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Without the server's clock, which differs between any two snapshots. */
 const facts = ({ halts: { halts }, ...rest }: OrganizerState) => ({ ...rest, halts });
@@ -77,6 +78,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
       onBreak: () => groups.onBreak,
       marginOn: () => bank.marginOn,
       botsOn: () => false,
+      round: () => ROUND,
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),
       ledger: (id) => entities.all().find((entity) => entity.id === id),

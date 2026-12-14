@@ -17,6 +17,7 @@ import type { MarginCallService } from "../../services/marginCallService.js";
 import type { MarketService } from "../../services/marketService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { OrganizerStateService } from "../../services/organizerStateService.js";
+import type { RoundService } from "../../services/roundService.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
@@ -24,6 +25,7 @@ const POST_FAILED = "The post could not be sent. Try again.";
 const DIVIDEND_FAILED = "The dividend could not be confirmed. Check the feed before trying again.";
 const CHANGE_FAILED = "The change could not be confirmed. Check the market before trying again.";
 const INTEREST_FAILED = "The interest could not be confirmed. Check debts before trying again.";
+const ROUND_FAILED = "The round change could not be confirmed. Check the console before trying again.";
 const OPEN_FAILED = "The opening could not be confirmed. Check the market before trying again.";
 
 /** Handlers for an organizer's socket. Each checks the role itself, whoever registered it. */
@@ -38,6 +40,7 @@ export function registerAdminHandlers(
     calls: MarginCallService;
     groups: GroupService;
     bots?: BotService;
+    round?: RoundService;
     market: Partial<Pick<MarketService, "openRequest">>;
     organizer?: Pick<OrganizerStateService, "markDirty">;
   },
@@ -121,6 +124,17 @@ export function registerAdminHandlers(
     socket.on("admin:open", (payload, ack) =>
       handle(ack, OPEN_FAILED, async () => ({ ok: true, ...(await market.openRequest!(payload)) })),
     );
+  }
+  // The clock's own changes reach every screen through RoundService.onChange (index.ts). Words are checked by the service.
+  const { round } = deps;
+  if (round) {
+    socket.on("round:start", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.start(payload).done })));
+    socket.on("round:pause", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.pause(payload).done })));
+    socket.on("round:resume", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.resume(payload).done })));
+    socket.on("round:skip", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.skip(payload).done })));
+    socket.on("round:extend", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.extend(payload).done })));
+    socket.on("round:override", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.override(payload).done })));
+    socket.on("round:close", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.close(payload).done })));
   }
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {

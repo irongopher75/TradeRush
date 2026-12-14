@@ -20,6 +20,7 @@ const closed: OrganizerState = {
   onBreak: false,
   marginOn: false,
   botsOn: true,
+  round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [],
   groups: [],
