@@ -237,7 +237,10 @@ export class RoundService {
       if (on) this.overrides.add(feature as FeatureKey);
       else this.overrides.delete(feature as FeatureKey);
       this.changed();
-      return { done: `Override: ${name} ${on ? "opened" : "back to the session schedule"}.` };
+      // The lock and the margin switch are separate, and session 3 is what turns margin on.
+      const needsMargin = on && (feature === "loans" || feature === "shorting") && (this.session() ?? 3) < 3;
+      const note = needsMargin ? " Margin trading must also be on." : "";
+      return { done: `Override: ${name} ${on ? "opened" : "back to the session schedule"}.${note}` };
     });
   }
 

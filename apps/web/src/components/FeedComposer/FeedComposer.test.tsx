@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { FEED_BODY_MAX, FEED_HEADLINE_MAX, type AdminResult, type Company, type FeedItem } from "@trade-rush/shared";
@@ -241,5 +241,28 @@ describe("FeedComposer", () => {
     await userEvent.click(button("Post news"));
 
     expect(button("Post news")).toHaveAttribute("aria-busy", "true");
+  });
+});
+
+describe("FeedComposer round locks", () => {
+  const locks = {
+    rumour: "Rumours are not available until Session 2.",
+    dividend: "Dividends are not available until Session 2.",
+  };
+
+  it("holds a rumour and a dividend until their session, and says why", () => {
+    setup({ locks });
+    fireEvent.click(button("Rumour"));
+    expect(held(button("Review rumour"))).toBe(true);
+    expect(screen.getByText(locks.rumour)).toBeTruthy();
+    fireEvent.click(button("Dividend"));
+    expect(held(button("Preview dividend"))).toBe(true);
+    expect(screen.getByText(locks.dividend)).toBeTruthy();
+  });
+
+  it("leaves news open", () => {
+    setup({ locks });
+    fireEvent.change(screen.getByLabelText("Headline"), { target: { value: "TEST news" } });
+    expect(held(button("Review news"))).toBe(false);
   });
 });

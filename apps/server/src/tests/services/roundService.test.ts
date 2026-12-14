@@ -497,4 +497,12 @@ describe("RoundService closing bell and the real break switch", () => {
     ]);
     expect(pushed[0]).not.toHaveProperty("feed.answer");
   });
+
+  it("says that loans opened early also need margin trading on", () => {
+    const { round } = setup({ overrideEnabled: true });
+    round.start(req());
+    const result = round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }));
+    expect(result).toMatchObject({ done: "Override: loans opened. Margin trading must also be on." });
+    round.stop();
+  });
 });

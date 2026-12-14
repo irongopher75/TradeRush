@@ -282,6 +282,8 @@ export function ParticipantView({ session }: { session: Session }) {
           connected={connected}
           pending={grouping}
           error={groupError}
+          lockedReason={lockedReason(round, "mergers")}
+          closed={round?.phase === "ended"}
           onInvite={invite}
           onRespond={respond}
           onSplit={split}

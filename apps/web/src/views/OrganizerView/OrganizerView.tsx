@@ -9,6 +9,7 @@ import { RoundCard } from "../../components/RoundCard/RoundCard";
 import { TeamsTable } from "../../components/TeamsTable/TeamsTable";
 import { useOrganizer } from "../../hooks/useOrganizer";
 import { useStore } from "../../store/createStore";
+import { lockedReason } from "../../store/roundStore";
 import { logout, sessionStore } from "../../store/sessionStore";
 import { useCompanies } from "./useCompanies";
 import styles from "./OrganizerView.module.css";
@@ -26,6 +27,8 @@ export function OrganizerView() {
   const { companies, error, retry } = useCompanies(session?.token);
   const connected = connection === "connected";
   const interest = useRef<HTMLDivElement>(null);
+  const round = state?.round ?? null;
+  const locks = { rumour: lockedReason(round, "rumours"), dividend: lockedReason(round, "dividends") };
   const halted = state?.halts.halts.length ?? 0;
   const warning =
     connection !== "offline"
@@ -68,7 +71,7 @@ export function OrganizerView() {
       <div className={styles.controls}>
         <MarketControls state={state} companies={companies} connected={connected} send={send} />
         <div className={styles.zone}>
-          <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} />
+          <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} locks={locks} />
         </div>
       </div>
       <div data-slot="teams" className={styles.zone}>

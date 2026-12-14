@@ -256,7 +256,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     roundDeps.overrideEnabled = true;
     expect(await send(admin.socket, "round:override", { ...override, word: "override" })).toEqual({ ok: false, error: `Type ${OVERRIDE_WORD} to confirm.` });
     expect(round.state().unlocked).toEqual([]);
-    expect(await send(admin.socket, "round:override", override)).toEqual({ ok: true, done: "Override: loans opened." });
+    expect(await send(admin.socket, "round:override", override)).toEqual({ ok: true, done: "Override: loans opened. Margin trading must also be on." });
     expect(round.state().unlocked).toEqual(["loans"]);
     await pause(ORGANIZER_STATE_MS + 200);
     expect(admin.snapshots().at(-1)!.round).toMatchObject({ unlocked: ["loans"], overrideAllowed: true });
