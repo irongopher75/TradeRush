@@ -1,7 +1,7 @@
 # Trade Rush: architecture
 
-How the system is put together, as of `main` after Phase 8 (organizer console). Round orchestration
-(Phase 9) is being built on its own branch and is not described here until it merges.
+How the system is put together, including round orchestration (Phase 9), which is waiting for audit
+before it merges into `main`.
 
 For setup and commands see [README.md](README.md); for status see
 [PROJECT-STATUS.md](PROJECT-STATUS.md).
@@ -37,7 +37,7 @@ The server cannot be serverless: it holds the market in memory and keeps connect
 
 | Path | Contents |
 | --- | --- |
-| `apps/server/src/domain` | Pure rules: matching, ledgers, margin, breaker, bots, merge and split, news, dividends. No I/O |
+| `apps/server/src/domain` | Pure rules: matching, ledgers, margin, breaker, bots, merge and split, news, dividends, round schedule. No I/O |
 | `apps/server/src/services` | The only layer that uses both `domain/` and `db/` |
 | `apps/server/src/db` | Prisma client, repositories, the single-server lock |
 | `apps/server/src/api` | HTTP routes |
@@ -96,6 +96,26 @@ Bots and margin-call sales use this same path.
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
+| `roundService` | The event clock: steps, breaks, unlocks, organizer controls |
+| `roundLedger` | Saves and reads the round's state |
+
+### Round orchestration
+
+`domain/rounds/roundStateMachine.ts` is pure. It builds the schedule (three sessions of block, break,
+block, break, block, an intermission between sessions, then a closing step) and applies start, pause,
+resume, tick, skip and extend to a state of phase (`waiting`, `running`, `paused`, `ended`), step and
+time spent in it. `domain/rounds/features.ts` says which session opens each feature.
+
+`roundService` owns one timer that ticks every second and advances by the time actually passed, so
+late ticks do not add up. When a step begins it sets the market break, and at the start of a session
+it clears overrides, announces what opened and, for Session 3, switches margin trading on. Each
+Session 3 break raises the interest prompt. `round:start` switches the bots on once. The clock never
+charges interest and never touches circuit breakers.
+
+**Gates.** The services that already guard an action ask the round first: `feedService` (rumours,
+dividends), `bankService` (loans), `entityService` (a sale that would be short) and `groupService`
+(invitations and acceptances). A gate refuses only while the round is running or paused. After the
+closing bell `groupService` keeps the break closed for good and refuses invitations.
 
 ### Restart
 
@@ -103,6 +123,12 @@ At boot the server takes the lock, loads ledgers, books and recent trades, reads
 open, then replays the saved events: feed, margin switch, bots switch, break, group merges and
 splits, and remembered requests. Halts, group invitations and margin-call state in progress are held
 in memory only and do not survive a restart.
+
+The round is saved as a `round` ledger event on every change, and at least every 10 seconds while it
+runs; the latest one is the round at boot. A round that was running comes back **paused**, so time the
+server was down is never counted, and at most about 10 seconds of elapsed time are lost. The
+organizer resumes it. Pausing does not stop trading, so after a restart during a block orders are
+accepted while the clock is paused. In Session 3 the restart switches margin trading on again.
 
 ## Interfaces
 
@@ -124,8 +150,15 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | --- | --- |
 | Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit`, `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
 | Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split` |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state |
+| Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:close` |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state` |
 | Server to organizer only | `admin:state` |
+
+`round:state` carries the phase, step label, time left, session and unlocked features. It is sent to
+every socket on connect and on each change, not every second; the browser counts down in between.
+The organizer's fuller round state (next step, interest prompt, whether override is allowed) is part
+of `admin:state`. Each `round:*` event carries a request id; skip, close and override also carry
+their typed word.
 
 Rooms: one per role, one per ledger and one per company. Identity comes only from the signed token.
 On reconnect the server resends snapshots and the client subscribes again.
@@ -141,7 +174,7 @@ Prisma schema in `apps/server/prisma/schema.prisma`.
 | `Position` | Shares held per ledger and company; negative when short |
 | `Stock` | The six companies and opening prices |
 | `Order`, `Trade` | Every order and fill; `Trade.seq` keeps fill order |
-| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts) |
+| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state) |
 | `MarketState` | One row: is trading open |
 | `Round` | Not used yet |
 
@@ -161,6 +194,10 @@ Colours, spacing and type come from `styles/tokens.css`.
 ## Known limits
 
 - No login or order rate limiting yet.
+- Round requests are remembered in memory only, so a request retried across a restart can act twice.
+- After the closing bell teams can still borrow and repay.
+- In a compressed run (`ROUND_TIME_SCALE`) the on-screen countdown is not scaled: it counts real
+  seconds and jumps when the next message arrives.
 - The server does not retry the database if it is down at start.
 - One database is shared by local development, tests and the deployed server.
 - No big screen.

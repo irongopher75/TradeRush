@@ -1,12 +1,13 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 12 December 2026. What comes next is in
+Written for anyone joining the project; last updated 14 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
 
 A live stock market simulator for a college techfest: 30 to 50 participants trade six fictional
-companies in an event of about 2 hours 45 minutes. Prices move only from orders: those of
+companies in three one-hour sessions, about 4 hours in all with intermissions, kickoff and wrap-up
+(to be confirmed against the venue booking). Prices move only from orders: those of
 participants and of two disclosed market bots. It runs once, live, so correctness matters more than
 feature count.
 
@@ -24,7 +25,7 @@ feature count.
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
-| 9 | Round orchestration | Not started |
+| 9 | Round orchestration | Built, waiting for audit |
 | 10 | Hardening and launch | Not started |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
@@ -172,6 +173,20 @@ Gemini's audit passed with two minor notes: a loan borrow or repay does not refr
 Teams table at once (it catches up at the next margin check or event), and `OrganizerView.tsx`
 imports `Card` and `spokenLoading` without using them.
 
+### Phase 9: round orchestration
+
+- The server keeps the clock for three sessions of 60 minutes (18 minute blocks, 3 minute breaks)
+  with 12 minute intermissions and a closing bell, and runs the breaks itself.
+- Session 2 opens rumours and dividends; Session 3 opens loans, short selling and mergers and switches
+  margin trading on. Session 3 breaks prompt for interest; charging stays manual.
+- Round card in the organizer console, `round:*` terminal commands and a participant countdown.
+- The round is saved and comes back paused after a restart.
+- `round:override` and a faster clock exist only with `ROUND_OVERRIDE_ENABLED=true`, which must be
+  unset for the live event.
+
+Still to be done: the real run (a compressed run of all three sessions against a local server and the
+real database, including a restart) and the browser check of the Round card and countdown.
+
 ## Deployment
 
 | Part | Host | Note |
@@ -195,7 +210,10 @@ Because the database is shared:
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.
+- A round request retried across a server restart can act twice.
+- After the closing bell teams can still borrow and repay.
+- In a compressed run the on-screen countdown is not scaled.
 - Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
-- Loan interest is charged by hand until round orchestration exists.
+- Loan interest is charged by hand; the round only prompts for it.
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.

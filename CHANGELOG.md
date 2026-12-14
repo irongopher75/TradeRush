@@ -71,3 +71,14 @@ the login screen. It uses the same server events as the terminal commands, plus 
 Participants get a price chart with an off-by-default 10 and 20 minute average and volume toggle. The
 server now keeps the last 300 trades per company (was 50), so the chart keeps its history after a
 reconnect. There is no big screen yet.
+
+## Phase 9 — Round orchestration
+
+The server now keeps the event clock: three sessions of 60 minutes (18 minute blocks with 3 minute
+breaks), 12 minute intermissions and a closing bell that leaves the market closed. Session 2 opens
+rumours and dividends; Session 3 opens loans, short selling and mergers and switches margin trading
+on, with an interest prompt at its breaks. A Round card in the organizer console and the commands
+`round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:close` and
+`round:override` control it; participants see a countdown and why a feature is locked. The round
+comes back paused after a restart. New server variables `ROUND_OVERRIDE_ENABLED` (default false, unset
+for the live event) and `ROUND_TIME_SCALE` (dry runs only).
