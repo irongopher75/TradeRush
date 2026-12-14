@@ -9,9 +9,9 @@ file and the owner's standing rules disagree, the standing rules win.
 Rules for every phase: tests first, the verify step passes, Gemini audits it, and the owner confirms
 the merge. Do not start a phase while an earlier one is half finished.
 
-## Before Phase 8
+## Before Phase 9
 
-Phase 7 is merged. Redeploy the server (Render does not deploy by itself) and the web app, and
+Phases 7 and 8 are merged. Redeploy the server (Render does not deploy by itself) and the web app, and
 check that both run the same version.
 
 ## Phase 7: mergers and demerges (merged)
@@ -38,7 +38,7 @@ Verify: the cap blocks a 6th member, and a split is proportional with nothing cr
 Decide before design: 4 or 5; how a "market break" is signalled before Phase 9 exists; what happens
 to a captain who disconnects; who gets odd shares and odd paise.
 
-## Phase 8: organizer console (built, waiting for audit; big screen later, if wanted)
+## Phase 8: organizer console (merged; big screen later, if wanted)
 
 **Goal:** organizers stop using the terminal, and the hall can watch.
 

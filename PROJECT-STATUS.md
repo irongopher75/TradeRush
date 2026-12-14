@@ -22,7 +22,7 @@ feature count.
 | 5 | News, rumours, dividends | Audit passed, merged |
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
-| 8 | Organizer console (no big screen yet) | Built, waiting for audit |
+| 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Not started |
 | 10 | Hardening and launch | Not started |
@@ -36,6 +36,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
    git**, so a clone does not include it. Ask the project owner for a copy.
 2. `README.md`: local setup, organizer commands, game rules and deployment.
 3. `CHANGELOG.md`: one paragraph per phase.
+4. [architecture.md](architecture.md): how the system is built.
 
 ## How we work
 
@@ -166,6 +167,10 @@ screen) on branch `phase-8a-participant-ui-redesign`, started from `main` at Pha
 worktree. It is not a numbered phase, is not tracked by the coordinator, and touches only `apps/web`
 and the shared UI styles. It has not been merged and nothing merges without the owner's say. Phase 8's
 console and chart sit on the screens it redoes, so merging both needs care: decide the order first.
+
+Gemini's audit passed with two minor notes: a loan borrow or repay does not refresh the organizer's
+Teams table at once (it catches up at the next margin check or event), and `OrganizerView.tsx`
+imports `Card` and `spokenLoading` without using them.
 
 ## Deployment
 

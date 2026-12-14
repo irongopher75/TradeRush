@@ -4,6 +4,8 @@ Live stock market simulator for a college techfest. The project owner keeps the 
 
 ## Stack
 
+How the system is built is described in [architecture.md](architecture.md).
+
 pnpm workspaces + Turborepo monorepo. The stack is locked; ask the project owner before substituting any part of it.
 
 ## Local setup
