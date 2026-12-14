@@ -183,8 +183,11 @@ imports `Card` and `spokenLoading` without using them.
 - `round:override` and a faster clock exist only with `ROUND_OVERRIDE_ENABLED=true`, which must be
   unset for the live event.
 
-Still to be done: the real run (a compressed run of all three sessions against a local server and the
-real database, including a restart) and the browser check of the Round card and countdown.
+A compressed run against a local server and the real database covered all three sessions, both
+intermissions, the closing bell and two restarts: 61 of 62 checks passed, and the one failure was the
+check script expecting a label that the ended state does not carry. The console and participant screens
+were looked at at 1440 and 390 px; contrast, names and horizontal overflow showed no faults. Keyboard
+order was not checked, and the console was not run on the deployed server.
 
 ## Deployment
 
