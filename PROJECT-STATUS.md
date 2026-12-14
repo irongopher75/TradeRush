@@ -25,7 +25,7 @@ feature count.
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
-| 9 | Round orchestration | Built, waiting for audit |
+| 9 | Round orchestration | Audit passed on the second pass, merged |
 | 10 | Hardening and launch | Not started |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
@@ -189,6 +189,10 @@ check script expecting a label that the ended state does not carry. The console 
 were looked at at 1440 and 390 px; contrast, names and horizontal overflow showed no faults. Keyboard
 order was not checked, and the console was not run on the deployed server.
 
+The first audit found three faults: the group card and the feed composer did not hold locked actions on
+screen, and an early override did not mention the margin switch. All three were fixed and the second
+audit passed. The new lock lines were covered by tests but not looked at in a browser.
+
 ## Deployment
 
 | Part | Host | Note |
@@ -204,6 +208,9 @@ Because the database is shared:
 - Never run `market:open` while developing: it closes registration and cannot be undone by command.
 - A local server cannot start while Render is running, because Render holds the lock. Suspend
   Render first, and only with the owner's agreement.
+- A Render deploy over a running server times out: the new server waits for the lock before it opens a
+  port, and Render stops the old one only after the port opens. Suspend the service first, then resume
+  it and deploy. Fixing this is planned for Phase 10.
 
 ## Known gaps
 

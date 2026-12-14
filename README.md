@@ -279,7 +279,7 @@ everyone:
 - The bots need an always-on server: a sleeping free instance stops margin calls and bots.
 - Run **exactly one** server instance. A server takes a database lock as it starts and holds it
   until it exits; a second one waits, logging "Another server holds the database", until the first
-  has stopped. So deploys must not overlap (Render: no health check path; Railway: overlap 0 seconds; Fly: one
+  has stopped. So deploys must not overlap (Render: suspend, then resume and deploy; Railway: overlap 0 seconds; Fly: one
   machine, no bluegreen), and no health check may require the new server to answer before the old one stops,
   or the deploy will wait on itself. If a server finds another one has taken the lock from it, it
   exits at once.
@@ -339,9 +339,9 @@ Check it at `https://<service>.onrender.com/health`.
 - **Free plan is for testing only.** It sleeps after about 15 minutes idle, which drops every live
   connection, and orders still waiting to be saved at that moment can be lost. Use a paid always-on
   instance for the dry run and the event.
-- **Deploys must not overlap.** The server waits for the old one to stop before it listens. A health
-  check path makes Render start the new server first, so the deploy would wait on itself. Test a
-  redeploy before the event.
+- **Deploys must not overlap.** The server waits for the old one to stop before it opens its port,
+  and Render stops the old one only after the new port opens, so a deploy over a running server times
+  out even with no health check path. Suspend the service, then resume it and deploy.
 - **Stop delay.** The old server needs up to 20 seconds to save its last orders, so the host must
   not kill it sooner than 25.
 

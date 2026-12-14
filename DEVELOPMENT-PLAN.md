@@ -11,7 +11,7 @@ the merge. Do not start a phase while an earlier one is half finished.
 
 ## Before Phase 10
 
-Phase 9 needs its audit, real run, browser check and the owner's confirmation before it merges. Then
+Phase 9 is merged. Now
 redeploy the server (Render does not deploy by itself) and the web app, and check that both run the
 same version.
 
@@ -63,7 +63,7 @@ A visual redo of the Phase 4 participant screens, built in a separate worktree o
 no server, shared-type or store changes. It must keep every Phase 5 to 7 screen working. Merge order
 against Phase 8 is the owner's decision.
 
-## Phase 9: round orchestration (built, waiting for audit)
+## Phase 9: round orchestration (merged)
 
 **Goal:** the event runs from admin controls alone.
 
