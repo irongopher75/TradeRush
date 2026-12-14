@@ -1,7 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { GroupState } from "@trade-rush/shared";
+import { lockedMessage, type GroupState } from "@trade-rush/shared";
 import type { GroupResult } from "../../lib/socketClient";
 import { GroupCard, type GroupCardProps } from "./GroupCard";
 
@@ -192,5 +192,34 @@ describe("GroupCard", () => {
     setup({ group: merged, pending: true });
 
     expect(held(button("Split group"))).toBe(true);
+  });
+
+
+  it("shows a refused invitation's locked message exactly as sent", () => {
+    const locked = lockedMessage("mergers", 3);
+    setup({ error: locked });
+    expect(screen.getByRole("alert").textContent).toBe(locked);
+  });
+});
+
+describe("GroupCard round locks", () => {
+  const locked = "Mergers are not available until Session 3.";
+  const invited = { ...alone, onBreak: true, invites: [{ id: "i1", from: "TEST-bob", size: 2 }] };
+
+  it("holds invite and accept while mergers are locked, and says why", () => {
+    setup({ group: invited, lockedReason: locked });
+    fireEvent.change(field(), { target: { value: "TEST-bob" } });
+    expect(held(send())).toBe(true);
+    expect(held(button("Accept"))).toBe(true);
+    expect(screen.getByText(locked)).toBeTruthy();
+  });
+
+  it("holds invite and accept after the closing bell, but not decline", () => {
+    setup({ group: invited, closed: true });
+    fireEvent.change(field(), { target: { value: "TEST-bob" } });
+    expect(held(send())).toBe(true);
+    expect(held(button("Accept"))).toBe(true);
+    expect(held(button("Decline"))).toBe(false);
+    expect(screen.getByText("The market has closed.")).toBeTruthy();
   });
 });

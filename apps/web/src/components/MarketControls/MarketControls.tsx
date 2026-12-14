@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import {
+  CLOSED_MESSAGE,
   LOAN_LIMIT,
   MANUAL_HALT_MAX_MINUTES,
   OPEN_WORD,
@@ -184,7 +185,10 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
   const minutes = toMinutes(minutesText);
   const minutesError = Number.isNaN(minutes) ? BAD_MINUTES : undefined;
   const haltReason = offline ?? (target === null ? NO_TARGET : undefined);
-  const breakReason = offline ?? (!state.onBreak && !state.tradingOpen ? "A break needs an open market." : undefined);
+  // After the closing bell the break never ends.
+  const closed = state.round?.phase === "ended" ? CLOSED_MESSAGE : undefined;
+  const breakReason =
+    offline ?? closed ?? (!state.onBreak && !state.tradingOpen ? "A break needs an open market." : undefined);
 
   const switchRow = (row: "break" | "margin" | "bots", title: string, on: boolean, labels: [string, string]) => {
     const reason = row === "break" ? breakReason : offline;
@@ -205,7 +209,7 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
             name={`Confirm ${title.toLowerCase()}`}
             confirmLabel={labels[question.on ? 0 : 1]}
             pending={Boolean(pending[row])}
-            disabledReason={offline}
+            disabledReason={reason}
             warn={row === "break"}
             onConfirm={() => void run(row, () => send(`admin:${row}`, { on: question.on }))}
             onCancel={() => setAsking(null)}

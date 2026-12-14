@@ -6,13 +6,14 @@ Sources: the owner's phase list and the event proposal PDF. This is an outline, 
 Each phase gets its own design and task plan, approved by the owner, before any code. Where this
 file and the owner's standing rules disagree, the standing rules win.
 
-Rules for every phase: tests first, the verify step passes, Gemini audits it, and the owner confirms
+Rules for every phase: tests first, the verify step passes, a separate reviewer audits it, and the owner confirms
 the merge. Do not start a phase while an earlier one is half finished.
 
-## Before Phase 9
+## Before Phase 10
 
-Phases 7 and 8 are merged. Redeploy the server (Render does not deploy by itself) and the web app, and
-check that both run the same version.
+Phase 9 is merged. Now
+redeploy the server (Render does not deploy by itself) and the web app, and check that both run the
+same version.
 
 ## Phase 7: mergers and demerges (merged)
 
@@ -62,23 +63,27 @@ A visual redo of the Phase 4 participant screens, built in a separate worktree o
 no server, shared-type or store changes. It must keep every Phase 5 to 7 screen working. Merge order
 against Phase 8 is the owner's decision.
 
-## Phase 9: round orchestration
+## Phase 9: round orchestration (merged)
 
 **Goal:** the event runs from admin controls alone.
 
 Scope:
 
-- State machine for the run of show: registration, tutorial, 4 rounds of 25 minutes, 8 minute
-  breaks, closing bell.
-- Start, pause and advance controls.
-- Features switch on by round: news and dividends from round 2; mergers, shorting and loans from
-  round 3.
-- Automatic loan interest per round.
+- 3 sessions of 60 minutes, each three 18 minute trading blocks with two 3 minute breaks, and a 12
+  minute intermission between sessions; then the closing bell. About 4 hours in all with kickoff and
+  wrap-up, to be confirmed against the venue booking.
+- "Open market" happens once, before Session 1. Prices, holdings, cash and history carry through.
+- Start, pause, resume, skip, extend, close and a guarded override.
+- Features by session: trading and news in Session 1; rumours and dividends from Session 2; loans,
+  short selling and mergers from Session 3.
+- Loan interest prompted at the Session 3 breaks and charged by the organizer, never automatically.
 - Market close, with no new orders afterwards.
+- Not built: tutorial mode, interim leaderboard, scenario news content.
 
-Where it lives: `domain/rounds/roundStateMachine.ts`, `services/roundService.ts`.
+Where it lives: `domain/rounds/`, `services/roundService.ts`.
 
-Verify: a full dry run through admin controls, with no code changes during the run.
+Verify: a full dry run through admin controls, spanning all 3 sessions and both intermissions, with
+no code changes during the run. Still to be done.
 
 ## Phase 10: hardening and launch
 
@@ -97,6 +102,9 @@ Scope:
 - Database backup before the event, and a tested restore.
 - Separate test data from event data. Today one database serves everything.
 - Feature freeze before the dry run. No code deploys during the event.
+- Deploy checklist, round controls: set `ROUND_OVERRIDE_ENABLED=true` on the server only for the dry run
+  (it also allows `ROUND_TIME_SCALE`), then remove it and confirm it is unset before the live event.
+  A live event must refuse `round:override`.
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
@@ -108,9 +116,9 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 | --- | --- |
 | No entity may hold more than 25% of a company's shares | 7 |
 | Regulator fines and short suspensions | 8 |
-| Tutorial mode with practice money | 9 |
+| Tutorial mode with practice money | Not built in 9 |
 | Sound cues and full-screen alerts on large moves | 8 |
-| 60 second final-bell countdown | 9 |
+| 60 second final-bell countdown | Not built in 9 (the step countdown is) |
 | Final ranking and prize for best risk-adjusted return | 8 or 9 |
 | Prize for most accurate rumours | See below |
 | Spectator prediction poll by QR code | Optional, 8 |

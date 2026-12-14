@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { captainOnlyMessage, type GroupState } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, captainOnlyMessage, type GroupState } from "@trade-rush/shared";
 import { Badge, Button, Card, TextField, spokenLoading } from "@trade-rush/ui";
 import { formatPercent } from "../../lib/format";
 import type { GroupResult } from "../../lib/socketClient";
@@ -13,6 +13,10 @@ export interface GroupCardProps {
   pending: boolean;
   /** Why the last call failed, or null. */
   error: string | null;
+  /** Why merging is locked in this session, or undefined. */
+  lockedReason?: string;
+  /** The closing bell has rung: no new merging, but a group can still split. */
+  closed?: boolean;
   onInvite: (teamName: string) => Promise<GroupResult>;
   onRespond: (inviteId: string, accept: boolean) => Promise<GroupResult>;
   onSplit: () => Promise<GroupResult>;
@@ -49,6 +53,8 @@ export function GroupCard({
   connected,
   pending,
   error,
+  lockedReason,
+  closed,
   onInvite,
   onRespond,
   onSplit,
@@ -58,6 +64,7 @@ export function GroupCard({
   const [confirming, setConfirming] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const reasonId = useId();
+  const joinId = useId();
   const fieldId = useId();
 
   if (!group) {
@@ -81,6 +88,10 @@ export function GroupCard({
       : !group.isCaptain
         ? captainOnlyMessage(group.captain)
         : undefined;
+  // Joining has locks of its own, ahead of the break and the captaincy.
+  const joinReason = !connected ? OFFLINE : closed ? CLOSED_MESSAGE : (lockedReason ?? reason);
+  // One line when both say the same thing, so it is never printed twice.
+  const heldId = reason === joinReason ? joinId : reasonId;
   // Closed again if the break ends, or the captaincy moves, with the question open.
   const asking = confirming && !reason;
 
@@ -96,7 +107,7 @@ export function GroupCard({
 
   async function invite(event: FormEvent) {
     event.preventDefault();
-    if (reason || !typed) return;
+    if (joinReason || !typed) return;
     const result = await run("invite", () => onInvite(typed));
     if (result?.ok) setName("");
   }
@@ -128,9 +139,9 @@ export function GroupCard({
                   <Button
                     variant="primary"
                     pending={calling === `accept:${id}`}
-                    aria-disabled={Boolean(reason) || (pending && calling !== `accept:${id}`)}
-                    aria-describedby={reason ? reasonId : undefined}
-                    onClick={() => void run(`accept:${id}`, () => onRespond(id, true))}
+                    aria-disabled={Boolean(joinReason) || (pending && calling !== `accept:${id}`)}
+                    aria-describedby={joinReason ? joinId : undefined}
+                    onClick={() => !joinReason && void run(`accept:${id}`, () => onRespond(id, true))}
                   >
                     Accept
                   </Button>
@@ -138,7 +149,7 @@ export function GroupCard({
                     variant="secondary"
                     pending={calling === `decline:${id}`}
                     aria-disabled={Boolean(reason) || (pending && calling !== `decline:${id}`)}
-                    aria-describedby={reason ? reasonId : undefined}
+                    aria-describedby={reason ? heldId : undefined}
                     onClick={() => void run(`decline:${id}`, () => onRespond(id, false))}
                   >
                     Decline
@@ -183,12 +194,12 @@ export function GroupCard({
                 type="submit"
                 variant="secondary"
                 pending={calling === "invite"}
-                aria-disabled={Boolean(reason) || !typed || (pending && calling !== "invite")}
-                aria-describedby={reason ? reasonId : !typed ? `${reasonId}-name` : undefined}
+                aria-disabled={Boolean(joinReason) || !typed || (pending && calling !== "invite")}
+                aria-describedby={joinReason ? joinId : !typed ? `${reasonId}-name` : undefined}
               >
                 Send invitation
               </Button>
-              {!reason && !typed && (
+              {!joinReason && !typed && (
                 <p id={`${reasonId}-name`} className={styles.note}>
                   {NO_NAME}
                 </p>
@@ -198,7 +209,7 @@ export function GroupCard({
               <Button
                 variant="secondary"
                 aria-disabled={Boolean(reason) || pending}
-                aria-describedby={reason ? reasonId : undefined}
+                aria-describedby={reason ? heldId : undefined}
                 onClick={() => !reason && setConfirming(true)}
               >
                 Split group
@@ -206,7 +217,13 @@ export function GroupCard({
             )}
           </>
         )}
-        {reason && (
+        {joinReason && (
+          <p id={joinId} className={styles.note}>
+            {joinReason}
+          </p>
+        )}
+        {/* Decline and split are held for their own reason, when it differs. */}
+        {reason && reason !== joinReason && (grouped || group.invites.length > 0) && (
           <p id={reasonId} className={styles.note}>
             {reason}
           </p>

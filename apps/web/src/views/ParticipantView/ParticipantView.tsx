@@ -15,6 +15,7 @@ import { OrderTicket } from "../../components/OrderTicket/OrderTicket";
 import { PortfolioHeader } from "../../components/PortfolioHeader/PortfolioHeader";
 import { PriceChart } from "../../components/PriceChart/PriceChart";
 import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
+import { RoundCountdown } from "../../components/RoundCountdown/RoundCountdown";
 import { useCompanyHistory } from "../../hooks/useCompanyHistory";
 import { useGroup } from "../../hooks/useGroup";
 import { useNow } from "../../hooks/useNow";
@@ -27,6 +28,7 @@ import { countShares } from "../../lib/order";
 import { useStore } from "../../store/createStore";
 import { feedStore, markSeen } from "../../store/feedStore";
 import { dismissMarginCall, marketStore } from "../../store/marketStore";
+import { lockedReason, roundStore } from "../../store/roundStore";
 import { logout } from "../../store/sessionStore";
 import styles from "./ParticipantView.module.css";
 
@@ -51,6 +53,8 @@ export function ParticipantView({ session }: { session: Session }) {
   const halts = useStore(marketStore, (state) => state.halts);
   const clockOffset = useStore(marketStore, (state) => state.clockOffset);
   const marginCalls = useStore(marketStore, (state) => state.marginCalls);
+  const round = useStore(roundStore, (state) => state);
+  const shortLocked = lockedReason(round, "shorting");
   // The server's time, ticking only while a halt counts down.
   const now = useNow(Object.values(halts).some(({ until }) => until !== null)) + clockOffset;
 
@@ -157,6 +161,7 @@ export function ParticipantView({ session }: { session: Session }) {
           cashFree={portfolio?.availableCash ?? null}
           connected={connected}
           onLogout={logout}
+          round={<RoundCountdown />}
         />
         {marginCalls.length > 0 && (
           <div className={styles.notices}>
@@ -171,7 +176,7 @@ export function ParticipantView({ session }: { session: Session }) {
           </div>
         )}
       </div>
-      <BreakBanner onBreak={group.onBreak} />
+      <BreakBanner onBreak={group.onBreak} ended={round?.phase === "ended"} />
       <NewsStrip
         latest={feed.items?.at(-1) ?? null}
         unread={feed.unread}
@@ -252,6 +257,7 @@ export function ParticipantView({ session }: { session: Session }) {
               group={group}
               saving={saving[selected.id]}
               sending={Boolean(sending[selected.id])}
+              shortLocked={shortLocked}
               onReview={setDraft}
             />
           ) : (
@@ -266,6 +272,8 @@ export function ParticipantView({ session }: { session: Session }) {
           portfolio={portfolio}
           connected={connected}
           group={group}
+          lockedReason={lockedReason(round, "loans")}
+          closed={round?.phase === "ended"}
           onBorrow={borrow}
           onRepay={repay}
         />
@@ -274,6 +282,8 @@ export function ParticipantView({ session }: { session: Session }) {
           connected={connected}
           pending={grouping}
           error={groupError}
+          lockedReason={lockedReason(round, "mergers")}
+          closed={round?.phase === "ended"}
           onInvite={invite}
           onRespond={respond}
           onSplit={split}
@@ -323,6 +333,7 @@ export function ParticipantView({ session }: { session: Session }) {
           portfolio={portfolio}
           connected={connected}
           group={group}
+          shortLocked={shortLocked}
           onSubmit={submitDraft}
           onClose={closeDraft}
         />

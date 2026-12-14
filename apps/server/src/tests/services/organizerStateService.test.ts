@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ORGANIZER_STATE_MS, type OrganizerState } from "@trade-rush/shared";
+import { ORGANIZER_STATE_MS, type OrganizerState, type RoundState } from "@trade-rush/shared";
 import { OrganizerStateService } from "../../services/organizerStateService.js";
 
+const ROUND: RoundState = { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false };
 const ledger = (id: string, cash: number) => ({ id, cash, debt: 0, holdings: {}, averageCost: {} });
 
 function setup() {
@@ -13,6 +14,7 @@ function setup() {
     onBreak: () => false,
     marginOn: () => true,
     botsOn: () => false,
+    round: () => ROUND,
     halts: () => ({ halts: [], serverNow: Date.now() }),
     roster: () => ({
       teams: [{ id: "a", name: "Ant" }, { id: "b", name: "Bee" }, { id: "c", name: "Cat" }],
@@ -32,7 +34,7 @@ describe("OrganizerStateService", () => {
   it("snapshots the switches, the teams and the groups by name", () => {
     const { service } = setup();
     const state = service.snapshot();
-    expect(state).toMatchObject({ tradingOpen: true, onBreak: false, marginOn: true, botsOn: false });
+    expect(state).toMatchObject({ tradingOpen: true, onBreak: false, marginOn: true, botsOn: false, round: ROUND });
     expect(state.teams.map((team) => [team.name, team.netValue, team.inCall, team.captain])).toEqual([
       ["Bee", 900, true, true],
       ["Cat", 900, true, false],

@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { lockedMessage } from "@trade-rush/shared";
 import type { BookSnapshot, Company, GroupState, Order, PortfolioSnapshot } from "@trade-rush/shared";
 import { OrderTicket, type OrderTicketProps } from "./OrderTicket";
 
@@ -468,5 +469,35 @@ describe("OrderTicket in a group and under the float cap", () => {
     await press("Sell");
     await enter(shares(), "4");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+
+  it("refuses a short sale in the locked words while short selling is locked, margin on or off", async () => {
+    const locked = lockedMessage("shorting", 3);
+    const { rerender } = setup({ shortLocked: locked });
+    await press("Sell");
+    await enter(price(), "100");
+    await enter(shares(), "6");
+    expect(screen.getByRole("alert")).toHaveTextContent(locked);
+    expect(screen.getByText("You can sell up to 5 shares.")).toBeVisible();
+    expect(review()).toBeDisabled();
+
+    rerender({
+      shortLocked: locked,
+      portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(locked);
+    expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
+    expect(screen.queryByText(/You can short about/)).not.toBeInTheDocument();
+    expect(review()).toBeDisabled();
+  });
+
+  it("leaves a sell of shares held alone while short selling is locked", async () => {
+    setup({ shortLocked: lockedMessage("shorting", 3) });
+    await press("Sell");
+    await enter(price(), "100");
+    await enter(shares(), "5");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(review()).toBeEnabled();
   });
 });

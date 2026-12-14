@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GroupState, SubmitOrderPayload } from "@trade-rush/shared";
 import { marketStore } from "../store/marketStore";
+import { applyRound, roundStore } from "../store/roundStore";
 import {
   BORROW_LOST,
   CANCEL_LOST,
@@ -251,5 +252,18 @@ describe("sendAdmin", () => {
     const result = sendAdmin(socket, "admin:open", {});
     internals.onclose("transport close");
     expect(await result).toEqual({ ok: false, error: ADMIN_LOST });
+  });
+});
+
+describe("round:state", () => {
+  it("fills the round store from any new socket, which starts with none", () => {
+    applyRound({ phase: "running", label: "Session 1, block 1", remainingMs: 1_000, session: 1, unlocked: [] });
+    const { socket } = wired();
+    expect(roundStore.get()).toBeNull();
+
+    const round = { phase: "paused", label: "Session 1, break 1", remainingMs: 2_000, session: 1, unlocked: [] } as const;
+    socket.listeners("round:state").forEach((listener) => listener({ ...round, unlocked: [] }));
+
+    expect(roundStore.get()).toEqual({ ...round, unlocked: [] });
   });
 });

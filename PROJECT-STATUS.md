@@ -1,12 +1,13 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 12 December 2026. What comes next is in
+Written for anyone joining the project; last updated 14 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
 
 A live stock market simulator for a college techfest: 30 to 50 participants trade six fictional
-companies in an event of about 2 hours 45 minutes. Prices move only from orders: those of
+companies in three one-hour sessions, about 4 hours in all with intermissions, kickoff and wrap-up
+(to be confirmed against the venue booking). Prices move only from orders: those of
 participants and of two disclosed market bots. It runs once, live, so correctness matters more than
 feature count.
 
@@ -24,7 +25,7 @@ feature count.
 | 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
-| 9 | Round orchestration | Not started |
+| 9 | Round orchestration | Audit passed on the second pass, merged |
 | 10 | Hardening and launch | Not started |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
@@ -42,8 +43,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
 
 - One branch per phase. Branch creation, audit status and merging go through a local coordinator
   tool in `.mcp-coordinator/`, which is also not in git. Ask the owner for it.
-- The coding agent writes the code. Gemini (through Antigravity) audits each phase. Nobody audits their
-  own work.
+- One party writes the code and a separate reviewer audits each phase. Nobody audits their own work.
 - The app is deployed, so nothing merges into `main` without the owner's explicit confirmation.
 - Tests come first. Conventional commits.
 - Nothing committed may name or point to the coding tool: no mention in code, comments, commit
@@ -168,9 +168,30 @@ worktree. It is not a numbered phase, is not tracked by the coordinator, and tou
 and the shared UI styles. It has not been merged and nothing merges without the owner's say. Phase 8's
 console and chart sit on the screens it redoes, so merging both needs care: decide the order first.
 
-Gemini's audit passed with two minor notes: a loan borrow or repay does not refresh the organizer's
+The audit passed with two minor notes: a loan borrow or repay does not refresh the organizer's
 Teams table at once (it catches up at the next margin check or event), and `OrganizerView.tsx`
 imports `Card` and `spokenLoading` without using them.
+
+### Phase 9: round orchestration
+
+- The server keeps the clock for three sessions of 60 minutes (18 minute blocks, 3 minute breaks)
+  with 12 minute intermissions and a closing bell, and runs the breaks itself.
+- Session 2 opens rumours and dividends; Session 3 opens loans, short selling and mergers and switches
+  margin trading on. Session 3 breaks prompt for interest; charging stays manual.
+- Round card in the organizer console, `round:*` terminal commands and a participant countdown.
+- The round is saved and comes back paused after a restart.
+- `round:override` and a faster clock exist only with `ROUND_OVERRIDE_ENABLED=true`, which must be
+  unset for the live event.
+
+A compressed run against a local server and the real database covered all three sessions, both
+intermissions, the closing bell and two restarts: 61 of 62 checks passed, and the one failure was the
+check script expecting a label that the ended state does not carry. The console and participant screens
+were looked at at 1440 and 390 px; contrast, names and horizontal overflow showed no faults. Keyboard
+order was not checked, and the console was not run on the deployed server.
+
+The first audit found three faults: the group card and the feed composer did not hold locked actions on
+screen, and an early override did not mention the margin switch. All three were fixed and the second
+audit passed. The new lock lines were covered by tests but not looked at in a browser.
 
 ## Deployment
 
@@ -187,6 +208,9 @@ Because the database is shared:
 - Never run `market:open` while developing: it closes registration and cannot be undone by command.
 - A local server cannot start while Render is running, because Render holds the lock. Suspend
   Render first, and only with the owner's agreement.
+- A Render deploy over a running server times out: the new server waits for the lock before it opens a
+  port, and Render stops the old one only after the port opens. Suspend the service first, then resume
+  it and deploy. Fixing this is planned for Phase 10.
 
 ## Known gaps
 
@@ -195,7 +219,9 @@ Because the database is shared:
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.
+- A round request retried across a server restart can act twice.
+- In a compressed run the on-screen countdown is not scaled.
 - Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
-- Loan interest is charged by hand until round orchestration exists.
+- Loan interest is charged by hand; the round only prompts for it.
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { STARTING_VALUE } from "@trade-rush/shared";
 import { Badge, Button, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useCountUp } from "../../hooks/useCountUp";
@@ -12,6 +13,8 @@ export interface PortfolioHeaderProps {
   cashFree: number | null;
   connected: boolean;
   onLogout: () => void;
+  /** The round countdown, set after the figures. */
+  round?: ReactNode;
 }
 
 export function PortfolioHeader({
@@ -20,6 +23,7 @@ export function PortfolioHeader({
   cashFree,
   connected,
   onLogout,
+  round,
 }: PortfolioHeaderProps) {
   const shown = useCountUp(value);
   // The change is taken from the real value, so it never reads an in-between figure.
@@ -64,6 +68,7 @@ export function PortfolioHeader({
             {cashFree === null ? placeholder : <span data-figure>{formatMoney(cashFree)}</span>}
           </p>
         </div>
+        {round}
       </div>
     </header>
   );

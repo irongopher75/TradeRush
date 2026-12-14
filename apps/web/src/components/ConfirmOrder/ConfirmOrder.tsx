@@ -39,6 +39,8 @@ export interface ConfirmOrderProps {
   connected: boolean;
   /** Your group, as the ticket reads it. Absent counts as trading alone. */
   group?: GroupState;
+  /** As the ticket's. */
+  shortLocked?: string;
   onSubmit: (draft: SubmitOrderPayload) => Promise<OrderResult>;
   onClose: () => void;
 }
@@ -177,6 +179,7 @@ export function ConfirmOrder({
   portfolio,
   connected,
   group,
+  shortLocked,
   onSubmit,
   onClose,
 }: ConfirmOrderProps) {
@@ -209,7 +212,7 @@ export function ConfirmOrder({
   const { shares, total } = quoteOrder(order, offers);
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
-  const short = portfolio ? shortfall(order, total, portfolio, lastPrice) : undefined;
+  const short = portfolio ? shortfall(order, total, portfolio, lastPrice, shortLocked) : undefined;
   const overCap = portfolio ? floatCap(order, portfolio.risk) : undefined;
   const block = !connected
     ? OFFLINE
@@ -218,7 +221,9 @@ export function ConfirmOrder({
   const figures = block === short?.message ? short?.figures : undefined;
   // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.
   const sale =
-    portfolio?.risk.marginOn && lastPrice !== null ? shortSale(order, portfolio, lastPrice) : undefined;
+    !shortLocked && portfolio?.risk.marginOn && lastPrice !== null
+      ? shortSale(order, portfolio, lastPrice)
+      : undefined;
   const verb = VERBS[order.side];
 
   async function send(event: MouseEvent<HTMLButtonElement>) {

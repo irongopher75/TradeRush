@@ -14,6 +14,7 @@ import type {
   SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { applyGroup } from "../store/marketStore";
+import { applyRound, resetRound } from "../store/roundStore";
 import { SERVER_URL } from "./serverUrl";
 
 export type MarketClient = Socket<ServerToClientEvents, ClientToServerEvents>;
@@ -42,6 +43,9 @@ export function createMarketSocket(token: string): MarketClient {
   const socket: MarketClient = io(SERVER_URL, { auth: { token }, autoConnect: false });
   current = socket;
   socket.on("group:state", applyGroup);
+  // Every connection is told the round; one account never sees what the last one was told.
+  resetRound();
+  socket.on("round:state", applyRound);
   // Drops what socket.io held back for a link it had found dead, so it is never sent on the next
   // connection. Runs before socket.io fails the answers still awaited.
   socket.on("disconnect", () => {
@@ -93,7 +97,7 @@ export const splitGroup = (socket: MarketClient, payload: GroupSplitPayload): Pr
 
 const ADMIN_TIMEOUT_MS = 8_000;
 
-type AdminEvent = Extract<keyof ClientToServerEvents, `admin:${string}`>;
+type AdminEvent = Extract<keyof ClientToServerEvents, `admin:${string}` | `round:${string}`>;
 type AdminPayload<E extends AdminEvent> = Omit<Parameters<ClientToServerEvents[E]>[0], "requestId">;
 
 /**

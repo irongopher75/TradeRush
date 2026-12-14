@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, OrganizerState } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, type Company, type OrganizerState } from "@trade-rush/shared";
 import { useOrganizer } from "../../hooks/useOrganizer";
 import { ApiError, apiClient } from "../../lib/apiClient";
 import { sessionStore } from "../../store/sessionStore";
@@ -17,6 +17,7 @@ const state: OrganizerState = {
   onBreak: false,
   marginOn: true,
   botsOn: true,
+  round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
     { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true },
@@ -110,5 +111,45 @@ describe("OrganizerView", () => {
     await userEvent.click(screen.getByRole("button", { name: "Log out" }));
 
     expect(sessionStore.get()).toBeNull();
+  });
+});
+
+describe("OrganizerView round", () => {
+  it("shows the Round card, whose interest prompt moves focus to the Interest panel", async () => {
+    show({
+      state: {
+        ...state,
+        round: {
+          phase: "running",
+          stepIndex: 1,
+          step: { kind: "break", session: 3, block: 1, label: "Session 3, break 1", durationMs: 180_000 },
+          next: null,
+          remainingMs: 180_000,
+          session: 3,
+          unlocked: [],
+          interestDue: true,
+          overrideAllowed: false,
+        },
+      },
+    });
+
+    expect(screen.getByRole("region", { name: "Round" })).toHaveTextContent("Session 3, break 1");
+    await userEvent.click(screen.getByRole("button", { name: "Go to Interest" }));
+
+    expect(screen.getByRole("group", { name: "Interest panel" })).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("after the closing bell, says the market has closed instead of inviting merges", () => {
+    show({
+      state: {
+        ...state,
+        onBreak: true,
+        round: { ...state.round!, phase: "ended" },
+      },
+    });
+
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
+    expect(screen.getByText(CLOSED_MESSAGE, { selector: "strong" })).toBeInTheDocument();
   });
 });

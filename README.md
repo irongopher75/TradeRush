@@ -43,6 +43,60 @@ For a forgotten PIN:
 pnpm --filter @trade-rush/server team:reset-pin "<team name>" <new 6-digit PIN>
 ```
 
+### Running the round
+
+The server keeps the event clock. Open the market first, then start the round once, at the start of
+Session 1. From then on the clock runs the breaks, unlocks features and announces each step in the
+feed. Sessions are labelled only "Session 1", "Session 2" and "Session 3".
+
+| Part | Length | What happens |
+| --- | --- | --- |
+| Session 1 | 60 min | Trading and news. The market bots are switched on |
+| Intermission | 12 min | Market on a break |
+| Session 2 | 60 min | Rumours and dividends open |
+| Intermission | 12 min | Market on a break |
+| Session 3 | 60 min | Loans, short selling and mergers open; margin trading is switched on |
+| Closing bell | | The market goes on a break for good |
+
+Each session is three 18 minute blocks with a 3 minute break after the first and the second, so the
+clock runs for 3 hours 24 minutes before any pause or extension.
+
+- A locked feature is refused with its own message, for example "Loans are not available until
+  Session 3." Plain news, circuit breakers and the bots are never locked. Before the round starts
+  nothing is locked, so a market run without the round behaves as described elsewhere in this file.
+- Pausing stops the clock only. The market stays as it is: trading carries on in a block. Resuming
+  sets the break to match the current step.
+- Skipping moves to the next step and applies it at once, also while paused.
+- Extending lengthens the current step, by at most 15 minutes past its scheduled end in all.
+- At each of the two breaks in Session 3 the console shows "Interest due". Preview it and charge it
+  from the Interest panel. The server never charges interest on its own.
+- After the closing bell every order is refused with "The market has closed.", the break cannot be
+  ended and teams cannot merge. Cancels, loans, repayments and splits still work.
+
+The console's **Round** card shows the session, the step, the time left and what comes next, with
+**Start round**, **Pause round**, **Resume round**, **Skip step**, **Extend step** (whole minutes)
+and **Close market**. Skip step needs `SKIP` typed and Close market needs `CLOSE`; the others ask for
+a confirmation. Participants see the step and a countdown in the page header.
+
+The same controls from a terminal:
+
+```bash
+pnpm --filter @trade-rush/server round:start
+pnpm --filter @trade-rush/server round:pause
+pnpm --filter @trade-rush/server round:resume
+pnpm --filter @trade-rush/server round:skip              # type SKIP
+pnpm --filter @trade-rush/server round:extend 5          # minutes
+pnpm --filter @trade-rush/server round:close             # type CLOSE
+pnpm --filter @trade-rush/server round:override loans on # type OVERRIDE; also: off
+```
+
+**Override (dry runs only).** `round:override` opens one feature (`rumours`, `dividends`, `loans`,
+`shorting` or `mergers`) ahead of its session, until the next session starts. `off` takes back only
+an override, never what the session has opened. Loans and short sales also need margin trading on.
+It works only on a server started with `ROUND_OVERRIDE_ENABLED=true`; only then does the console show
+the override buttons, and only then is `ROUND_TIME_SCALE` honoured (for example `60` runs a minute of
+the schedule each second). **`ROUND_OVERRIDE_ENABLED` must be unset before the live event.**
+
 ### Organizer accounts
 
 Organizers log in with a name and a passphrase of at least 12 characters, not a team PIN. An
@@ -71,6 +125,7 @@ pnpm --filter @trade-rush/server dividend:pay <SYM> <amount per share>
   `ORGANIZER_PASSPHRASE` to skip the prompts. Never put the passphrase in a shared shell history.
 - Headlines run to 140 characters and bodies to 500, as plain text. News and rumours work at any
   time, even before the market opens. Rumours are shown as unconfirmed and never move a price.
+  Once the round has started, rumours and dividends are refused until Session 2.
 - A dividend pays the amount per share, in whole paise and no more than the company's last price,
   to every holder, counting shares held in open sell orders. It is refused until trading has
   opened, and shows holders and the total first. It cannot be undone.
@@ -95,14 +150,16 @@ pnpm --filter @trade-rush/server bank:interest
 ```
 
 - `margin:set` is one switch for loans and short sales, and it starts off. Off refuses new loans and
-  short sales; repaying, buying back shorts, margin calls and interest still work.
+  short sales; repaying, buying back shorts, margin calls and interest still work. The round switches
+  it on when Session 3 begins.
 - `market:halt <SYM|all> [minutes]` takes 1 to 180 minutes; without minutes the halt lasts until
   `market:resume`. A halted company refuses new orders and still allows cancels. A manual halt
   replaces any halt already running, and `market:resume` ends automatic halts too.
-- `bots:set off` cancels the bots' resting orders and they stop trading. The bots start on.
+- `bots:set off` cancels the bots' resting orders and they stop trading. The bots start on, and
+  `round:start` switches them on again if they were off.
 - `bank:interest` charges 2% of every debt, adding it to the debt and leaving cash alone. It shows
-  the number of debtors and the total first, and asks you to type `INTEREST`. Interest is not
-  automatic until Phase 9.
+  the number of debtors and the total first, and asks you to type `INTEREST`. Interest is never
+  charged automatically; the round only prompts for it.
 - The margin and bot switches are kept across a restart.
 - If a tool says the change or the interest could not be confirmed, check the market or the debts
   before running it again: a new run is a new request.
@@ -140,8 +197,9 @@ event.
 
 ### Breaks, groups and the company cap
 
-Teams may merge into a trading group, but only during a break. The organizer opens and closes a
-break; the tools use the same server address and organizer login as the others.
+Teams may merge into a trading group, but only during a break, and once the round has started only
+from Session 3. The round opens and closes its own breaks; the organizer can also do it by hand, with
+the same server address and organizer login as the other tools.
 
 ```bash
 pnpm --filter @trade-rush/server break:start
@@ -173,6 +231,7 @@ pnpm --filter @trade-rush/server team:split "Team name"
 Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
 console is one page for one operator:
 
+- **Round:** the event clock and its controls (see "Running the round").
 - **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), start and end
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
@@ -206,6 +265,9 @@ everyone:
   keeps them as they are and never creates them again. If creating them fails, the server logs it
   and tries again every 5 seconds.
 - Halts are memory only: a restart resumes trading.
+- Unset `ROUND_OVERRIDE_ENABLED` and `ROUND_TIME_SCALE` on the server, restart it, and check that the
+  console shows no override buttons.
+- After a restart the round comes back paused. Check the Round card and press **Resume round**.
 - Logins last 4 hours. Anyone who registered earlier than that has to log in again.
 - Run the server in the same region as the database. Orders are confirmed at once and saved just
   after, in order. No order is refused for waiting.
@@ -217,7 +279,7 @@ everyone:
 - The bots need an always-on server: a sleeping free instance stops margin calls and bots.
 - Run **exactly one** server instance. A server takes a database lock as it starts and holds it
   until it exits; a second one waits, logging "Another server holds the database", until the first
-  has stopped. So deploys must not overlap (Render: no health check path; Railway: overlap 0 seconds; Fly: one
+  has stopped. So deploys must not overlap (Render: suspend, then resume and deploy; Railway: overlap 0 seconds; Fly: one
   machine, no bluegreen), and no health check may require the new server to answer before the old one stops,
   or the deploy will wait on itself. If a server finds another one has taken the lock from it, it
   exits at once.
@@ -236,6 +298,8 @@ open. Teams, holdings and trades are kept.
 | server | `DATABASE_URL` | Postgres connection string (used from Phase 3) |
 | server | `DIRECT_URL` | Connection Prisma migrations use; same value as `DATABASE_URL` (Session pooler on Render) |
 | server | `JWT_SECRET` | Signs login tokens. Required; production refuses the example value |
+| server | `ROUND_OVERRIDE_ENABLED` | `true` or `false`, default `false`. Allows `round:override` and a faster clock, for dry runs. Must be unset for the live event |
+| server | `ROUND_TIME_SCALE` | Schedule seconds per real second, default `1`. Ignored unless `ROUND_OVERRIDE_ENABLED=true` |
 | web | `VITE_SERVER_URL` | Server origin the client connects to |
 
 Each app's `.env.example` is the source of truth; copy it to `.env` and fill in real values. `.env*` is gitignored except the examples.
@@ -275,9 +339,9 @@ Check it at `https://<service>.onrender.com/health`.
 - **Free plan is for testing only.** It sleeps after about 15 minutes idle, which drops every live
   connection, and orders still waiting to be saved at that moment can be lost. Use a paid always-on
   instance for the dry run and the event.
-- **Deploys must not overlap.** The server waits for the old one to stop before it listens. A health
-  check path makes Render start the new server first, so the deploy would wait on itself. Test a
-  redeploy before the event.
+- **Deploys must not overlap.** The server waits for the old one to stop before it opens its port,
+  and Render stops the old one only after the new port opens, so a deploy over a running server times
+  out even with no health check path. Suspend the service, then resume it and deploy.
 - **Stop delay.** The old server needs up to 20 seconds to save its last orders, so the host must
   not kill it sooner than 25.
 

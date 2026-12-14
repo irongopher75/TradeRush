@@ -20,6 +20,7 @@ const closed: OrganizerState = {
   onBreak: false,
   marginOn: false,
   botsOn: true,
+  round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [],
   groups: [],
@@ -259,5 +260,44 @@ describe("MarketControls", () => {
       "Not confirmed. This could not be confirmed, check the state",
     );
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("MarketControls after the closing bell", () => {
+  const ended: OrganizerState = {
+    ...open,
+    onBreak: true,
+    round: {
+      phase: "ended",
+      stepIndex: 0,
+      step: null,
+      next: null,
+      remainingMs: 0,
+      session: 3,
+      unlocked: [],
+      interestDue: false,
+      overrideAllowed: false,
+    },
+  };
+
+  it("holds the break control and says the market has closed", async () => {
+    const { send } = setup({ state: ended });
+
+    expect(held(button("End break"))).toBe(true);
+    expect(button("End break")).toHaveAccessibleDescription("The market has closed.");
+    await userEvent.click(button("End break"));
+    expect(screen.queryByRole("group", { name: "Confirm break" })).not.toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("holds a question already open when the bell rings", async () => {
+    const { send, rerender } = setup({ state: { ...open, onBreak: true } });
+
+    await userEvent.click(button("End break"));
+    rerender({ state: ended });
+    await userEvent.click(button("End break"));
+
+    expect(held(button("End break"))).toBe(true);
+    expect(send).not.toHaveBeenCalled();
   });
 });

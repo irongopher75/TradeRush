@@ -19,10 +19,25 @@ function jwtSecret(): string {
   return value;
 }
 
+function flag(name: string): boolean {
+  const value = process.env[name] ?? "false";
+  if (value !== "true" && value !== "false") throw new Error(`${name} must be "true" or "false", not "${value}".`);
+  return value === "true";
+}
+
+function positive(name: string, fallback: number): number {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isFinite(value) || value <= 0) throw new Error(`${name} must be a number above 0.`);
+  return value;
+}
+
 export const env = {
   nodeEnv: required("NODE_ENV", "development"),
   port: Number(required("PORT", "4000")),
   corsOrigin: required("CORS_ORIGIN", "http://localhost:5173"),
   databaseUrl: process.env.DATABASE_URL,
   jwtSecret: jwtSecret(),
+  /** Lets an organizer open a feature early and run the clock faster. Never on for the live event. */
+  roundOverrideEnabled: flag("ROUND_OVERRIDE_ENABLED"),
+  roundTimeScale: positive("ROUND_TIME_SCALE", 1),
 };

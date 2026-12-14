@@ -4,7 +4,7 @@ import type { GroupService } from "../services/groupService.js";
 import type { MarginCallService } from "../services/marginCallService.js";
 import type { OrderService, SubmitOrderResult } from "../services/orderService.js";
 import type { Order, Trade } from "../domain/engine/types.js";
-import type { FeedItem, MarginCallNotice } from "@trade-rush/shared";
+import type { FeedItem, MarginCallNotice, RoundBroadcast, RoundState } from "@trade-rush/shared";
 
 export function broadcastBookUpdate(io: MarketServer, orders: OrderService, stockId: string): void {
   io.to(stockRoom(stockId)).emit("book:update", orders.snapshot(stockId));
@@ -110,4 +110,13 @@ export function broadcastDividend(
     io.to(entityRoom(entityId)).emit("dividend:received", { itemId, stockId, amount });
     io.to(entityRoom(entityId)).emit("portfolio:update", orders.portfolio(entityId));
   }
+}
+
+/** What every socket may know of the round: no interest prompt, no override switch. */
+export function roundBroadcast({ phase, step, remainingMs, session, unlocked }: RoundState): RoundBroadcast {
+  return { phase, label: step?.label ?? "", remainingMs, session, unlocked };
+}
+
+export function broadcastRound(io: MarketServer, state: RoundState): void {
+  io.emit("round:state", roundBroadcast(state));
 }

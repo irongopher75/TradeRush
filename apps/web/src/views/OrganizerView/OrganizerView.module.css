@@ -68,6 +68,12 @@
   gap: var(--space-2);
 }
 
+.interest:focus-visible {
+  border-radius: var(--radius-panel);
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
+
 .note {
   margin: 0;
   color: var(--text-muted);

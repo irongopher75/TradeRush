@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BREAK_MESSAGE, captainOnlyMessage, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
+import { BREAK_MESSAGE, captainOnlyMessage, CLOSED_MESSAGE, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
 import type { GroupPayload, Team } from "../db/repositories/groupRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
@@ -14,6 +14,7 @@ import type { EntityService } from "./entityService.js";
 import type { FeedService } from "./feedService.js";
 import type { OrderService } from "./orderService.js";
 import type { RequestMemory } from "./requestMemory.js";
+import type { RoundGates } from "./roundService.js";
 import type { WriteQueue } from "./writeQueue.js";
 
 /** What a merge, split, invitation or answer did. `affected`: own ledger ids of every team whose group state changed. */
@@ -79,6 +80,10 @@ export class GroupService {
       /** A team not loaded at boot (registered since), looked up by team code. */
       findTeam?: (teamCode: string) => Promise<Team | null>;
       now?: () => number;
+      /** True once the round has ended: the market stays on a break for good. */
+      isClosed?: () => boolean;
+      /** The round's locks; absent means nothing is locked. */
+      gates?: RoundGates;
     },
   ) {}
 
@@ -101,17 +106,37 @@ export class GroupService {
     return this.deps.requests.once("break", payload, (requestId) => {
       const { on } = payload as Record<string, unknown>;
       if (typeof on !== "boolean") throw new FeedRejected("Say whether the market break starts or ends.");
+      this.assertNotClosed(on);
       if (on && !this.deps.isTradingOpen()) throw new FeedRejected("A break needs an open market.");
       if (on === this.breakOn) throw new FeedRejected(on ? "The market is already on a break." : "The market is not on a break.");
-      this.breakOn = on;
-      if (!on) this.invites.clear();
-      const postedAt = this.now();
-      this.deps.writes.push({ feed: { item: { id: randomUUID(), type: "break", postedAt, details: { on } }, credits: [], answer: { requestId } } });
-      const item = this.deps.feed.announce(
-        on ? "The market is on a break. New orders are refused until it ends; teams may merge." : "The break is over. Trading resumes.",
-      );
+      const item = this.commitBreak(on, requestId);
       return { done: on ? "The market is on a break." : "The break has ended.", item };
     });
+  }
+
+  /**
+   * The round clock's switch, saved and announced exactly as the organizer's is (but with no request
+   * to answer). Already in that state: nothing happens. Ending a break after the closing bell throws FeedRejected.
+   * Returns the announcement to send to every screen, or nothing when the state did not change.
+   */
+  applyBreak(on: boolean): FeedItem | undefined {
+    this.assertNotClosed(on);
+    if (on !== this.breakOn) return this.commitBreak(on);
+  }
+
+  private commitBreak(on: boolean, requestId?: string): FeedItem {
+    this.breakOn = on;
+    if (!on) this.invites.clear();
+    const postedAt = this.now();
+    const item = { id: randomUUID(), type: "break" as const, postedAt, details: { on } };
+    this.deps.writes.push({ feed: { item, credits: [], ...(requestId === undefined ? {} : { answer: { requestId } }) } });
+    return this.deps.feed.announce(
+      on ? "The market is on a break. New orders are refused until it ends; teams may merge." : "The break is over. Trading resumes.",
+    );
+  }
+
+  private assertNotClosed(on: boolean): void {
+    if (!on && this.deps.isClosed?.()) throw new FeedRejected(CLOSED_MESSAGE);
   }
 
   /** At boot: the payload of the latest break row; none means no break. */
@@ -202,9 +227,12 @@ export class GroupService {
    * OrderRejected. Affects the invited side.
    */
   async invite(ownId: string, teamName: unknown): Promise<GroupOutcome> {
+    this.assertInvitationsOpen();
+    this.deps.gates?.check("mergers");
     this.assertBreak("merge");
     const team = await this.findTeam(teamName);
-    // Checked after the lookup, as the break or the groups may have changed meanwhile.
+    // Checked after the lookup, as the bell, the break or the groups may have changed meanwhile.
+    this.assertInvitationsOpen();
     this.assertBreak("merge");
     this.assertCaptain(ownId);
     if (!team) throw new OrderRejected(`There is no team called “${typeof teamName === "string" ? teamName.trim() : ""}”.`);
@@ -226,6 +254,10 @@ export class GroupService {
    * OrderRejected. Declining affects the invited side; a merge, both.
    */
   respond(ownId: string, inviteId: unknown, accept: unknown): GroupOutcome {
+    if (accept === true) {
+      this.assertInvitationsOpen();
+      this.deps.gates?.check("mergers");
+    }
     this.assertBreak("merge");
     this.assertCaptain(ownId);
     const invite = typeof inviteId === "string" ? this.invites.get(inviteId) : undefined;
@@ -363,6 +395,11 @@ export class GroupService {
         throw new OrderRejected(`${who} is worth nothing or less and cannot merge.`);
       }
     }
+  }
+
+  /** The closing bell leaves a break that never ends, so it must not open a new round of mergers. */
+  private assertInvitationsOpen(): void {
+    if (this.deps.isClosed?.()) throw new OrderRejected(CLOSED_MESSAGE);
   }
 
   private assertBreak(action: "merge" | "split"): void {

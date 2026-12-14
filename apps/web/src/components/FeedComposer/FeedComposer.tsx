@@ -24,6 +24,8 @@ export interface FeedComposerProps {
   connected: boolean;
   onRetry: () => void;
   send: OrganizerSend;
+  /** Why a kind of post is locked in this session. News is never locked. */
+  locks?: Partial<Record<Kind, string>>;
 }
 
 type Kind = Exclude<FeedType, "market">;
@@ -58,7 +60,7 @@ export function postProblem(headline: string, body: string): string | undefined 
 const NAMES: Record<Kind, string> = { news: "News", rumour: "Rumour", dividend: "Dividend" };
 
 /** News, rumours and dividends. A post is shown before it is sent; a dividend is previewed, then paid behind its symbol. */
-export function FeedComposer({ companies, error, connected, onRetry, send }: FeedComposerProps) {
+export function FeedComposer({ companies, error, connected, onRetry, send, locks }: FeedComposerProps) {
   const [kind, setKind] = useState<Kind>("news");
   const [stockId, setStockId] = useState<string | null>(null);
   const [headline, setHeadline] = useState("");
@@ -101,6 +103,7 @@ export function FeedComposer({ companies, error, connected, onRetry, send }: Fee
   const offline = connected ? undefined : OFFLINE;
   const reason =
     offline ??
+    locks?.[kind] ??
     (kind === "dividend"
       ? !company
         ? NO_COMPANY

@@ -7,7 +7,7 @@ import { applyOrganizerState, organizerStore, resetOrganizer, setConnection } fr
 import { useStore } from "../store/createStore";
 import { logout, sessionStore } from "../store/sessionStore";
 
-type AdminEvent = Extract<keyof ClientToServerEvents, `admin:${string}`>;
+type AdminEvent = Extract<keyof ClientToServerEvents, `admin:${string}` | `round:${string}`>;
 type Payload<E extends AdminEvent> = Omit<Parameters<ClientToServerEvents[E]>[0], "requestId">;
 
 /**

@@ -89,28 +89,30 @@ export function shortSale(
 /**
  * The shortfall of an order, if it has one. The server counts cash and shares already promised to
  * open orders as spent, and so does this. A sell past the free holding is a short sale while
- * margin trading is on, judged at `price`, the last price (null while it loads).
+ * margin trading is on, judged at `price`, the last price (null while it loads). While the round keeps
+ * short selling locked, `shortLocked` is the server's refusal, given whatever the margin switch says.
  */
 export function shortfall(
   order: SubmitOrderPayload,
   total: number,
   portfolio: PortfolioSnapshot,
   price: number | null,
+  shortLocked?: string,
 ): Shortfall | undefined {
   if (order.side === "sell") {
     const free = portfolio.availableHoldings[order.stockId] ?? 0;
     if (order.quantity <= free) return undefined;
+    const held =
+      free > 0
+        ? `You can sell up to ${countShares(free)}.`
+        : "You have no shares of this company free to sell.";
+    if (shortLocked) return { message: shortLocked, figures: held };
     if (portfolio.risk.marginOn) {
       if (price === null) return { message: "Loading the price." };
       const { allowanceLeft } = shortSale(order, portfolio, price)!;
       return allowanceLeft < 0 ? { message: shortLimitMessage(portfolio.risk.shortAllowance) } : undefined;
     }
-    return {
-      message:
-        free > 0
-          ? `You can sell up to ${countShares(free)}.`
-          : "You have no shares of this company free to sell.",
-    };
+    return { message: held };
   }
   if (total <= portfolio.availableCash) return undefined;
   const needed = formatMoney(total);

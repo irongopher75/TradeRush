@@ -11,11 +11,13 @@ import type { MarginCallService } from "../services/marginCallService.js";
 import type { MarketService } from "../services/marketService.js";
 import type { OrderService } from "../services/orderService.js";
 import type { OrganizerStateService } from "../services/organizerStateService.js";
+import type { RoundService } from "../services/roundService.js";
 import {
   broadcastCancelled,
   broadcastExecuted,
   broadcastFeedItem,
   broadcastMarginCall,
+  roundBroadcast,
   sendLedger,
 } from "../realtime/broadcast.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
@@ -41,6 +43,8 @@ export interface WsDeps {
   market: Pick<MarketService, "isOpen"> & Partial<Pick<MarketService, "openRequest">>;
   /** The organizer console's state: sent on connect, and refreshed after every change. */
   organizer?: Pick<OrganizerStateService, "snapshot" | "markDirty">;
+  /** The event clock: its state is sent to every socket on connect; absent where a test does not use it. */
+  round?: RoundService;
   corsOrigin: string;
 }
 
@@ -101,6 +105,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
 
   io.on("connection", (socket) => {
     const { role, entityId } = socket.data;
+    // Everyone, organizers included: it carries nothing of the organizer's detail.
+    if (deps.round) socket.emit("round:state", roundBroadcast(deps.round.state()));
     if (role === "admin") {
       socket.join(roleRoom(role));
       socket.emit("market:status", { tradingOpen: deps.market.isOpen });

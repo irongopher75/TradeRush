@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { CLOSED_MESSAGE } from "@trade-rush/shared";
 import { BORROW_CLOSED, INTEREST_RATE, LOAN_LIMIT, SHORT_LIMIT } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
@@ -26,7 +27,7 @@ function recorder() {
 
 const PRICE = 100;
 
-function setup(options: { resting?: Order[]; bots?: string[]; inCall?: string[] } = {}) {
+function setup(options: { resting?: Order[]; bots?: string[]; inCall?: string[]; isClosed?: () => boolean } = {}) {
   const { writes, pushed } = recorder();
   const entities = new EntityService();
   const resting = options.resting ?? [];
@@ -38,6 +39,7 @@ function setup(options: { resting?: Order[]; bots?: string[]; inCall?: string[] 
     isBot: (id) => (options.bots ?? []).includes(id),
     inCall: (id) => (options.inCall ?? []).includes(id),
     requests: new RequestMemory(),
+    isClosed: options.isClosed,
   });
   return { bank, entities, pushed, resting };
 }
@@ -503,5 +505,35 @@ describe("BankService writes saved", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(restarted.get(id)).toMatchObject({ cash: 1500, debt: 500 });
     await writes.flush();
     expect(recorded).toHaveLength(2);
+  });
+});
+
+describe("BankService after the closing bell", () => {
+  it("refuses a loan and a repayment, changing and saving nothing", () => {
+    let closed = false;
+    const { bank, entities, pushed } = setup({ isClosed: () => closed });
+    entities.hydrate(entity({ debt: 500 }));
+    bank.setMarginOn(true);
+    closed = true;
+
+    expect(() => bank.borrow("team", { requestId: "b1", amount: 100 })).toThrow(new OrderRejected(CLOSED_MESSAGE));
+    expect(() => bank.repay("team", { requestId: "r1", amount: 100 })).toThrow(new OrderRejected(CLOSED_MESSAGE));
+    expect(entities.get("team")).toMatchObject({ cash: 1000, debt: 500 });
+    expect(pushed).toEqual([]);
+  });
+
+  it("still answers a repeat of a request that succeeded before the bell", () => {
+    let closed = false;
+    const { bank, entities, pushed } = setup({ isClosed: () => closed });
+    entities.hydrate(entity());
+    bank.setMarginOn(true);
+    expect(bank.borrow("team", { requestId: "b1", amount: 300 })).toEqual({ amount: 300, fresh: true });
+    expect(bank.repay("team", { requestId: "r1", amount: 100 })).toEqual({ amount: 100, fresh: true });
+    closed = true;
+
+    expect(bank.borrow("team", { requestId: "b1", amount: 300 })).toEqual({ amount: 300, fresh: false });
+    expect(bank.repay("team", { requestId: "r1", amount: 100 })).toEqual({ amount: 100, fresh: false });
+    expect(entities.get("team")).toMatchObject({ cash: 1200, debt: 200 });
+    expect(pushed).toHaveLength(2);
   });
 });

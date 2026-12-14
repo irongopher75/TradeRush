@@ -23,6 +23,7 @@ import {
   patchMarket,
   resetMarket,
 } from "../store/marketStore";
+import { resetRound } from "../store/roundStore";
 import { logout } from "../store/sessionStore";
 
 /**
@@ -101,6 +102,7 @@ export function useSocket(token: string) {
       socket.disconnect();
       resetMarket();
       resetFeed();
+      resetRound();
     };
   }, [token]);
 

@@ -16,6 +16,15 @@ import {
   type InterestPayload,
   type MarginSwitchPayload,
   type PostFeedPayload,
+  type FeatureKey,
+  type RoundClosePayload,
+  type RoundExtendPayload,
+  type RoundOverridePayload,
+  type RoundSkipPayload,
+  type RoundStartPayload,
+  CLOSE_WORD,
+  OVERRIDE_WORD,
+  SKIP_WORD,
   type Session,
 } from "@trade-rush/shared";
 import { ask, confirm } from "./prompt.js";
@@ -29,7 +38,14 @@ type OrganizerEvent =
   | "admin:interest"
   | "admin:bots"
   | "admin:break"
-  | "admin:split";
+  | "admin:split"
+  | "round:start"
+  | "round:pause"
+  | "round:resume"
+  | "round:skip"
+  | "round:extend"
+  | "round:override"
+  | "round:close";
 type OrganizerPayload =
   | PostFeedPayload
   | DividendPayload
@@ -38,7 +54,12 @@ type OrganizerPayload =
   | InterestPayload
   | BotsPayload
   | BreakPayload
-  | AdminSplitPayload;
+  | AdminSplitPayload
+  | RoundStartPayload
+  | RoundSkipPayload
+  | RoundExtendPayload
+  | RoundOverridePayload
+  | RoundClosePayload;
 
 const ACK_TIMEOUT_MS = 15_000;
 const RETRY_DELAY_MS = 2_000;
@@ -301,4 +322,71 @@ export async function chargeInterest(args: string[]): Promise<void> {
   if ((await ask("Type INTEREST to charge: ")).trim() !== "INTEREST") throw new Error("Not sent.");
   const result = await send(url, token, "admin:interest", payload);
   report(result, result.ok && "done" in result ? result.done : "");
+}
+
+/** round:start, round:pause and round:resume: no arguments. */
+export async function roundControl(action: "start" | "pause" | "resume", args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error(`Usage: pnpm round:${action}`);
+  const { url, token } = await authenticate();
+  const shown = {
+    start: "Start the round: Session 1, block 1 begins and the market bots come on. The market must be open.",
+    pause: "Pause the round: the clock stops with its time kept. The market stays as it is.",
+    resume: "Resume the round: the clock continues from the time left.",
+  }[action];
+  await confirmAndSend(url, token, `round:${action}`, { requestId: randomUUID() }, shown);
+}
+
+/** As `confirmAndSend`, for the steps that cannot be taken back: typing the word is the confirmation. */
+async function typeAndSend(
+  url: string,
+  token: string,
+  event: OrganizerEvent,
+  payload: RoundSkipPayload | RoundOverridePayload | RoundClosePayload,
+  shown: string,
+): Promise<void> {
+  console.log(shown);
+  if ((await ask(`Type ${payload.word} to confirm: `)).trim() !== payload.word) throw new Error("Not sent.");
+  const result = await send(url, token, event, payload);
+  report(result, result.ok && "done" in result ? result.done : "");
+}
+
+/** round:skip: no arguments. Typing SKIP is the confirmation. */
+export async function skipStep(args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error("Usage: pnpm round:skip");
+  const { url, token } = await authenticate();
+  const payload: RoundSkipPayload = { requestId: randomUUID(), word: SKIP_WORD };
+  await typeAndSend(url, token, "round:skip", payload, "Skip to the next step now. Its effects (breaks, unlocks, margin) happen at once.");
+}
+
+/** round:extend: `<minutes>`. */
+export async function extendStep(args: string[]): Promise<void> {
+  const [text, ...extra] = args;
+  const minutes = Number(text);
+  if (!text || extra.length > 0 || !Number.isFinite(minutes) || minutes <= 0) throw new Error("Usage: pnpm round:extend <minutes>");
+  const { url, token } = await authenticate();
+  const payload: RoundExtendPayload = { requestId: randomUUID(), minutes };
+  await confirmAndSend(url, token, "round:extend", payload, `Add ${minutes} minute${minutes === 1 ? "" : "s"} to the current step.`);
+}
+
+/** round:close: no arguments. Typing CLOSE is the confirmation, as the bell cannot be undone. */
+export async function closeRound(args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error("Usage: pnpm round:close");
+  const { url, token } = await authenticate();
+  const payload: RoundClosePayload = { requestId: randomUUID(), word: CLOSE_WORD };
+  await typeAndSend(url, token, "round:close", payload, "Ring the closing bell now: the market goes on a break for good and cannot be reopened.");
+}
+
+const FEATURES: FeatureKey[] = ["rumours", "dividends", "loans", "shorting", "mergers"];
+
+/** round:override: `<feature> on|off`. Needs the server's ROUND_OVERRIDE_ENABLED switch; typing OVERRIDE is the confirmation. */
+export async function overrideFeature(args: string[]): Promise<void> {
+  const [feature, word, ...extra] = args;
+  if (!FEATURES.includes(feature as FeatureKey) || (word !== "on" && word !== "off") || extra.length > 0) {
+    throw new Error(`Usage: pnpm round:override <${FEATURES.join("|")}> on|off`);
+  }
+  const { url, token } = await authenticate();
+  const on = word === "on";
+  const payload: RoundOverridePayload = { requestId: randomUUID(), feature: feature as FeatureKey, on, word: OVERRIDE_WORD };
+  const shown = `Override: ${feature} ${on ? "opened ahead of its session" : "back to its session"} until the next session starts.`;
+  await typeAndSend(url, token, "round:override", payload, shown);
 }

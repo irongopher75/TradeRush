@@ -1,8 +1,9 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, FeedItem, GroupState, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, type Company, FeedItem, GroupState, Order, PortfolioSnapshot, Session } from "@trade-rush/shared";
 import { useSocket } from "../../hooks/useSocket";
+import { applyRound, resetRound } from "../../store/roundStore";
 import { addItem, feedStore, resetFeed, setRecent } from "../../store/feedStore";
 import { stubIntersection } from "../../test/intersection";
 import {
@@ -742,5 +743,45 @@ describe("ParticipantView", () => {
       expect(heading("News")).toHaveFocus();
       expect(page()).toHaveAttribute("data-detail", "false");
     });
+  });
+});
+
+describe("ParticipantView round", () => {
+  beforeEach(() => {
+    resetMarket();
+    resetFeed();
+    resetRound();
+    vi.mocked(useSocket).mockReturnValue(actions);
+  });
+
+  it("counts down the round in the header and passes the locks to the bank and the ticket", async () => {
+    setup();
+    const header = screen.getByRole("banner");
+    expect(header).not.toHaveTextContent("Session");
+
+    act(() =>
+      applyRound({ phase: "running", label: "Session 1, block 1", remainingMs: 65_000, session: 1, unlocked: [] }),
+    );
+    expect(header).toHaveTextContent("Session 1, block 1");
+    expect(header).toHaveTextContent("1:05");
+    expect(screen.getByText("Loans are not available until Session 3.")).toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Sell" }));
+    await userEvent.type(screen.getByLabelText("Shares"), "21");
+    await userEvent.type(screen.getByLabelText("Price per share (₹)"), "200");
+    expect(screen.getByRole("alert")).toHaveTextContent("Short selling is not available until Session 3.");
+  });
+
+  it("after the closing bell, says the market has closed and stops inviting merges", () => {
+    setup();
+
+    act(() => {
+      applyGroup({ captain: null, isCaptain: false, members: [], invites: [], onBreak: true } as unknown as GroupState);
+      applyRound({ phase: "ended", label: "Closing bell", remainingMs: 0, session: 3, unlocked: [] });
+    });
+
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status").some((node) => node.textContent?.startsWith(CLOSED_MESSAGE))).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Bank" })).getByText(CLOSED_MESSAGE)).toBeVisible();
   });
 });
