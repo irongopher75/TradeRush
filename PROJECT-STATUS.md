@@ -36,6 +36,7 @@ short sale, and a negative "Shares free"). All three are fixed and the second au
    git**, so a clone does not include it. Ask the project owner for a copy.
 2. `README.md`: local setup, organizer commands, game rules and deployment.
 3. `CHANGELOG.md`: one paragraph per phase.
+4. [architecture.md](architecture.md): how the system is built.
 
 ## How we work
 
