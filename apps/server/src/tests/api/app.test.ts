@@ -95,6 +95,21 @@ describe("HTTP API", () => {
     }
   });
 
+  it("locks a team's login after 5 wrong PINs, for that team only, and says so with 429", async () => {
+    const login = (teamName: string) => post("/api/auth/login", JSON.stringify({ teamName, pin: "123456" }));
+    for (let i = 0; i < 5; i++) await expect(login("wrong")).resolves.toMatchObject({ status: 401 });
+    const locked = await login("Wrong");
+    expect(locked).toMatchObject({ status: 429, body: { error: "Too many wrong attempts. Wait a minute and try again." } });
+    expect(locked.headers.get("retry-after")).toBe("60");
+    await expect(login("Team")).resolves.toMatchObject({ status: 200 });
+  });
+
+  it("locks the organizer login by address after 5 wrong passphrases", async () => {
+    const login = (name: string) => post("/api/auth/organizer", JSON.stringify({ name, passphrase: "x".repeat(12) }));
+    for (let i = 0; i < 4; i++) await expect(login("wrong")).resolves.toMatchObject({ status: 401 });
+    await expect(login("Org")).resolves.toMatchObject({ status: 429 });
+  });
+
   it("maps each refusal to its status and message", async () => {
     for (const teamName of ["taken", "closed", "unseeded", "wrong"]) {
       const { status, message } = fail[teamName] as AuthError;

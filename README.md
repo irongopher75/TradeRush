@@ -203,6 +203,13 @@ A team may place at most 5 orders in any 2 seconds (`ORDER_RATE_MAX`, `ORDER_RAT
 A team has one live connection: logging in again takes over, and the older connection is told
 `session:replaced`, closed, and does not reconnect.
 
+### Login lockout
+
+After 5 wrong PINs within a minute, login for that team name answers `429 Too many wrong attempts` for
+the rest of the minute; other teams are not affected. The organizer login is counted per address.
+Only a wrong PIN counts, not a malformed request or a taken name. The counts are kept in memory and
+reset on a restart.
+
 ### Breaks and the company cap
 
 The round opens and closes its own breaks; the organizer can also do it by hand, with the same server

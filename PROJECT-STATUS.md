@@ -192,7 +192,8 @@ audit passed. The new lock lines were covered by tests but not looked at in a br
   returns to the login screen on `session:replaced`. The limit and the take-over are covered by
   `tests/ws/sessionLimits.test.ts` and `domain/engine/rateLimiter.test.ts`. The numbers are
   `ORDER_RATE_MAX` and `ORDER_RATE_WINDOW_MS` in `packages/shared`, to be tuned after the load test.
-- Not built yet: login rate limiting (HTTP), database retry at start, the kill switch check, the
+- Also built: login lockout (5 wrong PINs a minute per team, and per address for the organizer, then 429) and a retry of the first database contact at start (15 tries, 2 seconds apart; `db/retry.ts`).
+- Not built yet: the kill switch check, the
   Render redeploy fix, load test with 50 participants, backup and restore, the deployed dry run.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
@@ -218,8 +219,7 @@ Because the database is shared:
 
 ## Known gaps
 
-- No login rate limiting. Organizer login must not be relied on in public until it exists.
-- The server does not retry the database if it is down at start.
+- A server whose database stays unreachable for about 30 seconds at start exits with an error; Render then restarts it. Only the first contact is retried.
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.

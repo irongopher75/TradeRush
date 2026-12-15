@@ -31,3 +31,15 @@ describe("RateLimiter", () => {
     for (let t = 0; t < 60_000; t += 500) expect(limiter.tryTake("a", t)).toBe(true);
   });
 });
+
+describe("RateLimiter failure counting", () => {
+  it("fills only on recorded takes, and empties as they age out", () => {
+    const limiter = new RateLimiter(2, 1000);
+    expect(limiter.isFull("a", 0)).toBe(false);
+    limiter.record("a", 0);
+    limiter.record("a", 10);
+    expect(limiter.isFull("a", 500)).toBe(true);
+    expect(limiter.isFull("b", 500)).toBe(false);
+    expect(limiter.isFull("a", 1005)).toBe(false);
+  });
+});

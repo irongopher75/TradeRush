@@ -11,13 +11,22 @@ export class RateLimiter {
   ) {}
 
   tryTake(key: string, now: number): boolean {
-    const recent = (this.taken.get(key) ?? []).filter((at) => now - at < this.windowMs);
-    if (recent.length >= this.max) {
-      this.taken.set(key, recent);
-      return false;
-    }
-    recent.push(now);
-    this.taken.set(key, recent);
+    if (this.isFull(key, now)) return false;
+    this.record(key, now);
     return true;
+  }
+
+  /** True when the key has used up its takes in the window. Counts nothing. */
+  isFull(key: string, now: number): boolean {
+    return this.recent(key, now).length >= this.max;
+  }
+
+  /** Counts one take, whether or not the key is full. */
+  record(key: string, now: number): void {
+    this.taken.set(key, [...this.recent(key, now), now]);
+  }
+
+  private recent(key: string, now: number): number[] {
+    return (this.taken.get(key) ?? []).filter((at) => now - at < this.windowMs);
   }
 }

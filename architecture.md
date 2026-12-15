@@ -152,6 +152,10 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, `break:state`, `round:state`, `session:replaced` |
 | Server to organizer only | `admin:state` |
 
+**Login lockout.** `api/loginGuard.ts` counts wrong-PIN answers (401) with the same `RateLimiter`: per team
+name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, then 429. The server sets
+`trust proxy` so the address is the caller's behind Render. Counts are in memory.
+
 **Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
 `ORDER_RATE_MAX` takes per team in any `ORDER_RATE_WINDOW_MS`. The order handler takes one for every
 `order:submit` before it validates anything; a refusal answers with `code: "rate_limited"`. Bots and

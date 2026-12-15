@@ -100,3 +100,7 @@ Orders are limited per team: at most 5 `order:submit` in any 2 seconds (`ORDER_R
 `{ ok: false, error, code: "rate_limited" }`. A team may have only one live connection: a new login
 takes over, and the old connection receives `session:replaced` and is closed. The web app then returns
 to the login screen.
+
+Login is locked after 5 wrong PINs in a minute: per team name for teams, and per address for the
+organizer, so one shared venue address never locks the room. The answer is 429 with a `Retry-After`
+header. At start the server retries its first database contact for about 30 seconds before giving up.

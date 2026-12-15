@@ -30,6 +30,8 @@ export function createApp(deps: {
   corsOrigin: string;
 }): Express {
   const app = express();
+  // Behind Render's proxy, so `req.ip` is the caller's address and not the proxy's.
+  app.set("trust proxy", 1);
   app.use(cors({ origin: deps.corsOrigin }));
   app.use(express.json({ limit: "2kb" }));
   app.get("/health", (_req, res) => {
