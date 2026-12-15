@@ -25,7 +25,7 @@ import { RoundService, type SavedRound } from "../../services/roundService.js";
 import { roleRoom } from "../../ws/rooms.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const MIN = 60_000;
@@ -112,7 +112,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       },
     });
     httpServer = createServer();
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders, feed, bank, calls, halts, breaks: groups, organizer, round,
       market: { get isOpen() { return flag.open; } },
       verifyToken: (token) => verifyToken(token, SECRET),

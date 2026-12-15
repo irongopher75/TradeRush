@@ -92,3 +92,11 @@ Kept: market breaks (now `breakService`; teams are sent `break:state` on connect
 and the 25% company cap. Loan and short limits no longer grow with a group size. Old `merge` and
 `split` rows in the event log are ignored; a database that holds a merged group from a dry run must be
 reset, as that group's cash sits on a ledger no login reaches.
+
+## Phase 10 — Hardening (in progress)
+
+Orders are limited per team: at most 5 `order:submit` in any 2 seconds (`ORDER_RATE_MAX`,
+`ORDER_RATE_WINDOW_MS`), for the web app and scripts alike. A refused order answers
+`{ ok: false, error, code: "rate_limited" }`. A team may have only one live connection: a new login
+takes over, and the old connection receives `session:replaced` and is closed. The web app then returns
+to the login screen.

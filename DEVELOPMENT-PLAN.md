@@ -72,7 +72,8 @@ no code changes during the run. Still to be done.
 
 Scope:
 
-- Login rate limiting. This is required, not optional.
+- Login rate limiting (HTTP). This is required, not optional. Not built yet.
+- Per-team order rate limit and one connection per team. Built (see the changelog); tune after the load test.
 - Server retries the database at start.
 - Kill switch that pauses the whole market at once.
 - Paid, always-on server in the same region as the database. The free plan sleeps and can lose

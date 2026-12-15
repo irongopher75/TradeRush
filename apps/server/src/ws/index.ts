@@ -1,6 +1,6 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
-import type { TokenClaims } from "@trade-rush/shared";
+import { ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS, type TokenClaims } from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
@@ -20,6 +20,7 @@ import {
   roundBroadcast,
   sendLedger,
 } from "../realtime/broadcast.js";
+import { RateLimiter } from "../domain/engine/rateLimiter.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
 import { registerLoanHandlers } from "./handlers/loans.js";
@@ -45,6 +46,8 @@ export interface WsDeps {
   /** The event clock: its state is sent to every socket on connect; absent where a test does not use it. */
   round?: RoundService;
   corsOrigin: string;
+  /** Per team, for `order:submit`; the default allows ORDER_RATE_MAX orders in ORDER_RATE_WINDOW_MS. */
+  orderLimiter?: RateLimiter;
 }
 
 export function createSocketServer(httpServer: HttpServer, deps: WsDeps): MarketServer {
@@ -71,6 +74,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     }
   });
 
+  const limiter = deps.orderLimiter ?? new RateLimiter(ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS);
   const changed = () => deps.organizer?.markDirty();
   // Every order and cancel, whoever made it (a team, a margin call, a bot), reaches every screen from here.
   deps.orders.onExecuted((result) => {
@@ -117,6 +121,12 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       return;
     }
     if (!entityId) return;
+    // One live connection per team: a new login takes over, so two sessions never trade as one team.
+    for (const other of io.sockets.sockets.values()) {
+      if (other.id === socket.id || other.data.role === "admin" || other.data.entityId !== entityId) continue;
+      other.emit("session:replaced");
+      other.disconnect(true);
+    }
     socket.join([roleRoom(role), entityRoom(entityId)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
     sendLedger(socket, deps.orders, deps.calls, entityId);
@@ -138,7 +148,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.leave(stockRoom(stockId));
     });
 
-    registerOrderHandlers(socket, deps);
+    registerOrderHandlers(socket, { orders: deps.orders, limiter });
     registerLoanHandlers(io, socket, deps);
   });
 

@@ -146,11 +146,17 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 
 | Direction | Events |
 | --- | --- |
-| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit`, `order:cancel`, `loan:borrow`, `loan:repay` |
+| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay` |
 | Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break` |
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:close` |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, `break:state`, `round:state` |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, `break:state`, `round:state`, `session:replaced` |
 | Server to organizer only | `admin:state` |
+
+**Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
+`ORDER_RATE_MAX` takes per team in any `ORDER_RATE_WINDOW_MS`. The order handler takes one for every
+`order:submit` before it validates anything; a refusal answers with `code: "rate_limited"`. Bots and
+forced margin-call sales do not use the socket, so are not limited. When a team connects, any older
+connection of the same team is sent `session:replaced` and closed; organizers may have several.
 
 `round:state` carries the phase, step label, time left, session and unlocked features. It is sent to
 every socket on connect and on each change, not every second; the browser counts down in between.

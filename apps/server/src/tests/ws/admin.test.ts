@@ -16,7 +16,7 @@ import type { HaltService } from "../../services/haltService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, breaksFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, breaksFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PARTICIPANTS = 50;
@@ -88,7 +88,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
     });
     breaks = breaksFor(market, feed);
     httpServer = createServer();
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders: market.orders,
       feed,
       bank,
@@ -141,9 +141,10 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
 
   it("reaches 50 participants within a second, answering before the item is saved", async () => {
     const organizer = await connect(adminToken());
-    const participants = await Promise.all(
-      Array.from({ length: PARTICIPANTS }, (_, n) => connect(participantToken(market!.ids[n % 2 ? "bob" : "alice"]!))),
-    );
+    // One live connection per team, so each of the 50 is its own team (in memory only: nothing here saves them).
+    const teams = Array.from({ length: PARTICIPANTS }, (_, n) => `fan-${n}-${randomUUID()}`);
+    for (const id of teams) market!.entities.hydrate({ id, cash: 0, debt: 0, holdings: {}, averageCost: {} });
+    const participants = await Promise.all(teams.map((id) => connect(participantToken(id))));
     let release!: () => void;
     hold = new Promise((resolve) => (release = resolve));
 

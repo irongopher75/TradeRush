@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "../db/client.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import * as saveWrite from "../db/repositories/saveWrite.js";
+import { RateLimiter } from "../domain/engine/rateLimiter.js";
 import type { Order } from "../domain/engine/types.js";
 import { BankService } from "../services/bankService.js";
 import { EntityService } from "../services/entityService.js";
@@ -12,6 +13,9 @@ import { MarginCallService } from "../services/marginCallService.js";
 import { OPEN_RULES, OrderService, type OrderRules } from "../services/orderService.js";
 import { RequestMemory } from "../services/requestMemory.js";
 import { WriteQueue } from "../services/writeQueue.js";
+
+/** For tests that place many orders as one team: the rate limit is covered on its own in sessionLimits.test.ts. */
+export const noOrderLimit = (): RateLimiter => new RateLimiter(Infinity, 1);
 
 /** Several serial round trips to a remote database need more than vitest's 5s default. */
 export const NETWORK_TIMEOUT_MS = 60000;

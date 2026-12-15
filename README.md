@@ -195,6 +195,14 @@ event.
   `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
   case, are refused.
 
+### Order limit and one login per team
+
+A team may place at most 5 orders in any 2 seconds (`ORDER_RATE_MAX`, `ORDER_RATE_WINDOW_MS` in
+`packages/shared`), from the web app or a script. A refused order is answered
+`{ ok: false, error, code: "rate_limited" }`; wait a moment and send again. Cancels are not limited.
+A team has one live connection: logging in again takes over, and the older connection is told
+`session:replaced`, closed, and does not reconnect.
+
 ### Breaks and the company cap
 
 The round opens and closes its own breaks; the organizer can also do it by hand, with the same server

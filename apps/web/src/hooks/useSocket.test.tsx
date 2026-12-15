@@ -114,6 +114,12 @@ describe("useSocket", () => {
     expect(sessionStore.get()).toBeNull();
   });
 
+  it("logs out when another login for the team takes over", () => {
+    const { socket } = mount();
+    socket.receive("session:replaced");
+    expect(sessionStore.get()).toBeNull();
+  });
+
   it("logs out when the company list refuses the token", async () => {
     companies.mockRejectedValue(new ApiError(401, "Please log in again."));
     mount();

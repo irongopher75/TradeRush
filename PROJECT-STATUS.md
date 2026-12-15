@@ -26,7 +26,7 @@ feature count.
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
-| 10 | Hardening and launch | Not started |
+| 10 | Hardening and launch | In progress on `phase-10-hardening-and-launch`: order limit and one connection per team built; the rest open (see "Phase 10" below) |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -183,6 +183,19 @@ order was not checked, and the console was not run on the deployed server.
 The first audit found three faults: the feed composer (and the since-removed group card) did not hold locked actions on
 screen, and an early override did not mention the margin switch. All three were fixed and the second
 audit passed. The new lock lines were covered by tests but not looked at in a browser.
+
+### Phase 10: hardening and launch (in progress)
+
+- Built: a per-team order limit (at most 5 `order:submit` in any 2 seconds, counted before validation, so
+  about 2.5 a second sustained) with a distinct `rate_limited` answer; and one live connection per team,
+  where a new login takes over and the old connection gets `session:replaced` and is closed. The web app
+  returns to the login screen on `session:replaced`. The limit and the take-over are covered by
+  `tests/ws/sessionLimits.test.ts` and `domain/engine/rateLimiter.test.ts`. The numbers are
+  `ORDER_RATE_MAX` and `ORDER_RATE_WINDOW_MS` in `packages/shared`, to be tuned after the load test.
+- Not built yet: login rate limiting (HTTP), database retry at start, the kill switch check, the
+  Render redeploy fix, load test with 50 participants, backup and restore, the deployed dry run.
+  Cancels are not limited.
+- Not checked: a browser, a local server against the real database, or the deployed server.
 
 ## Deployment
 

@@ -46,6 +46,10 @@ export const shortLimitMessage = (allowance: number): string =>
 export const FLOAT_CAP = 0.25;
 /** The cap never drops below this many shares, so small dry runs can still trade. */
 export const FLOAT_CAP_MIN = 40;
+/** A team may place at most this many orders in any window of this length, whoever sends them. */
+export const ORDER_RATE_MAX = 5;
+export const ORDER_RATE_WINDOW_MS = 2000;
+export const RATE_LIMITED_MESSAGE = "You are placing orders too fast. Wait a moment and try again.";
 export const BREAK_MESSAGE = "The market is on a break.";
 export const floatCapMessage = (quantity: number, room: number): string =>
   `You cannot buy ${quantity} shares: no team may hold more than ${FLOAT_CAP * 100}% of a company. You can buy ${room} more.`;

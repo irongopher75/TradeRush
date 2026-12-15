@@ -78,6 +78,8 @@ export function useSocket(token: string) {
     socket.on("connect_error", (error) => {
       if (error.message === "unauthorized") logout();
     });
+    // Another login for this team took over; this connection is closed for good, so return to the login screen.
+    socket.on("session:replaced", logout);
     socket.on("market:status", ({ tradingOpen }) => patchMarket({ tradingOpen }));
     socket.on("portfolio:update", (portfolio) => patchMarket({ portfolio }));
     socket.on("orders:open", (openOrders) => patchMarket({ openOrders }));
