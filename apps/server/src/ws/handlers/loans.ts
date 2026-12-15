@@ -1,7 +1,6 @@
 import type { BankAck, BankResult, LoanPayload } from "@trade-rush/shared";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { BankService } from "../../services/bankService.js";
-import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
 import { entityRoom } from "../rooms.js";
 import type { MarketServer, MarketSocket } from "../types.js";
@@ -20,7 +19,7 @@ function isLoanPayload(value: unknown): value is LoanPayload {
 export function registerLoanHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { bank: BankService; orders: OrderService; groups: Pick<GroupService, "actingLedger"> },
+  deps: { bank: BankService; orders: OrderService },
 ): void {
   const { entityId } = socket.data;
   if (!entityId || socket.data.role === "admin") return;
@@ -36,11 +35,9 @@ export function registerLoanHandlers(
     };
     try {
       if (!isLoanPayload(payload)) throw new OrderRejected("Malformed request.");
-      // Resolved at each request: a merge or split may have moved this team since it connected.
-      const ledger = deps.groups.actingLedger(owner);
-      const { amount } = run(ledger, payload);
+      const { amount } = run(owner, payload);
       reply({ ok: true, amount });
-      io.to(entityRoom(ledger)).emit("portfolio:update", deps.orders.portfolio(ledger));
+      io.to(entityRoom(owner)).emit("portfolio:update", deps.orders.portfolio(owner));
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Loan request failed:", error);

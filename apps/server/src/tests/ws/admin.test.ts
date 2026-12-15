@@ -11,12 +11,12 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import type { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "../../services/feedService.js";
-import type { GroupService } from "../../services/groupService.js";
+import type { BreakService } from "../../services/breakService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, breaksFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const PARTICIPANTS = 50;
@@ -35,7 +35,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
   let bank: BankService;
   let halts: HaltService;
   let bots: BotService;
-  let groups: GroupService;
+  let breaks: BreakService;
   const sockets: ClientSocket[] = [];
   const posted = new Set<string>();
   /** Saving waits for this while it is set. */
@@ -86,7 +86,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
-    groups = groupsFor(market, feed);
+    breaks = breaksFor(market, feed);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
       orders: market.orders,
@@ -95,7 +95,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       calls: callsFor(market),
       halts,
       bots,
-      groups,
+      breaks,
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
@@ -310,7 +310,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       restarted.load(await feedRepo.findRecent(REMEMBERED_REQUESTS));
       const server = createServer();
       const io2 = createSocketServer(server, {
-        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), halts: haltsFor(market!), groups: groupsFor(market!), market: { isOpen: true },
+        orders: market!.orders, feed: restarted, bank: bankFor(market!), calls: callsFor(market!), halts: haltsFor(market!), breaks: breaksFor(market!), market: { isOpen: true },
         verifyToken: (token) => verifyToken(token, SECRET), corsOrigin: "*",
       });
       await new Promise<void>((resolve) => server.listen(0, resolve));
@@ -470,12 +470,12 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
 
       expect(await send(organizer.socket, "admin:break", start)).toEqual({ ok: true, done: "The market is on a break." });
       expect(await send(organizer.socket, "admin:break", start)).toEqual({ ok: true, done: "The market is on a break." });
-      expect(groups.onBreak).toBe(true);
+      expect(breaks.onBreak).toBe(true);
       expect(await send(organizer.socket, "admin:break", { requestId: randomUUID(), on: true })).toEqual({
         ok: false, error: "The market is already on a break.",
       });
       expect(await send(organizer.socket, "admin:break", { requestId: randomUUID(), on: false })).toEqual({ ok: true, done: "The break has ended." });
-      expect(groups.onBreak).toBe(false);
+      expect(breaks.onBreak).toBe(false);
       await vi.waitFor(() => expect(headlines).toHaveLength(2));
     });
 
@@ -506,7 +506,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
 
     it("does nothing for a participant's token", async () => {
       const { socket } = await team("bob");
-      const before = { on: bank.marginOn, onBreak: groups.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() };
+      const before = { on: bank.marginOn, onBreak: breaks.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() };
       for (const [event, payload] of [
         ["admin:margin", { requestId: randomUUID(), on: true }],
         ["admin:bots", { requestId: randomUUID(), on: false }],
@@ -516,7 +516,7 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
       ] as const) {
         expect(await socket.timeout(1000).emitWithAck(event, payload).then(() => false, () => true)).toBe(true);
       }
-      expect({ on: bank.marginOn, onBreak: groups.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
+      expect({ on: bank.marginOn, onBreak: breaks.onBreak, bots: bots.on, halts: halts.snapshot().halts, ledger: market!.entities.all() }).toEqual(before);
     });
   });
 });

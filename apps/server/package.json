@@ -33,8 +33,7 @@
     "round:skip": "tsx src/scripts/roundSkip.ts",
     "round:extend": "tsx src/scripts/roundExtend.ts",
     "round:close": "tsx src/scripts/roundClose.ts",
-    "round:override": "tsx src/scripts/roundOverride.ts",
-    "team:split": "tsx src/scripts/teamSplit.ts"
+    "round:override": "tsx src/scripts/roundOverride.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",

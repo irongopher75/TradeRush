@@ -1,12 +1,10 @@
 import { useId, useState, type FormEvent } from "react";
 import {
   BORROW_CLOSED,
-  captainOnlyMessage,
   CLOSED_MESSAGE,
   MAINTENANCE_RATIO,
   RISK_WARN_RATIO,
   type BankResult,
-  type GroupState,
   type PortfolioSnapshot,
 } from "@trade-rush/shared";
 import { Badge, Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
@@ -17,8 +15,6 @@ export interface BankCardProps {
   /** Null while loading. */
   portfolio: PortfolioSnapshot | null;
   connected: boolean;
-  /** Your group: only its captain borrows and repays, break or not. Absent counts as alone. */
-  group?: GroupState;
   /** The server's refusal of a loan while the round keeps loans locked. */
   lockedReason?: string;
   /** The closing bell has rung: nothing is borrowed or repaid any more. */
@@ -89,14 +85,13 @@ function Figures({ portfolio }: { portfolio: PortfolioSnapshot | null }) {
 interface FormProps {
   portfolio: PortfolioSnapshot;
   connected: boolean;
-  group?: GroupState;
   lockedReason?: string;
   closed?: boolean;
   onBorrow: BankCardProps["onBorrow"];
   onRepay: BankCardProps["onRepay"];
 }
 
-function LoanForm({ portfolio, connected, group, lockedReason, closed, onBorrow, onRepay }: FormProps) {
+function LoanForm({ portfolio, connected, lockedReason, closed, onBorrow, onRepay }: FormProps) {
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Action | null>(null);
   const [answer, setAnswer] = useState<{ ok: boolean; text: string } | null>(null);
@@ -110,13 +105,10 @@ function LoanForm({ portfolio, connected, group, lockedReason, closed, onBorrow,
   const amountReason = !typed ? NO_AMOUNT : undefined;
   const { marginOn, borrowable } = portfolio.risk;
 
-  const notCaptain = group && !group.isCaptain ? captainOnlyMessage(group.captain) : undefined;
   const borrowReason = !connected
     ? OFFLINE
     : closed
       ? CLOSED_MESSAGE
-      : notCaptain
-      ? notCaptain
       : lockedReason
       ? lockedReason
       : borrowable < 0.01
@@ -126,8 +118,6 @@ function LoanForm({ portfolio, connected, group, lockedReason, closed, onBorrow,
     ? OFFLINE
     : closed
       ? CLOSED_MESSAGE
-      : notCaptain
-      ? notCaptain
       : portfolio.debt <= 0
       ? "You have no loan to repay."
       : amountReason;
@@ -206,7 +196,6 @@ function LoanForm({ portfolio, connected, group, lockedReason, closed, onBorrow,
 export function BankCard({
   portfolio,
   connected,
-  group,
   lockedReason,
   closed,
   onBorrow,
@@ -240,7 +229,6 @@ export function BankCard({
             <LoanForm
               portfolio={portfolio}
               connected={connected}
-              group={group}
               lockedReason={lockedReason}
               closed={closed}
               onBorrow={onBorrow}

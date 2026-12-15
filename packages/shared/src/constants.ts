@@ -42,13 +42,11 @@ export const shortLimitMessage = (allowance: number): string =>
   allowance > 0
     ? `This short sale is over your limit. You can short about ₹${money(allowance)} more.`
     : `You have used your ₹${money(SHORT_LIMIT)} short-sale limit. Buy back a short to free some.`;
-export const GROUP_MAX_MEMBERS = 5;
 /** No ledger may hold more than this share of a company's float. */
 export const FLOAT_CAP = 0.25;
 /** The cap never drops below this many shares, so small dry runs can still trade. */
 export const FLOAT_CAP_MIN = 40;
 export const BREAK_MESSAGE = "The market is on a break.";
-export const captainOnlyMessage = (captain: string): string => `Only ${captain} can trade for this group.`;
 export const floatCapMessage = (quantity: number, room: number): string =>
   `You cannot buy ${quantity} shares: no team may hold more than ${FLOAT_CAP * 100}% of a company. You can buy ${room} more.`;
 /** The word an organizer types to open the market, and to charge interest. */
@@ -75,14 +73,12 @@ export const FEATURE_OPENS_IN: Record<FeatureKey, 2 | 3> = {
   dividends: 2,
   loans: 3,
   shorting: 3,
-  mergers: 3,
 };
 const FEATURE_NAMES: Record<FeatureKey, string> = {
   rumours: "Rumours are",
   dividends: "Dividends are",
   loans: "Loans are",
   shorting: "Short selling is",
-  mergers: "Mergers are",
 };
 /** Why a feature is refused before its session; distinct from halt, break and margin-off wording. */
 export const lockedMessage = (feature: FeatureKey, session: 1 | 2 | 3): string =>

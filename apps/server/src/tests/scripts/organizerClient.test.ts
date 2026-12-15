@@ -23,7 +23,6 @@ import {
   setBreak,
   setMargin,
   skipStep,
-  splitTeam,
 } from "../../scripts/organizerClient.js";
 import { ask, confirm } from "../../scripts/prompt.js";
 import type { BankService } from "../../services/bankService.js";
@@ -31,12 +30,12 @@ import { BotService } from "../../services/botService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { AuthError, signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
-import type { GroupService } from "../../services/groupService.js";
+import type { BreakService } from "../../services/breakService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { RoundService } from "../../services/roundService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, breaksFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 // The tools ask on the terminal; here the test answers.
 vi.mock("../../scripts/prompt.js", () => ({ ask: vi.fn(), confirm: vi.fn() }));
@@ -64,7 +63,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
   let bank: BankService;
   let halts: HaltService;
   let bots: BotService;
-  let groups: GroupService;
+  let breaks: BreakService;
   let round: RoundService;
 
   beforeAll(async () => {
@@ -110,12 +109,12 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       priceOf: () => 100, writes: market.writes, requests: new RequestMemory(),
       ids: { momentum: `TEST-bot-momentum-${randomUUID()}`, contrarian: `TEST-bot-contrarian-${randomUUID()}` },
     });
-    groups = groupsFor(market, feed);
+    breaks = breaksFor(market, feed);
     // In memory: no saved `round` row may be left behind for a server to pick up.
     round = new RoundService({
       config: { sessions: 3, blocks: 3, blockMs: 18 * 60_000, breakMs: 3 * 60_000, intermissionMs: 12 * 60_000 },
       now: Date.now,
-      groups: { applyBreak: () => undefined },
+      breaks: { applyBreak: () => undefined },
       bank: { setMarginOn: () => undefined },
       bots: { setOn: () => undefined },
       isTradingOpen: () => true,
@@ -134,7 +133,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       calls: callsFor(market),
       halts,
       bots,
-      groups,
+      breaks,
       round,
       market: { isOpen: true },
       verifyToken: (value) => verifyToken(value, SECRET),
@@ -366,13 +365,13 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
         "The market is on a break.",
       ]);
       expect(sent).toEqual([1, 2].map(() => ({ event: "admin:break", payload: { requestId: sent[0]!.payload.requestId, on: true } })));
-      expect(groups.onBreak).toBe(true);
+      expect(breaks.onBreak).toBe(true);
 
       expect((await run(() => setBreak(false, []))).printed).toEqual([
         "End the market break: orders are accepted again. Halts stay as they are.",
         "The break has ended.",
       ]);
-      expect(groups.onBreak).toBe(false);
+      expect(breaks.onBreak).toBe(false);
     });
 
     it("break:start refuses arguments, sends nothing when not confirmed, and prints the server's refusal", async () => {
@@ -381,28 +380,6 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       await expect(run(() => setBreak(true, []), { yes: false })).rejects.toThrow("Not sent.");
       expect(packets).toEqual([]);
       await expect(run(() => setBreak(false, []))).rejects.toThrow("The market is not on a break.");
-    });
-
-    it("team:split shows what it will do, asks, sends the name with one request id reused on a retry, and prints the refusal", async () => {
-      await expect(run(() => splitTeam([]))).rejects.toThrow('Usage: pnpm team:split "<team name>"');
-      await expect(run(() => splitTeam(["Alpha", "Bravo"]))).rejects.toThrow('Usage: pnpm team:split "<team name>"');
-      await expect(run(() => splitTeam(["Alpha"]), { yes: false })).rejects.toThrow("Not sent.");
-      expect(packets).toEqual([]);
-
-      let sent: { event: string; payload: Record<string, unknown> }[] = [];
-      await expect(
-        run(async () => {
-          try {
-            await splitTeam(["Alpha"]);
-          } finally {
-            sent = [...packets];
-          }
-        }, { drop: 1 }),
-      ).rejects.toThrow("Teams can split only during a market break.");
-      expect(printed).toEqual([
-        "Split the group Alpha is in: its open orders are cancelled and each member gets back its share of the group's cash, shares and debt. Only during a break.",
-      ]);
-      expect(sent).toEqual([1, 2].map(() => ({ event: "admin:split", payload: { requestId: sent[0]!.payload.requestId, teamName: "Alpha" } })));
     });
 
     it("the round commands drive the clock, skip, override and close each needing its typed word", async () => {

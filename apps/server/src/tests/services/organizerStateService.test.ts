@@ -8,7 +8,7 @@ const ledger = (id: string, cash: number) => ({ id, cash, debt: 0, holdings: {},
 function setup() {
   vi.useFakeTimers({ now: 1_700_000_000_000 });
   const pushed: OrganizerState[] = [];
-  const ledgers = new Map([ledger("a", 500), ledger("b", 0), ledger("c", 0), ledger("g1", 900), ledger("bot", 5_000)].map((e) => [e.id, e]));
+  const ledgers = new Map([ledger("a", 500), ledger("b", 900), ledger("c", 700), ledger("bot", 5_000)].map((e) => [e.id, e]));
   const service = new OrganizerStateService({
     isOpen: () => true,
     onBreak: () => false,
@@ -16,13 +16,10 @@ function setup() {
     botsOn: () => false,
     round: () => ROUND,
     halts: () => ({ halts: [], serverNow: Date.now() }),
-    roster: () => ({
-      teams: [{ id: "a", name: "Ant" }, { id: "b", name: "Bee" }, { id: "c", name: "Cat" }],
-      groups: [{ ledger: "g1", name: "Group of Bee", captain: "b", members: ["b", "c"] }],
-    }),
+    teams: () => [{ id: "a", name: "Ant" }, { id: "b", name: "Bee" }, { id: "c", name: "Cat" }],
     ledger: (id) => ledgers.get(id),
     priceOf: () => 10,
-    inCall: (id) => id === "g1",
+    inCall: (id) => id === "b",
     push: (state) => void pushed.push(state),
   });
   return { service, pushed };
@@ -31,16 +28,15 @@ function setup() {
 describe("OrganizerStateService", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("snapshots the switches, the teams and the groups by name", () => {
+  it("snapshots the switches, the teams", () => {
     const { service } = setup();
     const state = service.snapshot();
     expect(state).toMatchObject({ tradingOpen: true, onBreak: false, marginOn: true, botsOn: false, round: ROUND });
-    expect(state.teams.map((team) => [team.name, team.netValue, team.inCall, team.captain])).toEqual([
-      ["Bee", 900, true, true],
-      ["Cat", 900, true, false],
-      ["Ant", 500, false, false],
+    expect(state.teams.map((team) => [team.name, team.netValue, team.inCall])).toEqual([
+      ["Bee", 900, true],
+      ["Cat", 700, false],
+      ["Ant", 500, false],
     ]);
-    expect(state.groups).toEqual([{ captain: "Bee", members: ["Bee", "Cat"] }]);
   });
 
   it("pushes nothing while nothing is dirty", () => {

@@ -23,7 +23,6 @@ const closed: OrganizerState = {
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [],
-  groups: [],
 };
 const open: OrganizerState = { ...closed, tradingOpen: true };
 const done = (text: string) => () => Promise.resolve<AdminResult>({ ok: true, done: text });

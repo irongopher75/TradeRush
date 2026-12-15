@@ -1,23 +1,17 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { GroupState, SubmitOrderPayload } from "@trade-rush/shared";
+import type { BreakState, SubmitOrderPayload } from "@trade-rush/shared";
 import { marketStore } from "../store/marketStore";
 import { applyRound, roundStore } from "../store/roundStore";
 import {
   BORROW_LOST,
   CANCEL_LOST,
   REPAY_LOST,
-  INVITE_LOST,
-  RESPOND_LOST,
-  SPLIT_LOST,
   ADMIN_LOST,
   SUBMIT_LOST,
   borrow,
   cancelOrder,
   createMarketSocket,
-  inviteToGroup,
   marketSocket,
-  respondToInvite,
-  splitGroup,
   repay,
   sendAdmin,
   submitOrder,
@@ -161,55 +155,12 @@ describe("createMarketSocket", () => {
   });
 });
 
-describe("group calls", () => {
-  it("refuses while offline instead of queueing", async () => {
-    const emitWithAck = vi.fn();
-    const socket = { connected: false, emitWithAck } as never;
-    expect(await inviteToGroup(socket, { teamName: "B" })).toEqual(OFFLINE);
-    expect(await respondToInvite(socket, { inviteId: "i1", accept: true })).toEqual(OFFLINE);
-    expect(await splitGroup(socket, { requestId: "r1" })).toEqual(OFFLINE);
-    expect(emitWithAck).not.toHaveBeenCalled();
-  });
-
-  it("sends each event with its payload and passes the answer through", async () => {
-    const answer = { ok: true, done: "Done." };
-    const emitWithAck = vi.fn(() => Promise.resolve(answer));
-    const socket = { connected: true, emitWithAck } as never;
-    expect(await inviteToGroup(socket, { teamName: "B" })).toEqual(answer);
-    expect(await respondToInvite(socket, { inviteId: "i1", accept: false })).toEqual(answer);
-    expect(await splitGroup(socket, { requestId: "r1" })).toEqual(answer);
-    expect(emitWithAck.mock.calls).toEqual([
-      ["group:invite", { teamName: "B" }],
-      ["group:respond", { inviteId: "i1", accept: false }],
-      ["group:split", { requestId: "r1" }],
-    ]);
-  });
-
-  it("says to check the group when the connection drops while waiting, and never resends", async () => {
-    const { socket, internals, sent } = wired();
-    const result = splitGroup(socket, { requestId: "r1" });
-    internals.onclose("transport close");
-    expect(await result).toEqual({ ok: false, error: SPLIT_LOST });
-    internals.onconnect("again");
-    expect(sent).toHaveBeenCalledTimes(1);
-
-    const { socket: other, internals: otherInternals } = wired();
-    const invited = inviteToGroup(other, { teamName: "B" });
-    otherInternals.onclose("transport close");
-    expect(await invited).toEqual({ ok: false, error: INVITE_LOST });
-
-    const { socket: third, internals: thirdInternals } = wired();
-    const responded = respondToInvite(third, { inviteId: "i", accept: true });
-    thirdInternals.onclose("transport close");
-    expect(await responded).toEqual({ ok: false, error: RESPOND_LOST });
-  });
-
-  it("keeps the group the server sends, and exposes the latest socket", () => {
+describe("market socket", () => {
+  it("keeps the break state the server sends, and exposes the latest socket", () => {
     const socket = createMarketSocket("t1");
     expect(marketSocket()).toBe(socket);
-    const group: GroupState = { onBreak: false, captain: "A", isCaptain: false, members: [], invites: [] };
-    (socket as unknown as { emitReserved(e: string, g: GroupState): void }).emitReserved("group:state", group);
-    expect(marketStore.get().group).toEqual(group);
+    (socket as unknown as { emitReserved(e: string, s: BreakState): void }).emitReserved("break:state", { onBreak: true });
+    expect(marketStore.get().onBreak).toBe(true);
   });
 });
 

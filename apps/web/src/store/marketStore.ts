@@ -1,7 +1,7 @@
 import type {
   BookSnapshot,
+  BreakState,
   Company,
-  GroupState,
   Halt,
   HaltsSnapshot,
   HaltUpdate,
@@ -33,8 +33,8 @@ export interface MarketState {
   marginCalls: MarginCallNotice[];
   /** Ids of dismissed notices, kept for the session so a reconnect does not bring them back. */
   dismissedCalls: string[];
-  /** The server's word on your group; null until it speaks, which `defaultGroup` stands in for. */
-  group: GroupState | null;
+  /** The server's word on whether the market is on a break; false until it speaks. */
+  onBreak: boolean;
 }
 
 const EMPTY: MarketState = {
@@ -51,7 +51,7 @@ const EMPTY: MarketState = {
   clockOffset: 0,
   marginCalls: [],
   dismissedCalls: [],
-  group: null,
+  onBreak: false,
 };
 
 export const marketStore = createStore(EMPTY);
@@ -122,14 +122,5 @@ export const dismissMarginCall = (id: string) =>
     dismissedCalls: [...state.dismissedCalls, id],
   }));
 
-/** A team on its own: no members, its own captain, free to trade. */
-export const defaultGroup = (teamName: string): GroupState => ({
-  onBreak: false,
-  captain: teamName,
-  isCaptain: true,
-  members: [],
-  invites: [],
-});
-
 /** Sent whole on every change and on connect: replaces the last. */
-export const applyGroup = (group: GroupState) => marketStore.set((state) => ({ ...state, group }));
+export const applyBreak = ({ onBreak }: BreakState) => marketStore.set((state) => ({ ...state, onBreak }));

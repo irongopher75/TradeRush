@@ -9,7 +9,7 @@ import { BankService } from "../../services/bankService.js";
 import { BotService } from "../../services/botService.js";
 import { EntityService } from "../../services/entityService.js";
 import { FeedService } from "../../services/feedService.js";
-import { GroupService } from "../../services/groupService.js";
+import { BreakService } from "../../services/breakService.js";
 import { HaltService } from "../../services/haltService.js";
 import { NO_MARGIN_RISK, OrderService } from "../../services/orderService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
@@ -21,9 +21,9 @@ vi.mock("../../db/repositories/tradeRepo.js", () => ({ findRecent: async () => [
 vi.mock("../../db/repositories/entityRepo.js", () => ({ createFixed: vi.fn(async () => true), loadAll: vi.fn(async () => []) }));
 
 const COMPANY: Company = { id: "s1", symbol: "NEXO", name: "Nexora", sector: "Test", risk: "low", profile: "Test", openingPrice: 100 };
-const ALL: FeatureKey[] = ["rumours", "dividends", "loans", "shorting", "mergers"];
+const ALL: FeatureKey[] = ["rumours", "dividends", "loans", "shorting"];
 /** The session each feature opens in, as the tests word the locked message. */
-const OPENS: Record<FeatureKey, 1 | 2 | 3> = { rumours: 2, dividends: 2, loans: 3, shorting: 3, mergers: 3 };
+const OPENS: Record<FeatureKey, 1 | 2 | 3> = { rumours: 2, dividends: 2, loans: 3, shorting: 3 };
 
 /** A stand-in for the round's gates: the named features are locked, in memory only. */
 function gatesLocking(locked: Iterable<FeatureKey>): RoundGates & { locked: Set<FeatureKey> } {
@@ -58,7 +58,7 @@ async function setup(locking: FeatureKey[]) {
   });
   const orders: OrderService = new OrderService(entities, () => true, writes, {
     assertTradable: (stockId) => {
-      groups.assertTradable();
+      breaks.assertTradable();
       halts.assertTradable(stockId);
     },
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
@@ -68,13 +68,7 @@ async function setup(locking: FeatureKey[]) {
   const feed = new FeedService({
     writes, entities, companies: [COMPANY], lastPrice: () => undefined, isTradingOpen: () => true, resting: () => orders.resting(), gates,
   });
-  const groups: GroupService = new GroupService({
-    feed, writes, requests: new RequestMemory(), isTradingOpen: () => true, entities, orders, priceOf, inCall: () => false, gates,
-  });
-  groups.loadTeams([
-    { entityId: "alpha", name: "Alpha", teamCode: "alpha" },
-    { entityId: "bravo", name: "Bravo", teamCode: "bravo" },
-  ]);
+  const breaks = new BreakService({ feed, writes, requests: new RequestMemory(), isTradingOpen: () => true });
   const halts = new HaltService({ companies: [COMPANY], priceOf, feed, writes, requests: new RequestMemory() });
   const bots: BotService = new BotService({
     orders, entities, feed, companies: [COMPANY], priceOf, writes, requests: new RequestMemory(),
@@ -83,7 +77,7 @@ async function setup(locking: FeatureKey[]) {
   await orders.rehydrate("s1");
   await bots.ensureCreated();
   vi.mocked(writes.push).mockClear();
-  return { gates, entities, orders, feed, bank, groups, halts, bots, writes };
+  return { gates, entities, orders, feed, bank, breaks, halts, bots, writes };
 }
 
 afterEach(() => {
@@ -160,20 +154,6 @@ describe("short sale gate", () => {
   });
 });
 
-describe("GroupService gates", () => {
-  it("refuses an invitation while mergers are locked, and accepts one after unlocking", async () => {
-    const { groups, gates } = await setup(["mergers"]);
-    groups.setBreak({ requestId: "b", on: true });
-    await expect(groups.invite("alpha", "Bravo")).rejects.toThrow(new OrderRejected(lockedMessage("mergers", 3)));
-    gates.locked.clear();
-    await groups.invite("alpha", "Bravo");
-    const invite = groups.state("bravo").invites.at(-1)!;
-    gates.locked.add("mergers");
-    expect(() => groups.respond("bravo", invite.id, true)).toThrow(new OrderRejected(lockedMessage("mergers", 3)));
-    expect(groups.respond("bravo", invite.id, false).done).toMatch(/declined/);
-  });
-});
-
 describe("circuit breakers and bots are never gated", () => {
   const tickBots = (bots: BotService) => {
     // Past the bots' quiet period, so they act.
@@ -201,8 +181,8 @@ describe("circuit breakers and bots are never gated", () => {
   });
 
   it("still refuses bots and humans during a break with every feature locked", async () => {
-    const { orders, bots, groups } = await setup(ALL);
-    groups.setBreak({ requestId: "b", on: true });
+    const { orders, bots, breaks } = await setup(ALL);
+    breaks.setBreak({ requestId: "b", on: true });
     const error = vi.spyOn(console, "error");
     tickBots(bots);
     expect(orders.resting().filter(({ entityId }) => bots.isBot(entityId))).toEqual([]);

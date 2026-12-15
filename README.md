@@ -55,7 +55,7 @@ feed. Sessions are labelled only "Session 1", "Session 2" and "Session 3".
 | Intermission | 12 min | Market on a break |
 | Session 2 | 60 min | Rumours and dividends open |
 | Intermission | 12 min | Market on a break |
-| Session 3 | 60 min | Loans, short selling and mergers open; margin trading is switched on |
+| Session 3 | 60 min | Loans and short selling open; margin trading is switched on |
 | Closing bell | | The market goes on a break for good |
 
 Each session is three 18 minute blocks with a 3 minute break after the first and the second, so the
@@ -71,7 +71,7 @@ clock runs for 3 hours 24 minutes before any pause or extension.
 - At each of the two breaks in Session 3 the console shows "Interest due". Preview it and charge it
   from the Interest panel. The server never charges interest on its own.
 - After the closing bell every order is refused with "The market has closed.", the break cannot be
-  ended and teams cannot merge. Cancels, loans, repayments and splits still work.
+  ended. Cancels, loans and repayments still work.
 
 The console's **Round** card shows the session, the step, the time left and what comes next, with
 **Start round**, **Pause round**, **Resume round**, **Skip step**, **Extend step** (whole minutes)
@@ -91,7 +91,7 @@ pnpm --filter @trade-rush/server round:override loans on # type OVERRIDE; also: 
 ```
 
 **Override (dry runs only).** `round:override` opens one feature (`rumours`, `dividends`, `loans`,
-`shorting` or `mergers`) ahead of its session, until the next session starts. `off` takes back only
+or `shorting`) ahead of its session, until the next session starts. `off` takes back only
 an override, never what the session has opened. Loans and short sales also need margin trading on.
 It works only on a server started with `ROUND_OVERRIDE_ENABLED=true`; only then does the console show
 the override buttons, and only then is `ROUND_TIME_SCALE` honoured (for example `60` runs a minute of
@@ -195,36 +195,23 @@ event.
   `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
   case, are refused.
 
-### Breaks, groups and the company cap
+### Breaks and the company cap
 
-Teams may merge into a trading group, but only during a break, and once the round has started only
-from Session 3. The round opens and closes its own breaks; the organizer can also do it by hand, with
-the same server address and organizer login as the other tools.
+The round opens and closes its own breaks; the organizer can also do it by hand, with the same server
+address and organizer login as the other tools.
 
 ```bash
 pnpm --filter @trade-rush/server break:start
 pnpm --filter @trade-rush/server break:end
-pnpm --filter @trade-rush/server team:split "Team name"
 ```
 
 - A break refuses every new order: teams, bots and forced margin-call sales. Cancels, loans,
   repayments, interest and dividends still work. A manual halt stays in force after `break:end`.
   A break is kept across a restart.
-- A captain invites another team by its name; the other team's captain accepts or declines.
-  The inviting captain leads the group. A group has at most 5 teams (`GROUP_MAX_MEMBERS`).
-- A team in a margin call, or with a net value of zero or less, cannot join. Open orders of both
-  sides are cancelled when the merge happens.
-- A group is a new ledger holding the cash, debt and shares of its members. Only the captain
-  trades, borrows and repays; the loan and short limits grow with the number of members.
-- A split, by the captain or `team:split`, runs only during a break and dissolves the whole group.
-  Each team gets back its share of the group's net value, in proportion to what it brought. Cash is
-  rounded down to the paisa and shares to whole shares; the remainder goes to the largest contributor,
-  so nothing is created or lost. Every member gets the group's average cost.
-- No team or group may hold more than 25% of a company's float, counting its open buy orders
+- Every team trades alone, on its own ledger. There are no groups, mergers or splits.
+- No team may hold more than 25% of a company's float, counting its open buy orders
   (`FLOAT_CAP`), and never less than 40 shares (`FLOAT_CAP_MIN`) so small dry runs can still trade.
   Only new buys are refused; a ledger above the cap may still sell. Bots follow the same rule.
-- Invitations are kept in memory and vanish on a restart. Groups are rebuilt from the saved merge
-  and split events at start.
 
 ### The organizer console
 
@@ -236,8 +223,8 @@ console is one page for one operator:
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
   company's symbol typed, as `dividend:pay` does in the terminal.
-- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state.
-- **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
+- **Teams:** every team by net value with cash, loan, margin ratio and margin-call state.
+- **Interest:** preview, then type `INTEREST` to charge it.
 
 Every button sends the same server event as its terminal command, so there is one record of what was
 done. The terminal commands still work and are the backup if the page is not available. The console

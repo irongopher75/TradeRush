@@ -147,8 +147,7 @@ async function market(seeds: Seed[]) {
 
   /** Replays a write onto the shadow ledger, checking that each change adds up. */
   function audit(entry: Write): void {
-    // This test makes no merge or split.
-    if ("cancelled" in entry || "group" in entry) return;
+    if ("cancelled" in entry) return;
     if ("placed" in entry) {
       const { order, fills, entities: after } = entry.placed;
       const moved = new Map<string, { cash: number; shares: number }>();

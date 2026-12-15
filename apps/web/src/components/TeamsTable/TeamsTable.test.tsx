@@ -11,14 +11,12 @@ const team = (name: string, extra: Partial<TeamRow> = {}): TeamRow => ({
   debt: 0,
   ratio: null,
   inCall: false,
-  group: null,
-  captain: false,
   ...extra,
 });
 
 const teams: TeamRow[] = [
-  team("Bulls", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4, group: "Bulls and Lions", captain: true }),
-  team("Lions", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4, group: "Bulls and Lions" }),
+  team("Bulls", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4 }),
+  team("Lions", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4 }),
   team("Bears", { netValue: 81250.75, cash: 1200, debt: 60000, ratio: 1.32, inCall: true }),
 ];
 // From the rank, so "Lions" does not also find the row of the group "Bulls and Lions".
@@ -31,7 +29,6 @@ describe("TeamsTable", () => {
     expect(screen.getByRole("region", { name: "Teams" })).toBeInTheDocument();
     expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toEqual([
       "Team",
-      "Group",
       "Net value",
       "Cash",
       "Loan",
@@ -46,7 +43,7 @@ describe("TeamsTable", () => {
       within(row("Bulls"))
         .getAllByRole("cell")
         .map((cell) => cell.textContent),
-    ).toEqual(["Bulls and LionsCaptain", "₹1,52,340.50", "₹40,210.00", "₹25,000.00", "2.40×"]);
+    ).toEqual(["₹1,52,340.50", "₹40,210.00", "₹25,000.00", "2.40×"]);
   });
 
   it("marks a team in a margin call in the warning colour, with words as well as colour", () => {
@@ -57,14 +54,12 @@ describe("TeamsTable", () => {
     expect(row("Lions")).not.toHaveAttribute("data-call");
   });
 
-  it("says a team with nothing borrowed has no loan, and one on its own has no group", () => {
+  it("says a team with nothing borrowed has no loan, ", () => {
     render(<TeamsTable teams={[team("Hawks")]} live />);
 
     const cells = within(row("Hawks")).getAllByRole("cell");
-    expect(cells[0]).toHaveTextContent("On its own");
-    expect(cells[3]).toHaveTextContent("₹0.00");
-    expect(cells[4]).toHaveTextContent("No loan");
-    expect(within(row("Hawks")).queryByText("Captain")).not.toBeInTheDocument();
+    expect(cells[2]).toHaveTextContent("₹0.00");
+    expect(cells[3]).toHaveTextContent("No loan");
   });
 
   it("holds the places of the rows and says Loading once before the first snapshot", () => {

@@ -270,59 +270,21 @@ export type AdminResult =
 
 export type AdminAck = (response: AdminResult) => void;
 
-export interface GroupMember {
-  name: string;
-  /** Fraction of the group's net value this team brought, 0 to 1. */
-  share: number;
-}
-
-export interface GroupInvite {
-  id: string;
-  from: string;
-  /** Members the group would have after joining. */
-  size: number;
-}
-
-/** A team on its own has no members, is its own captain, and may trade. */
-export interface GroupState {
+/** Whether the market is on a break; sent to every team when it connects and whenever it changes. */
+export interface BreakState {
   onBreak: boolean;
-  captain: string;
-  isCaptain: boolean;
-  members: GroupMember[];
-  invites: GroupInvite[];
 }
-
-export interface GroupInvitePayload {
-  teamName: string;
-}
-
-export interface GroupRespondPayload {
-  inviteId: string;
-  accept: boolean;
-}
-
-export interface GroupSplitPayload {
-  requestId: string;
-}
-
-export type GroupResult = { ok: true; done: string } | { ok: false; error: string };
-export type GroupAck = (response: GroupResult) => void;
 
 export interface BreakPayload {
   requestId: string;
   on: boolean;
 }
 
-export interface AdminSplitPayload {
-  requestId: string;
-  teamName: string;
-}
-
 export interface OpenPayload {
   requestId: string;
 }
 
-/** One participant team as the organizer sees it. A group member shows its group and whether it leads. */
+/** One participant team as the organizer sees it. */
 export interface TeamRow {
   entityId: string;
   name: string;
@@ -332,8 +294,6 @@ export interface TeamRow {
   /** null when nothing is borrowed or short. */
   ratio: number | null;
   inCall: boolean;
-  group: string | null;
-  captain: boolean;
 }
 
 export interface OrganizerState {
@@ -344,13 +304,12 @@ export interface OrganizerState {
   halts: HaltsSnapshot;
   /** Highest net value first. */
   teams: TeamRow[];
-  groups: { captain: string; members: string[] }[];
   round: RoundState;
 }
 
 export type RoundStepKind = "block" | "break" | "intermission" | "closing";
 /** Features that open by session. Plain news is always open and is not a key. */
-export type FeatureKey = "rumours" | "dividends" | "loans" | "shorting" | "mergers";
+export type FeatureKey = "rumours" | "dividends" | "loans" | "shorting";
 
 export interface RoundStep {
   kind: RoundStepKind;
@@ -432,7 +391,6 @@ export interface ClientToServerEvents {
   "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
   "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
-  "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
   "round:start": (payload: RoundStartPayload, ack: AdminAck) => void;
   "round:pause": (payload: RoundPausePayload, ack: AdminAck) => void;
   "round:resume": (payload: RoundResumePayload, ack: AdminAck) => void;
@@ -440,9 +398,6 @@ export interface ClientToServerEvents {
   "round:extend": (payload: RoundExtendPayload, ack: AdminAck) => void;
   "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
   "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
-  "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
-  "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
-  "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;
 }
 
 export interface ServerToClientEvents {
@@ -461,7 +416,7 @@ export interface ServerToClientEvents {
   "margin:call": (notice: MarginCallNotice) => void;
   /** Oldest first. */
   "margin:recent": (notices: MarginCallNotice[]) => void;
-  "group:state": (state: GroupState) => void;
+  "break:state": (state: BreakState) => void;
   "round:state": (state: RoundBroadcast) => void;
   /** Organizer sockets only. */
   "admin:state": (state: OrganizerState) => void;

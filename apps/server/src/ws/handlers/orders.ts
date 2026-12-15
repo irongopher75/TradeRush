@@ -5,7 +5,6 @@ import type {
   OrderResult,
   SubmitOrderPayload,
 } from "@trade-rush/shared";
-import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { Order } from "../../domain/engine/types.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
@@ -36,7 +35,7 @@ function isCancelPayload(value: unknown): value is CancelOrderPayload {
 
 export function registerOrderHandlers(
   socket: MarketSocket,
-  deps: { orders: OrderService; groups: Pick<GroupService, "actingLedger"> },
+  deps: { orders: OrderService },
 ): void {
   const { entityId } = socket.data;
   if (!entityId) return;
@@ -59,8 +58,7 @@ export function registerOrderHandlers(
     };
     try {
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
-      // Resolved at each request: a merge or split may have moved this team since it connected.
-      await run(payload, deps.groups.actingLedger(owner), reply);
+      await run(payload, owner, reply);
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Order request failed:", error);

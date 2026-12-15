@@ -58,7 +58,7 @@ export function shortExposure(available: Entity, priceOf: PriceOf): number {
 export interface ShortPolicy {
   enabled: boolean;
   priceOf: PriceOf;
-  /** SHORT_LIMIT when absent; a group's is multiplied by its members. */
+  /** SHORT_LIMIT when absent. */
   limit?: number;
 }
 
@@ -91,7 +91,7 @@ function parseAmount(amount: unknown): number {
   return amount;
 }
 
-/** Returns the amount to borrow, keeping debt within `limit` (a group's is multiplied by its members). */
+/** Returns the amount to borrow, keeping debt within `limit`. */
 export function parseBorrow(amount: unknown, debt: number, marginOn: boolean, limit = LOAN_LIMIT): number {
   if (!marginOn) throw new OrderRejected(BORROW_CLOSED);
   const value = parseAmount(amount);

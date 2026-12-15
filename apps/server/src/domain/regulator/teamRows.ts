@@ -1,38 +1,32 @@
 import type { TeamRow } from "@trade-rush/shared";
-import { marginRatio, type PriceOf } from "../bank/margin.js";
+import { marginRatio, toPaise, type PriceOf } from "../bank/margin.js";
 import type { Entity } from "../entities/entity.js";
-import { netValue } from "../entities/merge.js";
 
 export interface Participant {
   id: string;
   name: string;
 }
 
-/** A merged group: its ledger id, its display name, and its members' own ledger ids (the captain among them). */
-export interface GroupInfo {
-  ledger: string;
-  name: string;
-  captain: string;
-  members: string[];
+/**
+ * Cash plus longs minus shorts minus debt, at the given prices, in whole paise: a value that is 0 in
+ * paise but a hair above it in floating point must not pass as worth something.
+ */
+function netValue(entity: Entity, priceOf: PriceOf): number {
+  let value = toPaise(entity.cash) - toPaise(entity.debt);
+  for (const [stockId, quantity] of Object.entries(entity.holdings)) value += toPaise(quantity * priceOf(stockId));
+  return value / 100;
 }
 
-/**
- * One row per participant. A group member shows the figures of the group ledger it trades on, with
- * the group's name and whether it leads; its own emptied ledger is never read. Bots and group
- * ledgers are not participants, so they never appear. Highest net value first, ties by name.
- */
+/** One row per participant. Bots are not participants, so they never appear. Highest net value first, ties by name. */
 export function teamRows(
   participants: Participant[],
   ledgerOf: (ledgerId: string) => Entity | undefined,
   priceOf: PriceOf,
-  groups: GroupInfo[],
   inCall: (ledgerId: string) => boolean,
 ): TeamRow[] {
-  const groupOf = new Map(groups.flatMap((group) => group.members.map((id) => [id, group] as const)));
   const rows: TeamRow[] = [];
   for (const { id, name } of participants) {
-    const group = groupOf.get(id);
-    const entity = ledgerOf(group?.ledger ?? id);
+    const entity = ledgerOf(id);
     if (!entity) continue;
     rows.push({
       entityId: id,
@@ -41,9 +35,7 @@ export function teamRows(
       cash: entity.cash,
       debt: entity.debt,
       ratio: marginRatio(entity, priceOf),
-      inCall: inCall(entity.id),
-      group: group?.name ?? null,
-      captain: group?.captain === id,
+      inCall: inCall(id),
     });
   }
   return rows.sort((a, b) => b.netValue - a.netValue || a.name.localeCompare(b.name));

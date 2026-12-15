@@ -16,8 +16,7 @@ export function BreakBanner({ onBreak, ended = false }: { onBreak: boolean; ende
   if (!onBreak) return null;
   return (
     <p className={styles.banner} role="status">
-      <strong>{BREAK_MESSAGE}</strong> No orders can be placed. Teams can merge into groups and
-      groups can split now.
+      <strong>{BREAK_MESSAGE}</strong> No orders can be placed until it ends.
     </p>
   );
 }

@@ -51,8 +51,6 @@ export const LEDGER_EVENTS = [
   "halt",
   "resume",
   "break",
-  "merge",
-  "split",
   "round",
 ] as const;
 /** How often the round clock looks at the time, and the longest a running round goes without saving its elapsed time. */

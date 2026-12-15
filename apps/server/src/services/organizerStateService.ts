@@ -1,7 +1,7 @@
 import { ORGANIZER_STATE_MS, type HaltsSnapshot, type OrganizerState, type RoundState } from "@trade-rush/shared";
 import type { PriceOf } from "../domain/bank/margin.js";
 import type { Entity } from "../domain/entities/entity.js";
-import { teamRows, type GroupInfo, type Participant } from "../domain/regulator/teamRows.js";
+import { teamRows, type Participant } from "../domain/regulator/teamRows.js";
 
 /**
  * What the organizer console shows: the market switches, the halts and one row per team. It reads
@@ -22,8 +22,8 @@ export class OrganizerStateService {
       botsOn: () => boolean;
       round: () => RoundState;
       halts: () => HaltsSnapshot;
-      roster: () => { teams: Participant[]; groups: GroupInfo[] };
-      /** By ledger id: a team's own, or its group's. */
+      teams: () => Participant[];
+      /** By ledger id. */
       ledger: (ledgerId: string) => Entity | undefined;
       priceOf: PriceOf;
       /** By ledger id. */
@@ -34,8 +34,6 @@ export class OrganizerStateService {
   ) {}
 
   snapshot(): OrganizerState {
-    const { teams, groups } = this.deps.roster();
-    const name = new Map(teams.map(({ id, name: teamName }) => [id, teamName]));
     return {
       tradingOpen: this.deps.isOpen(),
       onBreak: this.deps.onBreak(),
@@ -43,11 +41,7 @@ export class OrganizerStateService {
       botsOn: this.deps.botsOn(),
       round: this.deps.round(),
       halts: this.deps.halts(),
-      teams: teamRows(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall),
-      groups: groups.map(({ captain, members }) => ({
-        captain: name.get(captain) ?? "A team",
-        members: members.map((id) => name.get(id) ?? "A team"),
-      })),
+      teams: teamRows(this.deps.teams(), this.deps.ledger, this.deps.priceOf, this.deps.inCall),
     };
   }
 

@@ -4,21 +4,17 @@ import type {
   BankResult,
   CancelOrderPayload,
   ClientToServerEvents,
-  GroupInvitePayload,
-  GroupRespondPayload,
-  GroupResult,
-  GroupSplitPayload,
   LoanPayload,
   OrderResult,
   ServerToClientEvents,
   SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { applyGroup } from "../store/marketStore";
+import { applyBreak } from "../store/marketStore";
 import { applyRound, resetRound } from "../store/roundStore";
 import { SERVER_URL } from "./serverUrl";
 
 export type MarketClient = Socket<ServerToClientEvents, ClientToServerEvents>;
-export type { BankResult, GroupResult, OrderResult };
+export type { BankResult, OrderResult };
 
 export const SUBMIT_LOST =
   "Connection lost. Your order may still go through. Check My shares and Open orders before trying again.";
@@ -28,11 +24,7 @@ export const BORROW_LOST =
 export const REPAY_LOST =
   "Connection lost. The repayment may still have gone through. Check your debt before repaying again.";
 
-export const INVITE_LOST =
-  "Connection lost. The invitation may still have been sent. Check your group before inviting again.";
-export const RESPOND_LOST = "Connection lost. Check your group to see whether your answer went through.";
 export const ADMIN_LOST = "could not be confirmed, check the state";
-export const SPLIT_LOST = "Connection lost. Check your group to see whether it was split.";
 
 /** The socket of the latest `createMarketSocket`: there is one at a time, for the signed-in participant. */
 let current: MarketClient | null = null;
@@ -42,7 +34,7 @@ export const marketSocket = (): MarketClient | null => current;
 export function createMarketSocket(token: string): MarketClient {
   const socket: MarketClient = io(SERVER_URL, { auth: { token }, autoConnect: false });
   current = socket;
-  socket.on("group:state", applyGroup);
+  socket.on("break:state", applyBreak);
   // Every connection is told the round; one account never sees what the last one was told.
   resetRound();
   socket.on("round:state", applyRound);
@@ -59,7 +51,7 @@ export function createMarketSocket(token: string): MarketClient {
  * long it takes. socket.io fails the wait when the connection drops: the server may still act on
  * what it received, so that must not read as a plain failure.
  */
-async function send<Result extends OrderResult | BankResult | GroupResult>(
+async function send<Result extends OrderResult | BankResult>(
   socket: MarketClient,
   emit: () => Promise<Result>,
   lost: string,
@@ -84,16 +76,6 @@ export const borrow = (socket: MarketClient, payload: LoanPayload): Promise<Bank
 
 export const repay = (socket: MarketClient, payload: LoanPayload): Promise<BankResult> =>
   send(socket, () => socket.emitWithAck("loan:repay", payload), REPAY_LOST);
-
-export const inviteToGroup = (socket: MarketClient, payload: GroupInvitePayload): Promise<GroupResult> =>
-  send(socket, () => socket.emitWithAck("group:invite", payload), INVITE_LOST);
-
-export const respondToInvite = (socket: MarketClient, payload: GroupRespondPayload): Promise<GroupResult> =>
-  send(socket, () => socket.emitWithAck("group:respond", payload), RESPOND_LOST);
-
-/** Sent once: a lost answer is never resent, since the server may already have acted on it. */
-export const splitGroup = (socket: MarketClient, payload: GroupSplitPayload): Promise<GroupResult> =>
-  send(socket, () => socket.emitWithAck("group:split", payload), SPLIT_LOST);
 
 const ADMIN_TIMEOUT_MS = 8_000;
 

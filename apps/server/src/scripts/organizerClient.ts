@@ -7,7 +7,6 @@ import {
   MANUAL_HALT_MAX_MINUTES,
   SHORT_LIMIT,
   type AdminResult,
-  type AdminSplitPayload,
   type BotsPayload,
   type BreakPayload,
   type Company,
@@ -38,7 +37,6 @@ type OrganizerEvent =
   | "admin:interest"
   | "admin:bots"
   | "admin:break"
-  | "admin:split"
   | "round:start"
   | "round:pause"
   | "round:resume"
@@ -54,7 +52,6 @@ type OrganizerPayload =
   | InterestPayload
   | BotsPayload
   | BreakPayload
-  | AdminSplitPayload
   | RoundStartPayload
   | RoundSkipPayload
   | RoundExtendPayload
@@ -267,16 +264,6 @@ export async function setBreak(on: boolean, args: string[]): Promise<void> {
   await confirmAndSend(url, token, "admin:break", payload, shown);
 }
 
-/** team:split: `"<team name>"`. Dissolves the group that team is in, for a captain who is missing or unwilling. */
-export async function splitTeam(args: string[]): Promise<void> {
-  const [teamName, ...extra] = args;
-  if (!teamName?.trim() || extra.length > 0) throw new Error('Usage: pnpm team:split "<team name>"');
-  const { url, token } = await authenticate();
-  const shown = `Split the group ${teamName.trim()} is in: its open orders are cancelled and each member gets back its share of the group's cash, shares and debt. Only during a break.`;
-  const payload: AdminSplitPayload = { requestId: randomUUID(), teamName };
-  await confirmAndSend(url, token, "admin:split", payload, shown);
-}
-
 /** `SYM` or `all`, checked against the server's companies before anything is sent. */
 async function target(url: string, token: string, symbol: string): Promise<{ stockId?: string; what: string }> {
   if (symbol.toLowerCase() === "all") return { what: "all companies" };
@@ -376,7 +363,7 @@ export async function closeRound(args: string[]): Promise<void> {
   await typeAndSend(url, token, "round:close", payload, "Ring the closing bell now: the market goes on a break for good and cannot be reopened.");
 }
 
-const FEATURES: FeatureKey[] = ["rumours", "dividends", "loans", "shorting", "mergers"];
+const FEATURES: FeatureKey[] = ["rumours", "dividends", "loans", "shorting"];
 
 /** round:override: `<feature> on|off`. Needs the server's ROUND_OVERRIDE_ENABLED switch; typing OVERRIDE is the confirmation. */
 export async function overrideFeature(args: string[]): Promise<void> {

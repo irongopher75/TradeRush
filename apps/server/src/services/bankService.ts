@@ -46,8 +46,6 @@ export class BankService {
       resting: () => Order[];
       isBot: (entityId: string) => boolean;
       inCall?: (entityId: string) => boolean;
-      /** A group's members; loan and short limits are multiplied by it. 1 when absent. */
-      members?: (entityId: string) => number;
       requests: RequestMemory;
       /** The round's locks; absent means nothing is locked. */
       gates?: RoundGates;
@@ -55,11 +53,6 @@ export class BankService {
       isClosed?: () => boolean;
     },
   ) {}
-
-  private limits(entityId: string): { loan: number; short: number } {
-    const members = this.deps.members?.(entityId) ?? 1;
-    return { loan: LOAN_LIMIT * members, short: SHORT_LIMIT * members };
-  }
 
   get marginOn(): boolean {
     return this.on;
@@ -91,12 +84,13 @@ export class BankService {
 
   /** A bot never shorts. */
   shortPolicy(entityId: string): ShortPolicy {
-    return { enabled: this.on && !this.deps.isBot(entityId), priceOf: this.deps.priceOf, limit: this.limits(entityId).short };
+    return { enabled: this.on && !this.deps.isBot(entityId), priceOf: this.deps.priceOf, limit: SHORT_LIMIT };
   }
 
   risk(entity: Entity, resting: Order[]): RiskSnapshot {
     const { priceOf } = this.deps;
-    const { loan, short } = this.limits(entity.id);
+    const loan = LOAN_LIMIT;
+    const short = SHORT_LIMIT;
     return {
       marginOn: this.on,
       ratio: marginRatio(entity, priceOf),
@@ -126,7 +120,7 @@ export class BankService {
       this.refuseIfClosed();
       this.deps.gates?.check("loans");
       const entity = this.deps.entities.get(entityId);
-      const amount = parseBorrow(amountOf(payload), entity.debt, this.on, this.limits(entityId).loan);
+      const amount = parseBorrow(amountOf(payload), entity.debt, this.on, LOAN_LIMIT);
       this.apply("loan", entity, amount, requestId);
       return { amount };
     });

@@ -15,29 +15,10 @@ Phase 9 is merged. Now
 redeploy the server (Render does not deploy by itself) and the web app, and check that both run the
 same version.
 
-## Phase 7: mergers and demerges (merged)
+## Phase 7: mergers and demerges (merged, then removed)
 
-**Goal:** participants join into trading groups and split again at breaks.
-
-Scope:
-
-- Merge with every party's consent, capped at 4 or 5 members (the owner's rules: a 6th is blocked).
-- Cash, holdings, debt and shorts pool into one entity. One captain trades; others view and advise.
-- Members cannot leave until a market break.
-- Demerge only at a break, split in proportion to each member's contribution and the profit or loss
-  since.
-- The merge is announced in the feed (and later on the big screen).
-
-Where it lives: `domain/entities/merge.ts` and `demerge.ts`, `services/entityService.ts`,
-`ws/handlers/entities.ts`.
-
-Main risks: money or shares created or lost in rounding; open orders, margin calls and shorts at the
-moment of a merge or split.
-
-Verify: the cap blocks a 6th member, and a split is proportional with nothing created or lost.
-
-Decide before design: 4 or 5; how a "market break" is signalled before Phase 9 exists; what happens
-to a captain who disconnects; who gets odd shares and odd paise.
+Merging and splitting teams was built, then dropped by the owner: every participant plays alone.
+Breaks and the 25% company cap from this phase stay. See the changelog entry "Mergers removed".
 
 ## Phase 8: organizer console (merged; big screen later, if wanted)
 
@@ -75,7 +56,7 @@ Scope:
 - "Open market" happens once, before Session 1. Prices, holdings, cash and history carry through.
 - Start, pause, resume, skip, extend, close and a guarded override.
 - Features by session: trading and news in Session 1; rumours and dividends from Session 2; loans,
-  short selling and mergers from Session 3.
+  short selling from Session 3.
 - Loan interest prompted at the Session 3 breaks and charged by the organizer, never automatically.
 - Market close, with no new orders afterwards.
 - Not built: tutorial mode, interim leaderboard, scenario news content.
@@ -137,5 +118,5 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 - Event date, and so the feature-freeze date.
 - Who runs the Bank and Regulator desks, and what they need on screen.
 - Budget for the paid server.
-- How the new teammate splits the work. Phase 8's screens and Phase 7's rules touch different files
+- How the new teammate splits the work. Phase 8's screens and the server rules touch different files
   and suit two people, once the shared types are agreed first.

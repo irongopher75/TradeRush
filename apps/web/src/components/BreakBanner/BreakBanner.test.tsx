@@ -4,12 +4,11 @@ import { CLOSED_MESSAGE } from "@trade-rush/shared";
 import { BreakBanner } from "./BreakBanner";
 
 describe("BreakBanner", () => {
-  it("says the market is on a break and that merges and splits are open", () => {
+  it("says the market is on a break and that no order can be placed", () => {
     render(<BreakBanner onBreak />);
 
     expect(screen.getByRole("status")).toHaveTextContent("The market is on a break.");
-    expect(screen.getByRole("status")).toHaveTextContent("merge");
-    expect(screen.getByRole("status")).toHaveTextContent("split");
+    expect(screen.getByRole("status")).toHaveTextContent("No orders can be placed");
   });
 
   it("shows nothing off a break", () => {
@@ -22,7 +21,6 @@ describe("BreakBanner", () => {
     render(<BreakBanner onBreak ended />);
 
     expect(screen.getByRole("status")).toHaveTextContent(CLOSED_MESSAGE);
-    expect(screen.getByRole("status")).not.toHaveTextContent("merge");
     expect(screen.getByRole("status")).not.toHaveTextContent("break");
   });
 });

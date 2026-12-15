@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { MarginCallNotice, Trade } from "@trade-rush/shared";
 import {
   addMarginCalls,
-  applyGroup,
-  defaultGroup,
+  applyBreak,
   applyHalt,
   applyHalts,
   applyRecentTrades,
@@ -120,23 +119,15 @@ describe("marketStore", () => {
   });
 });
 
-describe("group", () => {
-  it("is unknown until the server speaks, and a team on its own by default", () => {
-    expect(marketStore.get().group).toBeNull();
-    expect(defaultGroup("Alpha")).toEqual({
-      onBreak: false,
-      captain: "Alpha",
-      isCaptain: true,
-      members: [],
-      invites: [],
-    });
+describe("onBreak", () => {
+  it("is false until the server speaks", () => {
+    expect(marketStore.get().onBreak).toBe(false);
   });
 
   it("is replaced whole by each state and forgotten on reset", () => {
-    const state = { ...defaultGroup("Alpha"), onBreak: true };
-    applyGroup(state);
-    expect(marketStore.get().group).toEqual(state);
+    applyBreak({ onBreak: true });
+    expect(marketStore.get().onBreak).toBe(true);
     resetMarket();
-    expect(marketStore.get().group).toBeNull();
+    expect(marketStore.get().onBreak).toBe(false);
   });
 });

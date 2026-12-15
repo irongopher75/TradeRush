@@ -12,8 +12,8 @@ describe("featuresFor", () => {
   it("opens rumours and dividends in session 2", () => {
     expect(featuresFor(2)).toEqual(["rumours", "dividends"]);
   });
-  it("adds loans, shorting and mergers in session 3", () => {
-    expect(featuresFor(3)).toEqual(["rumours", "dividends", "loans", "shorting", "mergers"]);
+  it("adds loans and shorting in session 3", () => {
+    expect(featuresFor(3)).toEqual(["rumours", "dividends", "loans", "shorting"]);
   });
 });
 
@@ -34,7 +34,7 @@ describe("isUnlocked", () => {
 describe("unlockSession", () => {
   it("says which session opens each feature", () => {
     expect(unlockSession("dividends")).toBe(2);
-    expect(unlockSession("mergers")).toBe(3);
+    expect(unlockSession("loans")).toBe(3);
   });
 });
 
