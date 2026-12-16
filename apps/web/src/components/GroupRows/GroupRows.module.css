@@ -1,0 +1,85 @@
+.body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.body p {
+  margin: 0;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.groups,
+.members {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* One group to a row, divided like the ledger's rows. */
+.groups {
+  display: grid;
+}
+
+.group {
+  display: grid;
+  padding: var(--space-1) 0;
+  gap: var(--space-1);
+  border-top: var(--stroke) solid var(--border-subtle);
+}
+
+.group:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+/* Members on the left, Split against the right edge, centred on the row. */
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: var(--space-1) var(--space-2);
+}
+
+.member {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+/* The question that ends a group is on the warning edge, never the loss red. */
+.confirm {
+  display: grid;
+  padding: var(--space-1) var(--space-2);
+  gap: var(--space-1);
+  border: var(--stroke) solid var(--warn);
+  border-radius: var(--radius-control);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+}
+
+/* A line kept for the answer, so nothing moves when it comes. */
+.answer {
+  min-height: calc(var(--size-caption) * var(--line-body));
+  font-size: var(--size-caption);
+}
+
+.error {
+  color: var(--warn);
+  font-size: var(--size-caption);
+}

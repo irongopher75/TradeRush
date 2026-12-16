@@ -5,13 +5,13 @@ import {
   broadcastDividend,
   broadcastEntityUpdate,
   broadcastFeedItem,
-  broadcastBreak,
+  broadcastGroups,
   broadcastPortfolios,
 } from "../../realtime/broadcast.js";
 import type { BankService } from "../../services/bankService.js";
 import type { BotService } from "../../services/botService.js";
 import type { FeedService } from "../../services/feedService.js";
-import type { BreakService } from "../../services/breakService.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import type { MarginCallService } from "../../services/marginCallService.js";
 import type { MarketService } from "../../services/marketService.js";
@@ -38,7 +38,7 @@ export function registerAdminHandlers(
     bank: BankService;
     halts: HaltService;
     calls: MarginCallService;
-    breaks: BreakService;
+    groups: GroupService;
     bots?: BotService;
     round?: RoundService;
     market: Partial<Pick<MarketService, "openRequest">>;
@@ -91,7 +91,7 @@ export function registerAdminHandlers(
     handle(ack, CHANGE_FAILED, () => {
       const { done, fresh } = deps.bank.setMargin(payload);
       // Every Bank card shows the switch at once.
-      if (fresh) broadcastPortfolios(io, deps.orders);
+      if (fresh) broadcastPortfolios(io, deps.orders, deps.groups);
       return { ok: true, done };
     }),
   );
@@ -100,12 +100,21 @@ export function registerAdminHandlers(
   // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
   const { bots } = deps;
   if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
-  // The break reaches every screen as its feed item, and every team whether it is on a break; the organizer who sent it is answered too.
+  // The break reaches every screen as its feed item, and every team its group state; the organizer who sent it is answered too.
   socket.on("admin:break", (payload, ack) =>
     handle(ack, CHANGE_FAILED, () => {
-      const { done, fresh, item } = deps.breaks.setBreak(payload);
+      const { done, fresh, item } = deps.groups.setBreak(payload);
       if (fresh && item) broadcastFeedItem(io, item);
-      if (fresh) broadcastBreak(io, deps.breaks);
+      if (fresh) broadcastGroups(io, deps);
+      return { ok: true, done };
+    }),
+  );
+  // For a captain who is missing or unwilling: every member moves back to its own ledger, as on a captain's split.
+  socket.on("admin:split", (payload, ack) =>
+    handle(ack, CHANGE_FAILED, async () => {
+      const { done, fresh, item, affected } = await deps.groups.splitByName(payload);
+      if (fresh) broadcastGroups(io, deps, affected);
+      if (fresh && item) broadcastFeedItem(io, item);
       return { ok: true, done };
     }),
   );

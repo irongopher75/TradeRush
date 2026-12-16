@@ -20,8 +20,9 @@ const state: OrganizerState = {
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
-    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false },
+    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true },
   ],
+  groups: [],
 };
 const send = vi.fn();
 
@@ -139,7 +140,7 @@ describe("OrganizerView round", () => {
     expect(send).not.toHaveBeenCalled();
   });
 
-  it("after the closing bell, says the market has closed ", () => {
+  it("after the closing bell, says the market has closed instead of inviting merges", () => {
     show({
       state: {
         ...state,
@@ -148,6 +149,7 @@ describe("OrganizerView round", () => {
       },
     });
 
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
     expect(screen.getByText(CLOSED_MESSAGE, { selector: "strong" })).toBeInTheDocument();
   });
 });

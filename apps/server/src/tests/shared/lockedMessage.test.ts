@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BORROW_CLOSED, BREAK_MESSAGE, CLOSED_MESSAGE, FEATURE_OPENS_IN, lockedMessage, type FeatureKey } from "@trade-rush/shared";
 
-const FEATURES: FeatureKey[] = ["rumours", "dividends", "loans", "shorting"];
+const FEATURES: FeatureKey[] = ["rumours", "dividends", "loans", "shorting", "mergers"];
 
 describe("lockedMessage", () => {
   it("names the feature and the session", () => {
@@ -21,6 +21,6 @@ describe("lockedMessage", () => {
   });
 
   it("has the one table of the session each feature opens in", () => {
-    expect(FEATURE_OPENS_IN).toEqual({ rumours: 2, dividends: 2, loans: 3, shorting: 3 });
+    expect(FEATURE_OPENS_IN).toEqual({ rumours: 2, dividends: 2, loans: 3, shorting: 3, mergers: 3 });
   });
 });

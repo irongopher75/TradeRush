@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Badge, Button, placeholder } from "@trade-rush/ui";
 import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { FeedComposer } from "../../components/FeedComposer/FeedComposer";
+import { GroupRows } from "../../components/GroupRows/GroupRows";
 import { InterestPanel } from "../../components/InterestPanel/InterestPanel";
 import { MarketControls } from "../../components/MarketControls/MarketControls";
 import { RoundCard } from "../../components/RoundCard/RoundCard";
@@ -75,6 +76,7 @@ export function OrganizerView() {
       </div>
       <div data-slot="teams" className={styles.zone}>
         <TeamsTable teams={state?.teams ?? null} live={connected} />
+        <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
         {/* Where the round's interest prompt sends the focus. */}
         <div ref={interest} className={styles.interest} role="group" aria-label="Interest panel" tabIndex={-1}>
           <InterestPanel connected={connected} send={send} />

@@ -4,7 +4,7 @@ import { ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS, type TokenClaims } from "@trade-r
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
-import type { BreakService } from "../services/breakService.js";
+import type { GroupService } from "../services/groupService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { HaltService } from "../services/haltService.js";
 import type { MarginCallService } from "../services/marginCallService.js";
@@ -23,6 +23,7 @@ import {
 import { RateLimiter } from "../domain/engine/rateLimiter.js";
 import { entityRoom, roleRoom, stockRoom } from "./rooms.js";
 import { registerAdminHandlers } from "./handlers/admin.js";
+import { registerGroupHandlers } from "./handlers/entities.js";
 import { registerLoanHandlers } from "./handlers/loans.js";
 import { registerOrderHandlers } from "./handlers/orders.js";
 import type { MarketServer } from "./types.js";
@@ -35,8 +36,8 @@ export interface WsDeps {
   halts: HaltService;
   /** The market bots' switch (`admin:bots`); absent where a test does not use it, which then gets no answer. */
   bots?: BotService;
-  /** Market breaks: sent to each team on connect. */
-  breaks: BreakService;
+  /** Market breaks and groups: which ledger each team trades on, and whether it may. */
+  groups: GroupService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   /** `openRequest` answers `admin:open`; absent where a test does not use it, which then gets no answer. */
@@ -127,10 +128,13 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       other.emit("session:replaced");
       other.disconnect(true);
     }
-    socket.join([roleRoom(role), entityRoom(entityId)]);
+    // A group's member is in its group ledger's room, never its own emptied one. Merges and splits
+    // move connected sockets (broadcastGroups); one connecting later lands here.
+    const ledger = deps.groups.ledgerOf(entityId);
+    socket.join([roleRoom(role), entityRoom(ledger)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
-    sendLedger(socket, deps.orders, deps.calls, entityId);
-    socket.emit("break:state", { onBreak: deps.breaks.onBreak });
+    sendLedger(socket, deps.orders, deps.calls, ledger);
+    socket.emit("group:state", deps.groups.state(entityId));
     socket.emit("feed:recent", deps.feed.recent());
     socket.emit("halts:recent", deps.halts.snapshot());
 
@@ -148,8 +152,9 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.leave(stockRoom(stockId));
     });
 
-    registerOrderHandlers(socket, { orders: deps.orders, limiter });
+    registerOrderHandlers(socket, { orders: deps.orders, groups: deps.groups, limiter });
     registerLoanHandlers(io, socket, deps);
+    registerGroupHandlers(io, socket, deps);
   });
 
   return io;

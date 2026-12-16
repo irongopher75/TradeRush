@@ -10,7 +10,7 @@ import { FeedService } from "../../services/feedService.js";
 import type { MarginCallService } from "../../services/marginCallService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, breaksFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
+import { bankFor, callsFor, groupsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 
@@ -48,7 +48,7 @@ describe("margin calls over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => 
       bank: bankFor(market),
       calls,
       halts: haltsFor(market),
-      breaks: breaksFor(market),
+      groups: groupsFor(market),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

@@ -7,7 +7,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, breaksFor, callsFor, createMarket, haltsFor } from "../fixtures.js";
+import { bankFor, groupsFor, callsFor, createMarket, haltsFor } from "../fixtures.js";
 
 /**
  * 50 teams each placing an order every LOAD_EVERY_MS for LOAD_SECONDS, against the real database, with
@@ -43,7 +43,7 @@ describe.skipIf(process.env.LOAD_TEST !== "1")("50 teams at the sustained order 
       bank: bankFor(market),
       calls: callsFor(market),
       halts: haltsFor(market),
-      breaks: breaksFor(market),
+      groups: groupsFor(market),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

@@ -6,22 +6,21 @@ import * as entityRepo from "./db/repositories/entityRepo.js";
 import { prisma } from "./db/client.js";
 import * as marketRepo from "./db/repositories/marketRepo.js";
 import * as feedRepo from "./db/repositories/feedRepo.js";
-import * as teamRepo from "./db/repositories/teamRepo.js";
+import * as groupRepo from "./db/repositories/groupRepo.js";
 import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
 import { ROUND_BLOCK_MS, ROUND_BLOCKS, ROUND_BREAK_MS, ROUND_INTERMISSION_MS, ROUND_SESSIONS } from "@trade-rush/shared";
 import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
 import * as tradeRepo from "./db/repositories/tradeRepo.js";
-import { broadcastBreak, broadcastFeedItem, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
+import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { buyRoom } from "./domain/regulator/floatCap.js";
 import { BotService } from "./services/botService.js";
 import { EntityService } from "./services/entityService.js";
 import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
-import { BreakService } from "./services/breakService.js";
-import { TeamRoster } from "./services/teamRoster.js";
+import { GroupService } from "./services/groupService.js";
 import { HaltService } from "./services/haltService.js";
 import { MarginCallService } from "./services/marginCallService.js";
 import { MarketService } from "./services/marketService.js";
@@ -75,15 +74,17 @@ async function bootstrap(): Promise<void> {
     resting: () => orders.resting(),
     isBot: (entityId) => bots.isBot(entityId),
     inCall: (entityId) => calls.inCall(entityId),
+    // A group's loan and short limits are multiplied by its members.
+    members: (entityId) => groups.memberCount(entityId),
     requests: new RequestMemory(),
     gates,
     isClosed: () => round.state().phase === "ended",
   });
-  // `halts` and `breaks` are built once the books and the feed are loaded; no order is taken before then.
+  // `halts` and `groups` are built once the books and the feed are loaded; no order is taken before then.
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
     // A break refuses every new order first, then a halt refuses its stock.
     assertTradable: (stockId) => {
-      breaks.assertTradable();
+      groups.assertTradable();
       halts.assertTradable(stockId);
     },
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
@@ -130,16 +131,23 @@ async function bootstrap(): Promise<void> {
     requests: new RequestMemory(),
   });
   // A break outlasts a restart; a halt does not.
-  const breaks = new BreakService({
+  const groups: GroupService = new GroupService({
     feed,
     writes,
     requests: new RequestMemory(),
     isTradingOpen: () => market.isOpen,
+    entities,
+    orders,
+    priceOf,
+    inCall: (entityId) => calls.inCall(entityId),
+    findTeam: groupRepo.findTeam,
     isClosed: () => round.state().phase === "ended",
+    gates,
   });
-  breaks.restoreBreak(await feedRepo.findLatest("break"));
-  const roster = new TeamRoster();
-  roster.load(await teamRepo.findTeams());
+  groups.restoreBreak(await feedRepo.findLatest("break"));
+  groups.loadTeams(await groupRepo.findTeams());
+  // Membership, before any socket is served: the ledgers themselves were loaded above.
+  groups.replay(await groupRepo.findGroupEvents());
   // The halt starts once the breaching order is complete: listeners run after it.
   orders.onExecuted((result) => halts.recordTrades(result));
   // Likewise a resent loan or repayment is answered, not applied again.
@@ -166,19 +174,19 @@ async function bootstrap(): Promise<void> {
     isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
     listCompanies: stockRepo.findAll,
     onRegistered: (team) => {
-      roster.load([team]);
+      groups.loadTeams([team]);
       organizer.markDirty();
     },
   });
   // Pushed to organizer sockets only, after any change and at most once a second.
   const organizer = new OrganizerStateService({
     isOpen: () => market.isOpen,
-    onBreak: () => breaks.onBreak,
+    onBreak: () => groups.onBreak,
     marginOn: () => bank.marginOn,
     botsOn: () => bots.on,
     round: () => round.state(),
     halts: () => halts.snapshot(),
-    teams: () => roster.teams(),
+    roster: () => groups.roster(),
     // A ledger this server does not hold is skipped, not an error.
     ledger: (id) => entities.all().find((entity) => entity.id === id),
     priceOf,
@@ -193,19 +201,19 @@ async function bootstrap(): Promise<void> {
   const round: RoundService = new RoundService({
     config: { sessions: ROUND_SESSIONS, blocks: ROUND_BLOCKS, blockMs: ROUND_BLOCK_MS, breakMs: ROUND_BREAK_MS, intermissionMs: ROUND_INTERMISSION_MS },
     now: Date.now,
-    breaks: {
-      // The same screens an organizer's break reaches: every feed, every team's break state.
+    groups: {
+      // The same screens an organizer's break reaches: every feed, every team's group state.
       applyBreak: (on) => {
-        const item = breaks.applyBreak(on);
+        const item = groups.applyBreak(on);
         if (!item) return;
         broadcastFeedItem(io, item);
-        broadcastBreak(io, breaks);
+        broadcastGroups(io, { orders, calls, groups });
       },
     },
     bank: {
       setMarginOn: (on) => {
         bank.setMarginOn(on);
-        broadcastPortfolios(io, orders);
+        broadcastPortfolios(io, orders, groups);
       },
     },
     // Switched on once through the organizer's own path, so the saved switch and the console agree.
@@ -232,7 +240,7 @@ async function bootstrap(): Promise<void> {
       listTrades: (stockId) => tradeRepo.findRecent(stockId, TRADE_HISTORY_LIMIT),
     }),
   );
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, breaks, market, organizer, round });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market, organizer, round });
   // Always paused after a restart, with the elapsed time kept; before anyone can connect.
   await round.hydrate();
 

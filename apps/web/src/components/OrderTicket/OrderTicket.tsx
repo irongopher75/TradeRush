@@ -4,6 +4,7 @@ import {
   MAX_ORDER_QUANTITY,
   type BookSnapshot,
   type Company,
+  type GroupState,
   type Halt,
   type Order,
   type OrderSide,
@@ -47,8 +48,8 @@ export interface OrderTicketProps {
   /** The server's time now, in ms, kept up to date while a halt counts down. */
   now: number;
   connected: boolean;
-  /** The market is on a break: no order can be placed. */
-  onBreak?: boolean;
+  /** Your group: a break stops everyone, and only a captain trades. Absent counts as trading alone. */
+  group?: GroupState;
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
   /** An order or cancel of yours in this company still awaits the server's answer. */
@@ -99,7 +100,7 @@ function Ticket({
   halt,
   now,
   connected,
-  onBreak,
+  group,
   saving,
   sending,
   shortLocked,
@@ -137,15 +138,15 @@ function Ticket({
       ? shortSale(draft, portfolio, lastPrice)
       : undefined;
 
-  const breakBlock = tradingBlock(onBreak);
+  const groupBlock = group && tradingBlock(group);
   const reason = !connected
     ? OFFLINE
     : tradingOpen === false
       ? "Trading has not started yet."
       : tradingOpen === null
         ? "Checking whether trading is open."
-        : breakBlock
-          ? breakBlock
+        : groupBlock
+          ? groupBlock
           : halt
           ? haltText(company.name, halt, now)
           : !portfolio
@@ -194,7 +195,7 @@ function Ticket({
   return (
     <Card title={`Trade ${company.name}`} titleRef={headingRef}>
       <form onSubmit={submit} noValidate>
-        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null || Boolean(breakBlock)}>
+        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null || Boolean(groupBlock)}>
           <div role="group" aria-label="Buy or sell" className={styles.sides}>
             {SIDES.map(({ value, label }) => (
               <Button

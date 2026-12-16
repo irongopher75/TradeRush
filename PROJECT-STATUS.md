@@ -22,7 +22,7 @@ feature count.
 | 4 | Participant web app | Audit passed, merged |
 | 5 | News, rumours, dividends | Audit passed, merged |
 | 6 | Margin, shorting, circuit breakers, bots | Audit passed on the second pass, merged |
-| 7 | Mergers and demerges | Merged, then removed by the owner's decision (breaks and the company cap stay) |
+| 7 | Mergers and demerges | Audit passed on the first pass, merged |
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
@@ -126,20 +126,29 @@ Checks on 11 December: server tests 555 of 555, web tests 374 of 374, typecheck,
 pass. A run against a local server and the real database passed 27 of 27 checks. A forced buy-back
 of a short was covered by tests only, not by that run.
 
-### Phase 7: mergers and demerges (removed)
+### Phase 7: mergers and demerges
 
-- Teams no longer merge or split: everyone trades alone. The group service, invitations, captain rule,
-  `team:split`, the `group:*` events and the Group card were removed after the phase was merged.
-- Kept: organizer breaks (`break:start`, `break:end`), which refuse every new order, and the 25% company
-  cap (never fewer than 40 shares). The break is rebuilt from the saved event at start. Teams are sent
-  `break:state` on connect and on every change.
-- The removal was checked by typecheck, lint, server tests (685) and web tests (568). It was not run
-  against a local server, a browser or the deployed server.
+- Organizer breaks (`break:start`, `break:end`): a break refuses every new order, including bots and
+  margin-call sales. Cancels, loans, repayments, interest and dividends still work.
+- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads and only
+  the captain trades or borrows. A group is a new ledger; logins keep their own ledger id, and the
+  server maps members to the group ledger.
+- A split dissolves the whole group in proportion to the value each team brought (`team:split` for
+  organizers). Rounding goes to the largest contributor, so nothing is created or lost.
+- No team or group may hold more than 25% of a company's float (never fewer than 40 shares).
+- Membership and the break are rebuilt from saved events at start. Invitations are not saved.
+- Participant screen: break banner, Group card, disabled order ticket and Bank actions with the reason.
+
+Checks on 12 December: server tests 648 of 648, web tests 422 of 422, typecheck, lint and build
+pass. A run against a local server and the real database passed 28 of 28 checks (cap, break, merge,
+captain-only, group loan limit, 6th member refused, split, restart, `team:split`, conservation). It
+found that a team registered after boot was shown as "A team" in groups; fixed. The new screens were
+not checked in a browser.
 
 ### Phase 8: organizer console
 
 - One organizer page: market, break, margin, bots and halts, news, rumour and dividend, interest, a live
-  teams table. Organizer login is on the login screen. The terminal commands still work.
+  teams table and group split. Organizer login is on the login screen. The terminal commands still work.
 - New server pieces: `admin:open` (opens the market from the console) and a live organizer snapshot
   (`admin:state`) pushed at most once a second to organizer sockets only.
 - Participant price chart with an off-by-default 10 and 20 minute average and volume toggle.
@@ -167,7 +176,7 @@ imports `Card` and `spokenLoading` without using them.
 
 - The server keeps the clock for three sessions of 60 minutes (18 minute blocks, 3 minute breaks)
   with 12 minute intermissions and a closing bell, and runs the breaks itself.
-- Session 2 opens rumours and dividends; Session 3 opens loans and short selling and switches
+- Session 2 opens rumours and dividends; Session 3 opens loans, short selling and mergers and switches
   margin trading on. Session 3 breaks prompt for interest; charging stays manual.
 - Round card in the organizer console, `round:*` terminal commands and a participant countdown.
 - The round is saved and comes back paused after a restart.
@@ -180,7 +189,7 @@ check script expecting a label that the ended state does not carry. The console 
 were looked at at 1440 and 390 px; contrast, names and horizontal overflow showed no faults. Keyboard
 order was not checked, and the console was not run on the deployed server.
 
-The first audit found three faults: the feed composer (and the since-removed group card) did not hold locked actions on
+The first audit found three faults: the group card and the feed composer did not hold locked actions on
 screen, and an early override did not mention the margin switch. All three were fixed and the second
 audit passed. The new lock lines were covered by tests but not looked at in a browser.
 
@@ -241,6 +250,7 @@ Because the database is shared:
 - Halts are held in memory, so a restart resumes trading.
 - A round request retried across a server restart can act twice.
 - In a compressed run the on-screen countdown is not scaled.
+- Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.
 - Loan interest is charged by hand; the round only prompts for it.
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.

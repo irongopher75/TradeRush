@@ -3,7 +3,7 @@ import { CLOSED_MESSAGE, lockedMessage, type FeatureKey } from "@trade-rush/shar
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected } from "../../domain/market/news.js";
 import { buildSchedule, type RoundConfig } from "../../domain/rounds/roundStateMachine.js";
-import { BreakService } from "../../services/breakService.js";
+import { GroupService } from "../../services/groupService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { RoundService, type SavedRound } from "../../services/roundService.js";
 
@@ -28,7 +28,7 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
   const round = new RoundService({
     config: CONFIG,
     now: () => Date.now(),
-    breaks: { applyBreak: (on) => void breaks.push(on) },
+    groups: { applyBreak: (on) => void breaks.push(on) },
     bank: { setMarginOn: (on) => void margin.push(on) },
     bots: { setOn: (on) => void bots.push(on) },
     isTradingOpen: () => state.open,
@@ -260,8 +260,8 @@ describe("RoundService sessions, margin and interest", () => {
     ]);
     advance(12 * MIN);
     expect(ctx.margin).toEqual([true]);
-    expect(ctx.announced.at(-1)).toBe("Session 3 has begun. Now open: loans, short selling.");
-    expect(ctx.round.state().unlocked).toEqual(["rumours", "dividends", "loans", "shorting"]);
+    expect(ctx.announced.at(-1)).toBe("Session 3 has begun. Now open: loans, short selling, mergers.");
+    expect(ctx.round.state().unlocked).toEqual(["rumours", "dividends", "loans", "shorting", "mergers"]);
     ctx.round.stop();
   });
 
@@ -299,7 +299,7 @@ describe("RoundService gates", () => {
 
   it("lets everything through before the round starts and after it ends", () => {
     const { round } = setup();
-    for (const feature of ["rumours", "dividends", "loans", "shorting"] as const) check(round, feature);
+    for (const feature of ["rumours", "dividends", "loans", "shorting", "mergers"] as const) check(round, feature);
     round.start(req());
     expect(() => check(round, "loans")).toThrow(new OrderRejected(lockedMessage("loans", 3)));
     round.close(req({ word: "CLOSE" }));
@@ -406,7 +406,7 @@ describe("RoundService saved state and restart", () => {
   });
 
   it("restores the overrides, the interest prompt and the margin switch in session 3", async () => {
-    const saved: SavedRound = { phase: "running", stepIndex: indexOf("Session 3, break 2"), elapsedMs: 1000, overrides: ["shorting"], interestDue: true };
+    const saved: SavedRound = { phase: "running", stepIndex: indexOf("Session 3, break 2"), elapsedMs: 1000, overrides: ["mergers"], interestDue: true };
     const { round, margin } = setup({ saved });
     await round.hydrate();
     expect(round.state()).toMatchObject({ phase: "paused", interestDue: true, session: 3 });
@@ -434,24 +434,24 @@ describe("RoundService saved state and restart", () => {
 });
 
 describe("RoundService closing bell and the real break switch", () => {
-  function breakServiceWith(closed: () => boolean, open = true) {
+  function groupsWith(closed: () => boolean, open = true) {
     const pushed: unknown[] = [];
-    const groups = new BreakService({
+    const groups = new GroupService({
       feed: { announce: vi.fn(() => ({ id: "i", type: "market", headline: "", postedAt: 0 })) },
       writes: { push: (entry: unknown) => void pushed.push(entry) },
       requests: new RequestMemory(),
       isTradingOpen: () => open,
       isClosed: closed,
-    } as unknown as ConstructorParameters<typeof BreakService>[0]);
+    } as unknown as ConstructorParameters<typeof GroupService>[0]);
     return { groups, pushed };
   }
 
   it("after the bell, ending the break is refused with CLOSED_MESSAGE and the market stays on break", () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 });
     const held: { round?: RoundService } = {};
-    const { groups, pushed } = breakServiceWith(() => held.round?.state().phase === "ended");
+    const { groups, pushed } = groupsWith(() => held.round?.state().phase === "ended");
     const round = (held.round = new RoundService({
-      config: CONFIG, now: () => Date.now(), breaks: groups, bank: { setMarginOn: () => undefined }, bots: { setOn: () => undefined },
+      config: CONFIG, now: () => Date.now(), groups, bank: { setMarginOn: () => undefined }, bots: { setOn: () => undefined },
       isTradingOpen: () => true, ledger: { save: async () => undefined, load: async () => null }, requests: new RequestMemory(),
       announce: () => undefined, onChange: () => undefined, overrideEnabled: false, timeScale: 1,
     }));
@@ -472,15 +472,22 @@ describe("RoundService closing bell and the real break switch", () => {
     groups.applyBreak(true);
   });
 
+  it("after the bell, inviting and accepting are refused although the market is on a break", async () => {
+    const { groups } = groupsWith(() => true);
+    groups.restoreBreak({ on: true });
+    await expect(groups.invite("a", "Bravo")).rejects.toThrow(new OrderRejected(CLOSED_MESSAGE));
+    expect(() => groups.respond("a", "invite-id", true)).toThrow(new OrderRejected(CLOSED_MESSAGE));
+  });
+
   it("with no round the closing guard is not in play", () => {
-    const { groups } = breakServiceWith(() => false);
+    const { groups } = groupsWith(() => false);
     groups.setBreak({ requestId: "a", on: true });
     groups.setBreak({ requestId: "b", on: false });
     expect(groups.onBreak).toBe(false);
   });
 
   it("applyBreak saves the same break event as setBreak, once, without a request id", () => {
-    const { groups, pushed } = breakServiceWith(() => false);
+    const { groups, pushed } = groupsWith(() => false);
     groups.applyBreak(true);
     groups.applyBreak(true);
     groups.applyBreak(false);

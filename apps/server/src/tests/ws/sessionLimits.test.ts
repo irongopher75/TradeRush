@@ -8,7 +8,7 @@ import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, breaksFor, callsFor, createMarket, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, groupsFor, callsFor, createMarket, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
 
 type Ack = { ok: boolean; error?: string; code?: string };
 
@@ -37,7 +37,7 @@ describe("order rate limit and one connection per team", { timeout: NETWORK_TIME
       bank: bankFor(market),
       calls: callsFor(market),
       halts: haltsFor(market),
-      breaks: breaksFor(market),
+      groups: groupsFor(market),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

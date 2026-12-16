@@ -40,6 +40,7 @@ const FEATURE_NAMES: Record<FeatureKey, string> = {
   dividends: "dividends",
   loans: "loans",
   shorting: "short selling",
+  mergers: "mergers",
 };
 
 const NOT_RUNNING = "The round is not running.";
@@ -78,7 +79,7 @@ export class RoundService {
     private deps: {
       config: RoundConfig;
       now: () => number;
-      breaks: { applyBreak(on: boolean): void };
+      groups: { applyBreak(on: boolean): void };
       bank: { setMarginOn(on: boolean): void };
       bots: { setOn(on: boolean): void };
       isTradingOpen(): boolean;
@@ -175,7 +176,7 @@ export class RoundService {
       this.machine = clock.resume(this.machine);
       this.syncedAt = this.deps.now();
       // A skip made while paused, or a break switched by hand, is brought back in line with the step.
-      this.deps.breaks.applyBreak(this.schedule[this.machine.stepIndex]!.kind !== "block");
+      this.deps.groups.applyBreak(this.schedule[this.machine.stepIndex]!.kind !== "block");
       this.startTimer();
       this.changed();
       return { done: "The round has resumed." };
@@ -288,7 +289,7 @@ export class RoundService {
   private enter(step: RoundStep): void {
     this.interestDue = interestDueAt(step);
     if (step.kind === "closing") return this.ring();
-    this.deps.breaks.applyBreak(step.kind !== "block");
+    this.deps.groups.applyBreak(step.kind !== "block");
     if (this.interestDue) this.deps.announce("Interest is due. Preview and charge it from the console.");
     if (step.kind !== "block" || step.block !== 1) return;
     // First step of a session: overrides end, features open, margin comes on for the last one.
@@ -302,7 +303,7 @@ export class RoundService {
 
   private ring(): void {
     this.interestDue = false;
-    this.deps.breaks.applyBreak(true);
+    this.deps.groups.applyBreak(true);
     this.deps.announce(CLOSED_MESSAGE);
   }
 

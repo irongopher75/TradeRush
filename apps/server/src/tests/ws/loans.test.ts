@@ -10,7 +10,7 @@ import type { BankService } from "../../services/bankService.js";
 import { FeedService } from "../../services/feedService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, breaksFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
+import { bankFor, callsFor, groupsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 
@@ -42,7 +42,7 @@ describe("loans over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
       bank,
       calls: callsFor(market),
       halts: haltsFor(market),
-      breaks: breaksFor(market),
+      groups: groupsFor(market),
       market: { isOpen: true },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

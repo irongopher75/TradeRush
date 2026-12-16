@@ -17,8 +17,7 @@ import { prisma } from "../../db/client.js";
 import { broadcastRound } from "../../realtime/broadcast.js";
 import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
-import { BreakService } from "../../services/breakService.js";
-import { TeamRoster } from "../../services/teamRoster.js";
+import { GroupService } from "../../services/groupService.js";
 import { OrganizerStateService } from "../../services/organizerStateService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { RoundService, type SavedRound } from "../../services/roundService.js";
@@ -41,7 +40,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   let organizer: OrganizerStateService;
   let round: RoundService;
-  let groups: BreakService;
+  let groups: GroupService;
   // The market's open flag and the round's switches, in memory: tests never write MarketState.
   const flag = { open: false };
   const breaks: boolean[] = [];
@@ -72,11 +71,15 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     const bank = bankFor(market);
     const calls = callsFor(market);
     const halts = haltsFor(market, feed);
-    groups = new BreakService({
+    groups = new GroupService({
       feed,
       writes,
       requests: new RequestMemory(),
       isTradingOpen: () => flag.open,
+      entities,
+      orders,
+      priceOf: () => 100,
+      inCall: () => false,
       isClosed: () => round.state().phase === "ended",
     });
     organizer = new OrganizerStateService({
@@ -86,7 +89,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       botsOn: () => bots.at(-1) === true,
       round: () => round.state(),
       halts: () => halts.snapshot(),
-      teams: () => new TeamRoster().teams(),
+      roster: () => groups.roster(),
       ledger: (id) => entities.all().find((entity) => entity.id === id),
       priceOf: () => 100,
       inCall: () => false,
@@ -95,7 +98,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     round = new RoundService({
       config: { sessions: 3, blocks: 3, blockMs: 18 * MIN, breakMs: 3 * MIN, intermissionMs: 12 * MIN },
       now: Date.now,
-      breaks: { applyBreak: (on) => { breaks.push(on); groups.applyBreak(on); } },
+      groups: { applyBreak: (on) => { breaks.push(on); groups.applyBreak(on); } },
       bank: { setMarginOn: (on) => bank.setMarginOn(on) },
       bots: { setOn: (on) => void bots.push(on) },
       isTradingOpen: () => flag.open,
@@ -113,7 +116,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     });
     httpServer = createServer();
     io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
-      orders, feed, bank, calls, halts, breaks: groups, organizer, round,
+      orders, feed, bank, calls, halts, groups, organizer, round,
       market: { get isOpen() { return flag.open; } },
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",

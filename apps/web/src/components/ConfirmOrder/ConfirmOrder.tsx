@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } 
 import type {
   BookSnapshot,
   Company,
+  GroupState,
   Order,
   PortfolioSnapshot,
   SubmitOrderPayload,
@@ -36,8 +37,8 @@ export interface ConfirmOrderProps {
   ownOrders: Order[];
   portfolio: PortfolioSnapshot | null;
   connected: boolean;
-  /** The market is on a break: no order can be placed. */
-  onBreak?: boolean;
+  /** Your group, as the ticket reads it. Absent counts as trading alone. */
+  group?: GroupState;
   /** As the ticket's. */
   shortLocked?: string;
   onSubmit: (draft: SubmitOrderPayload) => Promise<OrderResult>;
@@ -177,7 +178,7 @@ export function ConfirmOrder({
   ownOrders,
   portfolio,
   connected,
-  onBreak,
+  group,
   shortLocked,
   onSubmit,
   onClose,
@@ -215,7 +216,7 @@ export function ConfirmOrder({
   const overCap = portfolio ? floatCap(order, portfolio.risk) : undefined;
   const block = !connected
     ? OFFLINE
-    : (tradingBlock(onBreak) ??
+    : ((group && tradingBlock(group)) ??
       (!portfolio ? LOADING_PORTFOLIO : (noOffers ?? short?.message ?? overCap)));
   const figures = block === short?.message ? short?.figures : undefined;
   // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.

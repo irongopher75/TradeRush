@@ -17,7 +17,7 @@ For setup and commands see [README.md](README.md); for status see
               v                           v                          v
         +----------------------------------------------------------------+
         | Server: one always-on Node process (Express + Socket.IO)       |
-        |   memory: order books, ledgers, halts       (the truth)     |
+        |   memory: order books, ledgers, halts, groups  (the truth)     |
         |   write queue: saves every change, in order                    |
         +----------------------------------------------------------------+
                                        |
@@ -37,7 +37,7 @@ The server cannot be serverless: it holds the market in memory and keeps connect
 
 | Path | Contents |
 | --- | --- |
-| `apps/server/src/domain` | Pure rules: matching, ledgers, margin, breaker, bots, news, dividends, round schedule. No I/O |
+| `apps/server/src/domain` | Pure rules: matching, ledgers, margin, breaker, bots, merge and split, news, dividends, round schedule. No I/O |
 | `apps/server/src/services` | The only layer that uses both `domain/` and `db/` |
 | `apps/server/src/db` | Prisma client, repositories, the single-server lock |
 | `apps/server/src/api` | HTTP routes |
@@ -68,7 +68,8 @@ loses the lock to another exits at once.
 
 ### An order, step by step
 
-1. The socket handler reads the team from the signed token and uses it as the ledger id.
+1. The socket handler reads the team from the signed token and maps it to its ledger (a group member
+   trades on the group's ledger; only the captain may).
 2. `orderService.place` refuses during a break or a halt, then validates the order.
 3. It checks the float cap, funds or shares (or the short limit) and self-crossing.
 4. `domain/engine` matches by price, then time.
@@ -91,8 +92,7 @@ Bots and margin-call sales use this same path.
 | `marginCallService` | Finds teams below the maintenance ratio and closes positions |
 | `haltService` | Circuit breaker and manual halts |
 | `botService` | The momentum and contrarian bots |
-| `breakService` | Market breaks |
-| `teamRoster` | The names of the registered teams, for the organizer's table |
+| `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
@@ -113,13 +113,15 @@ Session 3 break raises the interest prompt. `round:start` switches the bots on o
 charges interest and never touches circuit breakers.
 
 **Gates.** The services that already guard an action ask the round first: `feedService` (rumours,
-dividends), `bankService` (loans), and `entityService` (a sale that would be short). A gate refuses only while the round is running or paused. After the
-closing bell `breakService` keeps the break closed for good.
+dividends), `bankService` (loans), `entityService` (a sale that would be short) and `groupService`
+(invitations and acceptances). A gate refuses only while the round is running or paused. After the
+closing bell `groupService` keeps the break closed for good and refuses invitations.
 
 ### Restart
 
 At boot the server takes the lock, loads ledgers, books and recent trades, reads whether trading is
-open, then replays the saved events: feed, margin switch, bots switch, break, and remembered requests. Halts and margin-call state in progress are held
+open, then replays the saved events: feed, margin switch, bots switch, break, group merges and
+splits, and remembered requests. Halts, group invitations and margin-call state in progress are held
 in memory only and do not survive a restart.
 
 The round is saved as a `round` ledger event on every change, and at least every 10 seconds while it
@@ -147,10 +149,10 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 
 | Direction | Events |
 | --- | --- |
-| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay` |
-| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break` |
+| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
+| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split` |
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:close` |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, `break:state`, `round:state`, `session:replaced` |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced` |
 | Server to organizer only | `admin:state` |
 
 **Starting.** `startingServer.ts` opens the HTTP port before the database is touched and answers
@@ -187,11 +189,11 @@ Prisma schema in `apps/server/prisma/schema.prisma`.
 | Table | Holds |
 | --- | --- |
 | `User` | Login: team code, PIN hash, role |
-| `Entity` | A ledger: cash and debt (a team or a bot) |
+| `Entity` | A ledger: cash and debt (a team, a group or a bot) |
 | `Position` | Shares held per ledger and company; negative when short |
 | `Stock` | The six companies and opening prices |
 | `Order`, `Trade` | Every order and fill; `Trade.seq` keeps fill order |
-| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, halts, round state) |
+| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state) |
 | `MarketState` | One row: is trading open |
 | `Round` | Not used yet |
 

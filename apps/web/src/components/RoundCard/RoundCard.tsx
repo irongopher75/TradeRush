@@ -47,6 +47,7 @@ const FEATURES: Record<FeatureKey, string> = {
   dividends: "dividends",
   loans: "loans",
   shorting: "short selling",
+  mergers: "mergers",
 };
 const MAX_EXTEND = ROUND_EXTEND_MAX_MS / 60_000;
 const BAD_MINUTES = `Enter whole minutes from 1 to ${MAX_EXTEND}.`;

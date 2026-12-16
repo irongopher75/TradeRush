@@ -12,7 +12,7 @@ export interface TeamsTableProps {
   live: boolean;
 }
 
-const FIGURES = ["Net value", "Cash", "Loan", "Margin ratio"];
+const FIGURES = ["Group", "Net value", "Cash", "Loan", "Margin ratio"];
 const WAITING_ROWS = 5;
 
 function Row({ team, rank }: { team: TeamRow; rank: number }) {
@@ -29,6 +29,16 @@ function Row({ team, rank }: { team: TeamRow; rank: number }) {
           {team.inCall && <Badge tone="warn">Margin call</Badge>}
         </span>
       </th>
+      <td role="cell" data-label="Group" className={ledger.words}>
+        {team.group ? (
+          <span className={styles.group}>
+            <span>{team.group}</span>
+            {team.captain && <Badge tone="neutral">Captain</Badge>}
+          </span>
+        ) : (
+          <span className={styles.none}>On its own</span>
+        )}
+      </td>
       <td role="cell" data-label="Net value">
         <span key={flash.count} data-figure data-flash={flash.direction}>
           {formatMoney(team.netValue)}
@@ -64,7 +74,7 @@ function Table({ teams }: { teams: TeamRow[] | null }) {
       <thead role="rowgroup">
         <tr role="row">
           {["Team", ...FIGURES].map((title) => (
-            <th key={title} role="columnheader" scope="col">
+            <th key={title} role="columnheader" scope="col" className={title === "Group" ? ledger.words : undefined}>
               {title}
             </th>
           ))}

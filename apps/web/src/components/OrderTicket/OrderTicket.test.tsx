@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { lockedMessage } from "@trade-rush/shared";
-import type { BookSnapshot, Company, Order, PortfolioSnapshot } from "@trade-rush/shared";
+import type { BookSnapshot, Company, GroupState, Order, PortfolioSnapshot } from "@trade-rush/shared";
 import { OrderTicket, type OrderTicketProps } from "./OrderTicket";
 
 const company: Company = {
@@ -431,17 +431,26 @@ describe("OrderTicket", () => {
   });
 });
 
-describe("OrderTicket on a break and under the float cap", () => {
+describe("OrderTicket in a group and under the float cap", () => {
+  const alone: GroupState = { onBreak: false, captain: "Bulls", isCaptain: true, members: [], invites: [] };
+
   it("is shut on a break, saying so, with the fields held", () => {
-    setup({ onBreak: true });
+    setup({ group: { ...alone, onBreak: true } });
 
     expect(screen.getByText("The market is on a break.")).toBeInTheDocument();
     expect(shares()).toBeDisabled();
     expect(review()).toBeDisabled();
   });
 
-  it("trades off a break", async () => {
-    setup({ onBreak: false });
+  it("is shut for a member, naming the captain", () => {
+    setup({ group: { ...alone, captain: "Lions", isCaptain: false } });
+
+    expect(screen.getByText("Only Lions can trade for this group.")).toBeInTheDocument();
+    expect(review()).toBeDisabled();
+  });
+
+  it("trades for a captain off a break", async () => {
+    setup({ group: alone });
     await enter(shares(), "1");
     await enter(price(), "100");
 

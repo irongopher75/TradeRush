@@ -8,15 +8,14 @@ import { prisma } from "../../db/client.js";
 import { broadcastMarketStatus } from "../../realtime/broadcast.js";
 import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
-import type { BreakService } from "../../services/breakService.js";
-import { TeamRoster } from "../../services/teamRoster.js";
+import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
 import { MarketService } from "../../services/marketService.js";
 import { OrganizerStateService } from "../../services/organizerStateService.js";
 import { roleRoom } from "../../ws/rooms.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, breaksFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const participantToken = (entityId: string) => signToken({ entityId, role: "participant", teamName: "Test team" }, SECRET);
@@ -32,8 +31,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
   let port: number;
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   let halts: HaltService;
-  let breaks: BreakService;
-  const roster = new TeamRoster();
+  let groups: GroupService;
   let organizer: OrganizerStateService;
   // The saved open flag, in memory: tests never write MarketState.
   const flag = { open: false };
@@ -69,20 +67,20 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
     const bank = bankFor(market);
     const calls = callsFor(market);
     halts = haltsFor(market, feed);
-    breaks = breaksFor(market, feed);
-    roster.load([
+    groups = groupsFor(market, feed);
+    groups.loadTeams([
       { entityId: market.ids.alice!, name: "Alice", teamCode: `TEST-a-${randomUUID()}` },
       { entityId: market.ids.bob!, name: "Bob", teamCode: `TEST-b-${randomUUID()}` },
     ]);
     const { entities, orders } = market;
     organizer = new OrganizerStateService({
       isOpen: () => switchboard.isOpen,
-      onBreak: () => breaks.onBreak,
+      onBreak: () => groups.onBreak,
       marginOn: () => bank.marginOn,
       botsOn: () => false,
       round: () => ROUND,
       halts: () => halts.snapshot(),
-      teams: () => roster.teams(),
+      roster: () => groups.roster(),
       ledger: (id) => entities.all().find((entity) => entity.id === id),
       priceOf: (stockId) => orders.recentTrades(stockId).at(-1)?.price ?? 100,
       inCall: (id) => calls.inCall(id),
@@ -90,7 +88,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
     });
     httpServer = createServer();
     io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
-      orders, feed, bank, calls, halts, breaks, organizer,
+      orders, feed, bank, calls, halts, groups, organizer,
       market: switchboard,
       verifyToken: (token) => verifyToken(token, SECRET),
       corsOrigin: "*",
