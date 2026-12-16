@@ -64,8 +64,18 @@ export const patchMarket = (patch: Partial<MarketState>) =>
 export const applyBook = (book: BookSnapshot) =>
   marketStore.set((state) => ({ ...state, books: { ...state.books, [book.stockId]: book } }));
 
+/**
+ * Trades from a snapshot (the socket's recent ones after each connect, or the saved history) join
+ * the known ones, oldest first, so a reconnect never shortens a history already loaded.
+ */
 export const applyRecentTrades = (stockId: string, trades: Trade[]) =>
-  marketStore.set((state) => ({ ...state, trades: { ...state.trades, [stockId]: trades } }));
+  marketStore.set((state) => {
+    const known = state.trades[stockId] ?? [];
+    const seen = new Set(known.map(({ id }) => id));
+    const merged = [...known, ...trades.filter(({ id }) => !seen.has(id))];
+    // Sorted only when something was added from before the latest known trade (stable for equal times).
+    return { ...state, trades: { ...state.trades, [stockId]: merged.sort((a, b) => a.executedAt - b.executedAt) } };
+  });
 
 /** Counts one more, or one fewer, order or cancel awaiting its answer for a company. */
 export const markSending = (stockId: string, change: 1 | -1) =>

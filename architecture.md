@@ -138,6 +138,7 @@ accepted while the clock is paused. In Session 3 the restart switches margin tra
 | `POST /api/auth/login`, `/organizer` | Token |
 | `GET /api/auth/name-status` | Whether a team name is taken |
 | `GET /api/companies` | The companies (needs a token) |
+| `GET /api/trades/:stockId` | A company's saved trade history (needs a token) |
 | `GET /health` | Liveness |
 
 ### Socket events
@@ -151,6 +152,14 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:close` |
 | Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, `break:state`, `round:state`, `session:replaced` |
 | Server to organizer only | `admin:state` |
+
+**Starting.** `startingServer.ts` opens the HTTP port before the database is touched and answers
+`/health` with "starting" and 503 to everything else; `serve` swaps in the real app once the lock is held
+and the state is loaded. This lets Render stop the old server, which frees the lock.
+
+**Trade history.** `GET /api/trades/:stockId` (bearer token) returns up to `TRADE_HISTORY_LIMIT` saved trades,
+oldest first, because the socket sends only the latest `RECENT_TRADES_LIMIT`. The web app fetches it once
+per company per login and merges by trade id.
 
 **Login lockout.** `api/loginGuard.ts` counts wrong-PIN answers (401) with the same `RateLimiter`: per team
 name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, then 429. The server sets

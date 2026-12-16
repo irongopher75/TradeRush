@@ -192,9 +192,25 @@ audit passed. The new lock lines were covered by tests but not looked at in a br
   returns to the login screen on `session:replaced`. The limit and the take-over are covered by
   `tests/ws/sessionLimits.test.ts` and `domain/engine/rateLimiter.test.ts`. The numbers are
   `ORDER_RATE_MAX` and `ORDER_RATE_WINDOW_MS` in `packages/shared`, to be tuned after the load test.
-- Also built: login lockout (5 wrong PINs a minute per team, and per address for the organizer, then 429) and a retry of the first database contact at start (15 tries, 2 seconds apart; `db/retry.ts`).
-- Not built yet: the kill switch check, the
-  Render redeploy fix, load test with 50 participants, backup and restore, the deployed dry run.
+- Also built: login lockout (5 wrong PINs a minute per team, and per address for the organizer, then 429);
+  a retry of the first database contact at start (15 tries, 2 seconds apart; `db/retry.ts`); the server
+  opens its port before the database lock so a Render redeploy over a running server can finish
+  (`startingServer.ts`, not yet tried on Render); `GET /api/trades/:stockId` with a once-per-login
+  history load in the web app, so a chart no longer ends at the socket's latest 300 trades; the backup
+  scripts `scripts/db-backup.sh` (tried: it saves and reads back) and `scripts/db-restore-check.sh`
+  (**not tried**: it needs an empty scratch Postgres, which this machine does not have); a README kill
+  switch runbook (halt all companies, pause the round), which relies on tests that already cover a
+  halt of all companies and cancels during a halt.
+- Load test (`src/tests/load`, `LOAD_TEST=1`), 50 teams on the real database from a laptop, 30 seconds,
+  one order per team every 3 seconds (about 17 orders a second, busier than a real hall): orders were
+  answered in 12 ms at the median and 55 ms at the 95th percentile, no order was refused for rate, and
+  no share or paisa was lost. **Saving to the database fell behind**: 342 writes were unsaved when orders
+  stopped, and catching up took 63 seconds (about 8 orders a second from here). At one order per team
+  every half second (100 a second, the limit's ceiling) the backlog grew without end (3000 orders needed
+  over 6 minutes). Orders are confirmed from memory first, so teams do not notice, but a crash during
+  a backlog loses the unsaved orders. Re-measure from Render, in Singapore, next to the database; if
+  the backlog is still more than a few seconds, saving must be batched before the event.
+- Not done: the deployed dry run on the venue network, a tested restore, and the Render redeploy check.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
@@ -215,7 +231,7 @@ Because the database is shared:
   Render first, and only with the owner's agreement.
 - A Render deploy over a running server times out: the new server waits for the lock before it opens a
   port, and Render stops the old one only after the port opens. Suspend the service first, then resume
-  it and deploy. Fixing this is planned for Phase 10.
+  it and deploy. Phase 10 changed the server to open its port first, which should fix this; not yet tried on Render.
 
 ## Known gaps
 

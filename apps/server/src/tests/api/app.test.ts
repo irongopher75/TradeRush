@@ -40,6 +40,8 @@ async function outcome(teamName: string): Promise<Session> {
   return session;
 }
 
+const trade = { id: "t1", stockId: "s1", buyOrderId: "b", sellOrderId: "s", price: 200, quantity: 1, executedAt: 1 };
+
 describe("HTTP API", () => {
   let server: Server;
   let url: string;
@@ -57,6 +59,7 @@ describe("HTTP API", () => {
       },
       verifyToken: (token) => verifyToken(token, SECRET),
       listCompanies: async () => [company],
+      listTrades: async (stockId) => (stockId === "s1" ? [trade] : []),
       corsOrigin: ORIGIN,
     });
     server = app.listen(0);
@@ -147,6 +150,13 @@ describe("HTTP API", () => {
       const response = await call("/api/companies", { headers: authorization ? { authorization } : {} });
       expect(response).toMatchObject({ status: 401, body: { error: "Please log in again." } });
     }
+  });
+
+  it("returns a company's trade history only to a valid bearer token", async () => {
+    const token = signToken({ entityId: "e1", role: "participant", teamName: "Team" }, SECRET);
+    await expect(call("/api/trades/s1", { headers: { authorization: `Bearer ${token}` } })).resolves.toMatchObject({ status: 200, body: [trade] });
+    await expect(call("/api/trades/s2", { headers: { authorization: `Bearer ${token}` } })).resolves.toMatchObject({ status: 200, body: [] });
+    await expect(call("/api/trades/s1")).resolves.toMatchObject({ status: 401, body: { error: "Please log in again." } });
   });
 
   it("never logs or echoes what a request carried", async () => {

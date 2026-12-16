@@ -104,3 +104,11 @@ to the login screen.
 Login is locked after 5 wrong PINs in a minute: per team name for teams, and per address for the
 organizer, so one shared venue address never locks the room. The answer is 429 with a `Retry-After`
 header. At start the server retries its first database contact for about 30 seconds before giving up.
+
+The server now opens its port before it touches the database and answers `/health` with "starting"
+until it holds the lock, so a Render redeploy over a running server no longer times out. A new
+`GET /api/trades/:stockId` returns up to 5000 saved trades; the web app loads it once per company per
+login and merges it with the socket's latest 300, so the chart keeps its history after a reconnect.
+`scripts/db-backup.sh` and `scripts/db-restore-check.sh` back up and verify the database. A load test
+(`LOAD_TEST=1`, `src/tests/load`) drives 50 teams against the real database. README has a kill switch
+runbook.

@@ -93,6 +93,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       },
       verifyToken: (value) => verifyToken(value, SECRET),
       listCompanies: async () => [company],
+      listTrades: async () => [],
       corsOrigin: "*",
     });
     // Every row the tools make is deleted afterwards.

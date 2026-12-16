@@ -1,4 +1,4 @@
-import type { AuthRequest, Company, NameStatus, Session } from "@trade-rush/shared";
+import type { AuthRequest, Company, NameStatus, Session, Trade } from "@trade-rush/shared";
 import { SERVER_URL } from "./serverUrl";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -46,4 +46,6 @@ export const apiClient = {
     request<NameStatus>(`/api/auth/name-status?teamName=${encodeURIComponent(name)}`),
   companies: (token: string) =>
     request<Company[]>("/api/companies", { headers: { Authorization: `Bearer ${token}` } }),
+  trades: (token: string, stockId: string) =>
+    request<Trade[]>(`/api/trades/${encodeURIComponent(stockId)}`, { headers: { Authorization: `Bearer ${token}` } }),
 };

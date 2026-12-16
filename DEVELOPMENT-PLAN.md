@@ -75,11 +75,11 @@ Scope:
 - Login rate limiting (HTTP). This is required, not optional. Built.
 - Per-team order rate limit and one connection per team. Built (see the changelog); tune after the load test.
 - Server retries the database at start. Built for the first contact only.
-- Kill switch that pauses the whole market at once.
+- Kill switch that pauses the whole market at once. Runbook written (halt all, pause round); no new code.
 - Paid, always-on server in the same region as the database. The free plan sleeps and can lose
   orders.
 - Test a redeploy: the old and new server must not overlap.
-- Load and speed test with 50 participants.
+- Load and speed test with 50 participants. Tool built; first result: saving to the database lags at busy rates (see PROJECT-STATUS). Re-measure from Render.
 - Real dry run on the venue network, with a backup hotspot.
 - Database backup before the event, and a tested restore.
 - Separate test data from event data. Today one database serves everything.

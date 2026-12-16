@@ -55,6 +55,13 @@ describe("marketStore", () => {
     expect(marketStore.get().trades.a).toEqual([t1, t2]);
   });
 
+  it("keeps a longer saved history through a later, shorter snapshot, oldest first", () => {
+    const early = { ...trade("t0", 90), executedAt: -5 };
+    applyRecentTrades("a", [early, t1]);
+    applyRecentTrades("a", [t1, t2]);
+    expect(marketStore.get().trades.a).toEqual([early, t1, t2]);
+  });
+
   it("tells subscribers about changes only", () => {
     const listener = vi.fn();
     const unsubscribe = marketStore.subscribe(listener);
