@@ -74,6 +74,18 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     return new Promise((resolve) => socket.once(event, resolve));
   }
 
+  /** The first `portfolio:update` showing this cash: an earlier one (an order saved) may arrive first. */
+  function portfolioWithCash(socket: ClientSocket, cash: number): Promise<PortfolioSnapshot> {
+    return new Promise((resolve) => {
+      const onUpdate = (portfolio: PortfolioSnapshot) => {
+        if (portfolio.cash !== cash) return;
+        socket.off("portfolio:update", onUpdate);
+        resolve(portfolio);
+      };
+      socket.on("portfolio:update", onUpdate);
+    });
+  }
+
   function send(socket: ClientSocket, event: string, payload: unknown): Promise<Ack> {
     return socket.timeout(10000).emitWithAck(event, payload);
   }
@@ -337,7 +349,9 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
     const books = [alice, bob].map(({ socket }) => next<BookSnapshot>(socket, "book:update"));
     const trades = [alice, bob].map(({ socket }) => next<{ quantity: number }>(socket, "trade:executed"));
-    const portfolios = [alice, bob].map(({ socket }) => next<PortfolioSnapshot>(socket, "portfolio:update"));
+    // Alice pays 100 and bob receives it: both screens must end on the settled cash.
+    const cashOf = (key: "alice" | "bob") => market!.entities.get(market!.ids[key]!).cash;
+    const portfolios = [portfolioWithCash(alice.socket, cashOf("alice") - 100), portfolioWithCash(bob.socket, cashOf("bob") + 100)];
     const { trades: settled } = market!.orders.place(market!.order("alice", "buy", 1));
 
     expect(settled).toHaveLength(1);
