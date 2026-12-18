@@ -1,5 +1,6 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Badge, Button, placeholder } from "@trade-rush/ui";
+import { BotsPanel } from "../../components/BotsPanel/BotsPanel";
 import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { FeedComposer } from "../../components/FeedComposer/FeedComposer";
 import { GroupRows } from "../../components/GroupRows/GroupRows";
@@ -25,6 +26,7 @@ export function OrganizerView() {
   const session = useStore(sessionStore, (stored) => stored);
   const { state, connection, send } = useOrganizer();
   const { companies, error, retry } = useCompanies(session?.token);
+  const [view, setView] = useState<"console" | "bots">("console");
   const connected = connection === "connected";
   const interest = useRef<HTMLDivElement>(null);
   const round = state?.round ?? null;
@@ -44,6 +46,14 @@ export function OrganizerView() {
           <h1 className={styles.title}>Organizer console</h1>
           <span className={styles.name}>{session?.teamName}</span>
           <Badge tone={CONNECTION[connection].warn ? "warn" : "neutral"}>{CONNECTION[connection].text}</Badge>
+          <div className={styles.views} role="group" aria-label="Page">
+            <Button variant={view === "console" ? "primary" : "secondary"} aria-pressed={view === "console"} onClick={() => setView("console")}>
+              Console
+            </Button>
+            <Button variant={view === "bots" ? "primary" : "secondary"} aria-pressed={view === "bots"} onClick={() => setView("bots")}>
+              Bots
+            </Button>
+          </div>
           <Button variant="secondary" onClick={logout}>
             Log out
           </Button>
@@ -60,28 +70,36 @@ export function OrganizerView() {
           )}
         </p>
       </header>
-      <BreakBanner onBreak={state?.onBreak ?? false} ended={state?.round.phase === "ended"} />
-      <RoundCard
-        round={state?.round ?? null}
-        tradingOpen={state?.tradingOpen ?? false}
-        connected={connected}
-        send={send}
-        onInterest={() => interest.current?.focus()}
-      />
-      <div className={styles.controls}>
-        <MarketControls state={state} companies={companies} connected={connected} send={send} />
+      {view === "bots" ? (
         <div className={styles.zone}>
-          <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} locks={locks} />
+          <BotsPanel bots={state?.bots ?? null} botsOn={state?.botsOn ?? true} live={connected} />
         </div>
-      </div>
-      <div data-slot="teams" className={styles.zone}>
-        <TeamsTable teams={state?.teams ?? null} live={connected} />
-        <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
-        {/* Where the round's interest prompt sends the focus. */}
-        <div ref={interest} className={styles.interest} role="group" aria-label="Interest panel" tabIndex={-1}>
-          <InterestPanel connected={connected} send={send} />
-        </div>
-      </div>
+      ) : (
+        <>
+          <BreakBanner onBreak={state?.onBreak ?? false} ended={state?.round.phase === "ended"} />
+          <RoundCard
+            round={state?.round ?? null}
+            tradingOpen={state?.tradingOpen ?? false}
+            connected={connected}
+            send={send}
+            onInterest={() => interest.current?.focus()}
+          />
+          <div className={styles.controls}>
+            <MarketControls state={state} companies={companies} connected={connected} send={send} />
+            <div className={styles.zone}>
+              <FeedComposer companies={companies} error={error} connected={connected} onRetry={retry} send={send} locks={locks} />
+            </div>
+          </div>
+          <div data-slot="teams" className={styles.zone}>
+            <TeamsTable teams={state?.teams ?? null} live={connected} />
+            <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
+            {/* Where the round's interest prompt sends the focus. */}
+            <div ref={interest} className={styles.interest} role="group" aria-label="Interest panel" tabIndex={-1}>
+              <InterestPanel connected={connected} send={send} />
+            </div>
+          </div>
+        </>
+      )}
       {warning && (
         <p className={styles.banner} role="alert">
           {warning}

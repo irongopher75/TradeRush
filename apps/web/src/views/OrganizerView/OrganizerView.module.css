@@ -100,3 +100,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* The two pages of the console: the market, and the bots. */
+.views {
+  display: flex;
+  gap: var(--space-1);
+}
