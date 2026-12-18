@@ -438,6 +438,19 @@ export interface RoundClosePayload {
   word: string;
 }
 
+export interface RoundEndSessionPayload {
+  requestId: string;
+  /** Must be END_SESSION_WORD. */
+  word: string;
+}
+
+/** The kill switch: halts every company until resumed and pauses the round clock. */
+export interface HardStopPayload {
+  requestId: string;
+  /** Must be HARD_STOP_WORD. */
+  word: string;
+}
+
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
@@ -462,6 +475,8 @@ export interface ClientToServerEvents {
   "round:extend": (payload: RoundExtendPayload, ack: AdminAck) => void;
   "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
   "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
+  "round:endSession": (payload: RoundEndSessionPayload, ack: AdminAck) => void;
+  "admin:hardStop": (payload: HardStopPayload, ack: AdminAck) => void;
   "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
   "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
   "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;

@@ -76,6 +76,19 @@ export function skip(m: Machine, schedule: readonly RoundStep[]): Machine {
   return { ...m, stepIndex: m.stepIndex + 1, elapsedMs: 0 };
 }
 
+/**
+ * Jumps to the end of the current session, with a fresh clock: its intermission, or the closing bell
+ * after the last session. Nothing changes while waiting or ended, or when the clock is already in an
+ * intermission or at the bell (there is no session left to end).
+ */
+export function endSession(m: Machine, schedule: readonly RoundStep[]): Machine {
+  if (m.phase !== "running" && m.phase !== "paused") return m;
+  const kind = schedule[m.stepIndex]!.kind;
+  if (kind === "intermission" || kind === "closing") return m;
+  const target = schedule.findIndex((step, index) => index > m.stepIndex && (step.kind === "intermission" || step.kind === "closing"));
+  return target < 0 ? m : { ...m, stepIndex: target, elapsedMs: 0 };
+}
+
 /** Adds time to the current step, never more than ROUND_EXTEND_MAX_MS past its scheduled end. */
 export const extend = (m: Machine, ms: number): Machine =>
   ms > 0 && (m.phase === "running" || m.phase === "paused") ? { ...m, elapsedMs: Math.max(-ROUND_EXTEND_MAX_MS, m.elapsedMs - ms) } : m;

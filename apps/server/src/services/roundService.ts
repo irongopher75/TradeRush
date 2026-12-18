@@ -1,6 +1,7 @@
 import {
   CLOSE_WORD,
   CLOSED_MESSAGE,
+  END_SESSION_WORD,
   OVERRIDE_WORD,
   ROUND_EXTEND_MAX_MS,
   SKIP_WORD,
@@ -191,6 +192,32 @@ export class RoundService {
       this.skipStep();
       this.changed();
       return { done: this.machine.phase === "ended" ? CLOSED_MESSAGE : `Skipped to ${this.schedule[this.machine.stepIndex]!.label}.` };
+    });
+  }
+
+  /**
+   * Ends the current session early: to its intermission, or to the closing bell after the last session.
+   * The steps in between never run, so only the target step's effects apply. Allowed while paused.
+   */
+  endSession(payload: unknown): Result {
+    return this.deps.requests.once("round:endSession", payload, () => {
+      this.assertWord(payload, END_SESSION_WORD);
+      this.activeOrRefuse();
+      this.tick();
+      const kind = this.schedule[this.machine.stepIndex]!.kind;
+      if (kind === "intermission") throw new FeedRejected("The session has already ended; this is its intermission.");
+      if (kind === "closing") throw new FeedRejected("The closing bell has rung.");
+      const ended = this.session();
+      this.machine = clock.endSession(this.machine, this.schedule);
+      const step = this.schedule[this.machine.stepIndex]!;
+      this.syncedAt = this.deps.now();
+      this.enter(step);
+      if (step.kind === "closing") {
+        this.machine = clock.skip(this.machine, this.schedule);
+        this.stop();
+      }
+      this.changed();
+      return { done: this.machine.phase === "ended" ? CLOSED_MESSAGE : `Session ${ended} ended early. ${step.label} has begun.` };
     });
   }
 

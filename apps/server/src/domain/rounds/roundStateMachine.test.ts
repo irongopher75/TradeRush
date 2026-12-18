@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ROUND_EXTEND_MAX_MS } from "@trade-rush/shared";
-import { buildSchedule, extend, pause, remaining, resume, skip, start, tick, waiting, type Machine, type RoundConfig } from "./roundStateMachine.js";
+import { buildSchedule, endSession, extend, pause, remaining, resume, skip, start, tick, waiting, type Machine, type RoundConfig } from "./roundStateMachine.js";
 
 const MIN = 60_000;
 const config: RoundConfig = { sessions: 3, blocks: 3, blockMs: 18 * MIN, breakMs: 3 * MIN, intermissionMs: 12 * MIN };
@@ -126,5 +126,31 @@ describe("extend and remaining", () => {
     expect(extend(running(0, 0), 0)).toEqual(running(0, 0));
     expect(extend(running(0, 0), -MIN)).toEqual(running(0, 0));
     expect(extend(waiting(), MIN)).toEqual(waiting());
+  });
+});
+
+describe("endSession", () => {
+  const indexOf = (label: string) => schedule.findIndex((step) => step.label === label);
+
+  it("jumps from any step of a session to its intermission with a fresh clock", () => {
+    for (const label of ["Session 1, block 1", "Session 1, break 2", "Session 1, block 3"]) {
+      expect(endSession(running(indexOf(label), 5 * MIN), schedule)).toEqual(running(indexOf("Intermission after session 1"), 0));
+    }
+    expect(endSession(running(indexOf("Session 2, block 2"), 2 * MIN), schedule).stepIndex).toBe(indexOf("Intermission after session 2"));
+  });
+
+  it("jumps from the last session to the closing bell, and keeps a paused clock paused", () => {
+    const paused: Machine = { phase: "paused", stepIndex: indexOf("Session 3, break 1"), elapsedMs: MIN };
+    expect(endSession(paused, schedule)).toEqual({ phase: "paused", stepIndex: schedule.length - 1, elapsedMs: 0 });
+  });
+
+  it("changes nothing in an intermission, at the bell, while waiting, or once ended", () => {
+    const states: Machine[] = [
+      running(indexOf("Intermission after session 1"), MIN),
+      running(schedule.length - 1, 0),
+      waiting(),
+      { phase: "ended", stepIndex: schedule.length - 1, elapsedMs: 0 },
+    ];
+    for (const m of states) expect(endSession(m, schedule)).toBe(m);
   });
 });

@@ -64,6 +64,9 @@ export const ORGANIZER_STATE_MS = 1000;
 export const SKIP_WORD = "SKIP";
 export const CLOSE_WORD = "CLOSE";
 export const OVERRIDE_WORD = "OVERRIDE";
+/** The word an organizer types to end the current session early, and to hard stop the market. */
+export const END_SESSION_WORD = "END";
+export const HARD_STOP_WORD = "STOP";
 export const ROUND_SESSIONS = 3;
 export const ROUND_BLOCKS = 3;
 export const ROUND_BLOCK_MS = 18 * 60_000;

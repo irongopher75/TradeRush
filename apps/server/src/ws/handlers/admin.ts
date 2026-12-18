@@ -1,4 +1,4 @@
-import { INTEREST_RATE, money, type AdminAck, type AdminResult } from "@trade-rush/shared";
+import { HARD_STOP_WORD, INTEREST_RATE, money, type AdminAck, type AdminResult } from "@trade-rush/shared";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected, isRecord } from "../../domain/market/news.js";
 import {
@@ -134,8 +134,26 @@ export function registerAdminHandlers(
     socket.on("round:skip", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.skip(payload).done })));
     socket.on("round:extend", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.extend(payload).done })));
     socket.on("round:override", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.override(payload).done })));
+    socket.on("round:endSession", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.endSession(payload).done })));
     socket.on("round:close", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.close(payload).done })));
   }
+  // The kill switch: every company halted until resumed and the clock paused, answered once. The
+  // halt and the pause share the request id, so a repeat of the whole request changes nothing.
+  socket.on("admin:hardStop", (payload, ack) =>
+    handle(ack, CHANGE_FAILED, () => {
+      if (!isRecord(payload) || payload.word !== HARD_STOP_WORD) throw new FeedRejected(`Type ${HARD_STOP_WORD} to confirm.`);
+      const halted = deps.halts.halt({ requestId: payload.requestId, action: "halt" });
+      // A clock that is already paused or not started refuses; a repeat of this request gets the first answer.
+      let paused = false;
+      try {
+        round?.pause({ requestId: payload.requestId });
+        paused = round !== undefined;
+      } catch (error) {
+        if (!(error instanceof FeedRejected)) throw error;
+      }
+      return { ok: true, done: `${halted.done}${paused ? " The round clock is paused." : ""} Resume trading and the round separately.` };
+    }),
+  );
   socket.on("admin:interest", (payload, ack) =>
     handle(ack, INTEREST_FAILED, () => {
       const { charges, preview, fresh } = deps.bank.interest(payload);
