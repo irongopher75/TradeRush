@@ -26,7 +26,7 @@ feature count.
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
-| 10 | Hardening and launch | In progress on `phase-10-hardening-and-launch`: order limit and one connection per team built; the rest open (see "Phase 10" below) |
+| 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -193,7 +193,10 @@ The first audit found three faults: the group card and the feed composer did not
 screen, and an early override did not mention the margin switch. All three were fixed and the second
 audit passed. The new lock lines were covered by tests but not looked at in a browser.
 
-### Phase 10: hardening and launch (in progress)
+### Phase 10: hardening and launch (code merged; launch checks open)
+
+The code merged to `main` after Gemini's audit passed (2026-12-18). The checks marked "not done" below
+are not covered by that audit and still need the owner.
 
 - Built: a per-team order limit (at most 5 `order:submit` in any 2 seconds, counted before validation, so
   about 2.5 a second sustained) with a distinct `rate_limited` answer; and one live connection per team,

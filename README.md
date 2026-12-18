@@ -108,7 +108,7 @@ pnpm --filter @trade-rush/server organizer:create "<organizer name>"
 ```
 
 It asks for the passphrase twice and does not show it. Do not use organizer login on a public
-address until login rate limiting exists (Phase 10).
+address without the login lockout described under "Login lockout" (built in Phase 10).
 
 ### News, rumours and dividends
 

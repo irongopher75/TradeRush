@@ -87,6 +87,9 @@ no code changes during the run. Still to be done.
 
 ## Phase 10: hardening and launch
 
+**Status:** code merged to `main` on 2026-12-18. Open and not covered by the audit: the deployed dry run
+of all 3 sessions, a tested restore, the Render redeploy check, and a load re-test from Render.
+
 **Goal:** safe to run once, live.
 
 Scope:

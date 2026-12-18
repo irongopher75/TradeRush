@@ -88,7 +88,7 @@ for the live event) and `ROUND_TIME_SCALE` (dry runs only).
 Merging and splitting teams was removed, then put back at the owner's request. The code is as it was
 after Phase 7, with the Phase 10 changes below on top.
 
-## Phase 10 — Hardening (in progress)
+## Phase 10 — Hardening (merged 2026-12-18)
 
 Orders are limited per team: at most 5 `order:submit` in any 2 seconds (`ORDER_RATE_MAX`,
 `ORDER_RATE_WINDOW_MS`), for the web app and scripts alike. A refused order answers
