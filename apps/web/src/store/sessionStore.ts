@@ -32,3 +32,12 @@ sessionStore.subscribe(() => {
 });
 
 export const logout = () => sessionStore.set(() => null);
+
+/** Why the last session ended, for the login screen to show once; null when there is nothing to say. */
+export const logoutNotice = createStore<string | null>(null);
+
+/** Ends the session and tells the login screen why. */
+export function logoutWithNotice(notice: string): void {
+  logoutNotice.set(() => notice);
+  logout();
+}

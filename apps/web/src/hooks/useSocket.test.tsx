@@ -1,12 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Company, PortfolioSnapshot, RoundBroadcast, Session } from "@trade-rush/shared";
+import { SUSPENDED_MESSAGE, type Company, type PortfolioSnapshot, type RoundBroadcast, type Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../lib/apiClient";
 import { createMarketSocket } from "../lib/socketClient";
 import { feedStore, resetFeed } from "../store/feedStore";
 import { marketStore, resetMarket } from "../store/marketStore";
 import { applyRound, resetRound, roundStore } from "../store/roundStore";
-import { sessionStore } from "../store/sessionStore";
+import { logoutNotice, sessionStore } from "../store/sessionStore";
 import { useSocket } from "./useSocket";
 
 vi.mock("../lib/socketClient", async (original) => ({
@@ -136,6 +136,19 @@ describe("useSocket", () => {
     const { socket } = mount();
     socket.receive("session:replaced");
     expect(sessionStore.get()).toBeNull();
+  });
+
+  it("logs out with the reason when the organizer suspends the team, live or at connect", () => {
+    const first = mount();
+    first.socket.receive("account:suspended");
+    expect(sessionStore.get()).toBeNull();
+    expect(logoutNotice.get()).toBe(SUSPENDED_MESSAGE);
+
+    logoutNotice.set(() => null);
+    const second = mount();
+    second.socket.receive("connect_error", new Error("suspended"));
+    expect(sessionStore.get()).toBeNull();
+    expect(logoutNotice.get()).toBe(SUSPENDED_MESSAGE);
   });
 
   it("logs out when the company list refuses the token", async () => {

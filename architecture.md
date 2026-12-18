@@ -150,9 +150,9 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | Direction | Events |
 | --- | --- |
 | Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
-| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split` |
+| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split`, `admin:suspend`, `admin:reinstate` |
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close`; and `admin:hardStop` (typed word `STOP`: halts every company until resumed and pauses the clock) |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced` |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced`, `account:suspended` |
 | Server to organizer only | `admin:state` |
 
 **Starting.** `startingServer.ts` opens the HTTP port before the database is touched and answers
@@ -166,6 +166,12 @@ per company per login and merges by trade id.
 **Login lockout.** `api/loginGuard.ts` counts wrong-PIN answers (401) with the same `RateLimiter`: per team
 name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, then 429. The server sets
 `trust proxy` so the address is the caller's behind Render. Counts are in memory.
+
+**Suspension.** `services/suspensionService.ts` holds the set of teams the organizer has suspended. Suspending
+needs the typed word and a team on its own ledger (a group is split first); it cancels the team's open orders,
+sends `account:suspended` and closes its connection. A suspended team is refused at login (403), at socket
+connect (`suspended`) and on order, cancel and loan events. Each change is one `suspend` or `reinstate`
+EventLog row (no schema change), replayed oldest first at boot. Holdings, cash and history are untouched.
 
 **Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
 `ORDER_RATE_MAX` takes per team in any `ORDER_RATE_WINDOW_MS`. The order handler takes one for every

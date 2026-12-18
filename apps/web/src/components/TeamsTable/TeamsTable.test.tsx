@@ -1,5 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { SUSPEND_WORD } from "@trade-rush/shared";
 import type { TeamRow } from "@trade-rush/shared";
 import { TeamsTable } from "./TeamsTable";
 
@@ -13,6 +15,7 @@ const team = (name: string, extra: Partial<TeamRow> = {}): TeamRow => ({
   inCall: false,
   group: null,
   captain: false,
+  suspended: false,
   ...extra,
 });
 
@@ -95,5 +98,79 @@ describe("TeamsTable", () => {
 
     expect(screen.getAllByRole("rowheader")).toHaveLength(50);
     expect(screen.getByText("Team 50").closest("tr")).toHaveTextContent("50Team 50");
+  });
+
+  describe("suspending", () => {
+    const send = () => vi.fn().mockResolvedValue({ ok: true, done: "Done." });
+
+    it("shows no actions without send, and a Suspended badge on a suspended team", () => {
+      render(<TeamsTable teams={[team("Bears", { suspended: true }), team("Lions")]} live />);
+
+      expect(screen.queryByRole("button", { name: /Suspend|Reinstate/ })).not.toBeInTheDocument();
+      expect(row("Bears")).toHaveTextContent("Suspended");
+      expect(row("Lions")).not.toHaveTextContent("Suspended");
+    });
+
+    it("asks for the typed word, then suspends that team, and says what the server answered", async () => {
+      const call = send();
+      const user = userEvent.setup();
+      render(<TeamsTable teams={[team("Bears"), team("Lions")]} live send={call} />);
+
+      await user.click(screen.getByRole("button", { name: "Suspend Bears" }));
+      expect(screen.getByRole("group", { name: "Confirm suspending Bears" })).toBeInTheDocument();
+      expect(call).not.toHaveBeenCalled();
+
+      await user.type(screen.getByLabelText(`Type ${SUSPEND_WORD} to confirm`), SUSPEND_WORD);
+      await user.click(screen.getByRole("button", { name: "Suspend team" }));
+
+      expect(call).toHaveBeenCalledWith("admin:suspend", { teamName: "Bears", word: SUSPEND_WORD });
+      await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Done."));
+      expect(screen.queryByRole("group", { name: /Confirm suspending/ })).not.toBeInTheDocument();
+    });
+
+    it("closes the question on Keep team without sending anything", async () => {
+      const call = send();
+      const user = userEvent.setup();
+      render(<TeamsTable teams={[team("Bears")]} live send={call} />);
+
+      await user.click(screen.getByRole("button", { name: "Suspend Bears" }));
+      await user.click(screen.getByRole("button", { name: "Keep team" }));
+
+      expect(screen.queryByRole("group", { name: /Confirm suspending/ })).not.toBeInTheDocument();
+      expect(call).not.toHaveBeenCalled();
+    });
+
+    it("reinstates a suspended team at once, with no typed word", async () => {
+      const call = send();
+      const user = userEvent.setup();
+      render(<TeamsTable teams={[team("Bears", { suspended: true })]} live send={call} />);
+
+      await user.click(screen.getByRole("button", { name: "Reinstate Bears" }));
+
+      expect(call).toHaveBeenCalledWith("admin:reinstate", { teamName: "Bears" });
+    });
+
+    it("shows the server's refusal as an alert", async () => {
+      const call = vi.fn().mockResolvedValue({ ok: false, error: "Bears is in a group. Split the group first, then suspend." });
+      const user = userEvent.setup();
+      render(<TeamsTable teams={[team("Bears")]} live send={call} />);
+
+      await user.click(screen.getByRole("button", { name: "Suspend Bears" }));
+      await user.type(screen.getByLabelText(`Type ${SUSPEND_WORD} to confirm`), SUSPEND_WORD);
+      await user.click(screen.getByRole("button", { name: "Suspend team" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Split the group first");
+    });
+
+    it("holds the action while offline, and says why", async () => {
+      const call = send();
+      const user = userEvent.setup();
+      render(<TeamsTable teams={[team("Bears")]} live={false} send={call} />);
+
+      await user.click(screen.getByRole("button", { name: "Suspend Bears" }));
+
+      expect(screen.queryByRole("group", { name: /Confirm suspending/ })).not.toBeInTheDocument();
+      expect(screen.getByText(/You are offline\. Teams can be suspended/)).toBeInTheDocument();
+    });
   });
 });

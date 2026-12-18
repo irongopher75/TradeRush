@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { CancelOrderPayload, SubmitOrderPayload } from "@trade-rush/shared";
+import { SUSPENDED_MESSAGE, type CancelOrderPayload, type SubmitOrderPayload } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../lib/apiClient";
 import {
   borrow,
@@ -24,7 +24,7 @@ import {
   resetMarket,
 } from "../store/marketStore";
 import { resetRound } from "../store/roundStore";
-import { logout } from "../store/sessionStore";
+import { logout, logoutWithNotice } from "../store/sessionStore";
 
 /**
  * Feeds the market and feed stores for as long as the caller is mounted, and empties it afterwards, so one
@@ -92,9 +92,12 @@ export function useSocket(token: string) {
     // Other connection errors are retried by socket.io itself.
     socket.on("connect_error", (error) => {
       if (error.message === "unauthorized") logout();
+      // The organizer suspended this team: say why, and do not try again.
+      if (error.message === "suspended") logoutWithNotice(SUSPENDED_MESSAGE);
     });
     // Another login for this team took over; this connection is closed for good, so return to the login screen.
     socket.on("session:replaced", logout);
+    socket.on("account:suspended", () => logoutWithNotice(SUSPENDED_MESSAGE));
     socket.on("market:status", ({ tradingOpen }) => patchMarket({ tradingOpen }));
     socket.on("portfolio:update", (portfolio) => patchMarket({ portfolio }));
     socket.on("orders:open", (openOrders) => patchMarket({ openOrders }));

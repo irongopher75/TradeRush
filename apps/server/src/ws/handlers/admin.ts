@@ -18,6 +18,8 @@ import type { MarketService } from "../../services/marketService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { OrganizerStateService } from "../../services/organizerStateService.js";
 import type { RoundService } from "../../services/roundService.js";
+import type { SuspensionService } from "../../services/suspensionService.js";
+import { entityRoom } from "../rooms.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
@@ -39,6 +41,7 @@ export function registerAdminHandlers(
     halts: HaltService;
     calls: MarginCallService;
     groups: GroupService;
+    suspensions?: SuspensionService;
     bots?: BotService;
     round?: RoundService;
     market: Partial<Pick<MarketService, "openRequest">>;
@@ -118,6 +121,23 @@ export function registerAdminHandlers(
       return { ok: true, done };
     }),
   );
+  // The team is told and disconnected at once; its cancelled orders reach every screen from OrderService (ws/index.ts).
+  const { suspensions } = deps;
+  if (suspensions) {
+    socket.on("admin:suspend", (payload, ack) =>
+      handle(ack, CHANGE_FAILED, () => {
+        const { done, fresh, entityId } = suspensions.suspend(payload);
+        if (fresh) {
+          io.to(entityRoom(entityId)).emit("account:suspended");
+          io.in(entityRoom(entityId)).disconnectSockets(true);
+        }
+        return { ok: true, done };
+      }),
+    );
+    socket.on("admin:reinstate", (payload, ack) =>
+      handle(ack, CHANGE_FAILED, () => ({ ok: true, done: suspensions.reinstate(payload).done })),
+    );
+  }
   // The announcement and bot start follow from MarketService, once, whether this or the terminal opened it.
   const { market } = deps;
   if (market.openRequest) {

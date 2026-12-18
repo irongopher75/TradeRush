@@ -314,6 +314,18 @@ export interface BreakPayload {
   on: boolean;
 }
 
+export interface AdminSuspendPayload {
+  requestId: string;
+  teamName: string;
+  /** Must be SUSPEND_WORD. */
+  word: string;
+}
+
+export interface AdminReinstatePayload {
+  requestId: string;
+  teamName: string;
+}
+
 export interface AdminSplitPayload {
   requestId: string;
   teamName: string;
@@ -335,6 +347,8 @@ export interface TeamRow {
   inCall: boolean;
   group: string | null;
   captain: boolean;
+  /** Suspended by the organizer: cannot log in or trade until reinstated. */
+  suspended: boolean;
 }
 
 /** One market bot as the organizer sees it: what it holds and how it has been trading. */
@@ -468,6 +482,8 @@ export interface ClientToServerEvents {
   "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
   "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
+  "admin:suspend": (payload: AdminSuspendPayload, ack: AdminAck) => void;
+  "admin:reinstate": (payload: AdminReinstatePayload, ack: AdminAck) => void;
   "round:start": (payload: RoundStartPayload, ack: AdminAck) => void;
   "round:pause": (payload: RoundPausePayload, ack: AdminAck) => void;
   "round:resume": (payload: RoundResumePayload, ack: AdminAck) => void;
@@ -501,6 +517,8 @@ export interface ServerToClientEvents {
   "group:state": (state: GroupState) => void;
   /** Another login for this team took over: this connection is closed and does not reconnect. */
   "session:replaced": () => void;
+  /** The organizer suspended this team: this connection is closed and does not reconnect. */
+  "account:suspended": () => void;
   "round:state": (state: RoundBroadcast) => void;
   /** Organizer sockets only. */
   "admin:state": (state: OrganizerState) => void;

@@ -10,6 +10,7 @@ import {
   PIN_LENGTH,
   STARTER_SHARES,
   STARTING_CASH,
+  SUSPENDED_MESSAGE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
   type AuthRequest,
@@ -133,6 +134,8 @@ export class AuthService {
       listCompanies: () => Promise<Company[]>;
       /** Called with each team registered, so other services learn its name. */
       onRegistered?: (team: { entityId: string; name: string; teamCode: string }) => void;
+      /** A suspended team gets the right PIN and is still refused. */
+      isSuspended?: (entityId: string) => boolean;
     },
   ) {}
 
@@ -173,6 +176,7 @@ export class AuthService {
     if (!user?.entityId || !user.entity || !(await pinMatches(pin, user.pinHash))) {
       throw new AuthError(401, WRONG_LOGIN);
     }
+    if (user.role === "participant" && this.deps.isSuspended?.(user.entityId)) throw new AuthError(403, SUSPENDED_MESSAGE);
     return this.session({ entityId: user.entityId, role: user.role, teamName: user.entity.name });
   }
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Company, TokenClaims } from "@trade-rush/shared";
+import { SUSPENDED_MESSAGE, type Company, type TokenClaims } from "@trade-rush/shared";
 import { BOT_NAMES } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
@@ -90,6 +90,24 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
       holdings: { [company.id]: 20 },
       averageCost: { [company.id]: 100 },
     });
+  });
+
+  it("refuses a suspended team's login with 403 after the right PIN, and a wrong PIN stays 401", async () => {
+    const session = await auth.register({ teamName: name, pin: "123456" });
+    const entityId = verifyToken(session.token, SECRET).entityId!;
+    const suspended = new Set([entityId]);
+    const guarded = new AuthService({
+      entities,
+      secret: SECRET,
+      isRegistrationOpen: async () => open,
+      listCompanies: async () => companies,
+      isSuspended: (id) => suspended.has(id),
+    });
+
+    await expect(guarded.login({ teamName: name, pin: "123456" })).rejects.toMatchObject({ status: 403, message: SUSPENDED_MESSAGE });
+    await expect(guarded.login({ teamName: name, pin: "000000" })).rejects.toMatchObject({ status: 401 });
+    suspended.clear();
+    await expect(guarded.login({ teamName: name, pin: "123456" })).resolves.toMatchObject({ role: "participant" });
   });
 
   it("tells the caller about a new team", async () => {

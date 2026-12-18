@@ -3,6 +3,7 @@ import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { BankService } from "../../services/bankService.js";
 import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
+import type { SuspensionService } from "../../services/suspensionService.js";
 import { entityRoom } from "../rooms.js";
 import type { MarketServer, MarketSocket } from "../types.js";
 
@@ -20,7 +21,12 @@ function isLoanPayload(value: unknown): value is LoanPayload {
 export function registerLoanHandlers(
   io: MarketServer,
   socket: MarketSocket,
-  deps: { bank: BankService; orders: OrderService; groups: Pick<GroupService, "actingLedger"> },
+  deps: {
+    bank: BankService;
+    orders: OrderService;
+    groups: Pick<GroupService, "actingLedger">;
+    suspensions?: Pick<SuspensionService, "assertActive">;
+  },
 ): void {
   const { entityId } = socket.data;
   if (!entityId || socket.data.role === "admin") return;
@@ -36,6 +42,7 @@ export function registerLoanHandlers(
     };
     try {
       if (!isLoanPayload(payload)) throw new OrderRejected("Malformed request.");
+      deps.suspensions?.assertActive(owner);
       // Resolved at each request: a merge or split may have moved this team since it connected.
       const ledger = deps.groups.actingLedger(owner);
       const { amount } = run(ledger, payload);

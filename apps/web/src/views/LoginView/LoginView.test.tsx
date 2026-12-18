@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { NameStatus, Session } from "@trade-rush/shared";
+import { SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../../lib/apiClient";
-import { sessionStore } from "../../store/sessionStore";
+import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import { LoginView } from "./LoginView";
 
 const FREE: NameStatus = { taken: false, registrationOpen: true };
@@ -22,6 +22,7 @@ const adminSession: Session = { token: "t2", teamName: "Asha", role: "admin" };
 
 beforeEach(() => {
   sessionStore.set(() => null);
+  logoutNotice.set(() => null);
   nameStatus.mockReset().mockResolvedValue(FREE);
   register.mockReset().mockResolvedValue(session);
   login.mockReset().mockResolvedValue(session);
@@ -430,5 +431,29 @@ describe("LoginView", () => {
       expect(field("Passphrase")).toHaveValue(PASSPHRASE);
       expect(button("Log in as organizer")).toBeEnabled();
     });
+  });
+
+  it("says why the last session ended when the organizer suspended the team, until the next attempt", async () => {
+    logoutNotice.set(() => SUSPENDED_MESSAGE);
+    render(<LoginView />);
+
+    expect(screen.getByRole("alert")).toHaveTextContent(SUSPENDED_MESSAGE);
+
+    await checkedName("Bulls");
+    await enter("PIN", "123456");
+    await enter("PIN again", "123456");
+    await press("Create team");
+    expect(logoutNotice.get()).toBeNull();
+  });
+
+  it("shows a suspended team's refused login in words", async () => {
+    nameStatus.mockResolvedValue(TAKEN);
+    login.mockRejectedValue(new ApiError(403, SUSPENDED_MESSAGE));
+    render(<LoginView />);
+    await checkedName("Bulls");
+    await enter("PIN", "123456");
+    await press("Log in");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(SUSPENDED_MESSAGE);
   });
 });

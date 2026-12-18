@@ -14,6 +14,7 @@ import { ROUND_BLOCK_MS, ROUND_BLOCKS, ROUND_BREAK_MS, ROUND_INTERMISSION_MS, RO
 import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
 import * as tradeRepo from "./db/repositories/tradeRepo.js";
 import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
+import { SuspensionService } from "./services/suspensionService.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { buyRoom } from "./domain/regulator/floatCap.js";
@@ -168,8 +169,19 @@ async function bootstrap(): Promise<void> {
   });
   bots.restore((await feedRepo.findLatest("bots_switch"))?.on !== false);
 
+  // Replayed before anyone can log in, so a restart never lets a suspended team back.
+  const suspensions = new SuspensionService({
+    writes,
+    requests: new RequestMemory(),
+    orders,
+    teams: () => groups.roster().teams,
+    ledgerOf: (id) => groups.ledgerOf(id),
+  });
+  suspensions.replay(await feedRepo.findSuspensions());
+
   const auth = new AuthService({
     entities,
+    isSuspended: (entityId) => suspensions.isSuspended(entityId),
     secret: env.jwtSecret,
     // Read from the database, so registration closes the moment the market is opened.
     isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
@@ -193,6 +205,7 @@ async function bootstrap(): Promise<void> {
     ledger: (id) => entities.all().find((entity) => entity.id === id),
     priceOf,
     inCall: (id) => calls.inCall(id),
+    suspended: (id) => suspensions.isSuspended(id),
     push: (state) => io.to(roleRoom("admin")).emit("admin:state", state),
   });
   const shared = {
@@ -242,7 +255,7 @@ async function bootstrap(): Promise<void> {
       listTrades: (stockId) => tradeRepo.findRecent(stockId, TRADE_HISTORY_LIMIT),
     }),
   );
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market, organizer, round });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, suspensions, market, organizer, round });
   // Always paused after a restart, with the elapsed time kept; before anyone can connect.
   await round.hydrate();
 

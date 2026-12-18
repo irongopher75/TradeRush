@@ -9,6 +9,7 @@ import {
 import type { RateLimiter } from "../../domain/engine/rateLimiter.js";
 import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
+import type { SuspensionService } from "../../services/suspensionService.js";
 import type { Order } from "../../domain/engine/types.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import type { MarketSocket } from "../types.js";
@@ -38,7 +39,12 @@ function isCancelPayload(value: unknown): value is CancelOrderPayload {
 
 export function registerOrderHandlers(
   socket: MarketSocket,
-  deps: { orders: OrderService; limiter: RateLimiter; groups: Pick<GroupService, "actingLedger"> },
+  deps: {
+    orders: OrderService;
+    limiter: RateLimiter;
+    groups: Pick<GroupService, "actingLedger">;
+    suspensions?: Pick<SuspensionService, "assertActive">;
+  },
 ): void {
   const { entityId } = socket.data;
   if (!entityId) return;
@@ -61,6 +67,7 @@ export function registerOrderHandlers(
     };
     try {
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
+      deps.suspensions?.assertActive(owner);
       // Resolved at each request: a merge or split may have moved this team since it connected.
       await run(payload, deps.groups.actingLedger(owner), reply);
     } catch (error) {
