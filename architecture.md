@@ -91,7 +91,7 @@ Bots and margin-call sales use this same path.
 | `bankService` | Margin switch, loans, repayments, interest |
 | `marginCallService` | Finds teams below the maintenance ratio and closes positions |
 | `haltService` | Circuit breaker and manual halts |
-| `botService` | The momentum and contrarian bots |
+| `botService` | The momentum and contrarian bots; `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second |

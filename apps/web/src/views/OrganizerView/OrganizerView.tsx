@@ -91,7 +91,7 @@ export function OrganizerView() {
             </div>
           </div>
           <div data-slot="teams" className={styles.zone}>
-            <TeamsTable teams={state?.teams ?? null} live={connected} />
+            <TeamsTable teams={state?.teams ?? null} live={connected} send={send} />
             <GroupRows groups={state?.groups ?? null} onBreak={state?.onBreak ?? false} connected={connected} send={send} />
             {/* Where the round's interest prompt sends the focus. */}
             <div ref={interest} className={styles.interest} role="group" aria-label="Interest panel" tabIndex={-1}>

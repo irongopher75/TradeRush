@@ -107,3 +107,12 @@ login and merges it with the socket's latest 300, so the chart keeps its history
 `scripts/db-backup.sh` and `scripts/db-restore-check.sh` back up and verify the database. A load test
 (`LOAD_TEST=1`, `src/tests/load`) drives 50 teams against the real database. README has a kill switch
 runbook.
+
+## Phase 12 — Organizer controls and bot monitor (in progress)
+
+The organizer console can suspend and reinstate a team (typed `SUSPEND`): open orders are cancelled, the
+team is disconnected and its login and orders are refused until it is reinstated; holdings stay. The
+round card gains an "Event controls" block with **End session** (`END`) and **Hard stop** (`STOP`: pause
+the clock and halt every company). A **Bots** page shows the two market bots' cash, holdings, open
+orders, orders placed, failed ticks and last order. Suspensions are saved as event-log rows, so there is
+no migration.

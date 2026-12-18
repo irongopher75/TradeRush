@@ -246,12 +246,13 @@ pnpm --filter @trade-rush/server team:split "Team name"
 Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
 console is one page for one operator:
 
-- **Round:** the event clock and its controls (see "Running the round").
+- **Round:** the event clock and its controls, in an "Event controls" block (see "Running the round"). Besides Pause, Skip step and Close market it has **End session** (type `END`: jump to the next intermission, or close the event after session 3) and **Hard stop** (type `STOP`: pause the clock and halt every company at once; resume them separately).
 - **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), start and end
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
   company's symbol typed, as `dividend:pay` does in the terminal.
-- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state.
+- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state. **Suspend** (type `SUSPEND`) cancels a team's open orders, closes its connection and blocks its login and orders, until **Reinstate**. Holdings and history stay. A team in a group must be split first; the bots cannot be suspended.
+- **Bots page:** the **Bots** button next to the page title opens a read-only view of the two market bots: on or off, net value, cash, shares, open orders, orders placed, failed ticks and the last order. It uses the same organizer login.
 - **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
 
 Every button sends the same server event as its terminal command, so there is one record of what was
