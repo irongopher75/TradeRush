@@ -120,7 +120,6 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
   let org: Client;
   let alpha1: Client;
-  let alpha2: Client;
   let bravo: Client;
   let charlie: Client;
   let groupId: string;
@@ -133,38 +132,38 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
   it("sends each team its group state on connect, and every screen the new state when a break starts", async () => {
     org = await organizer();
-    [alpha1, alpha2, bravo, charlie] = [await team("alpha"), await team("alpha"), await team("bravo"), await team("charlie")];
+    [alpha1, bravo, charlie] = [await team("alpha"), await team("bravo"), await team("charlie")];
     expect(latest<GroupState>(alpha1, "group:state")).toEqual({ onBreak: false, captain: "Alpha", isCaptain: true, members: [], invites: [] });
 
     await breakOn(true);
     await vi.waitFor(() => {
-      for (const client of [alpha1, alpha2, bravo, charlie]) expect(latest<GroupState>(client, "group:state")?.onBreak).toBe(true);
+      for (const client of [alpha1, bravo, charlie]) expect(latest<GroupState>(client, "group:state")?.onBreak).toBe(true);
     });
   });
 
   it("invites over the socket; the invited side sees it, and a decline removes it", async () => {
     expect(await send(charlie, "group:invite", { teamName: "Alpha" })).toEqual({ ok: true, done: "You invited Alpha." });
-    await vi.waitFor(() => expect(latest<GroupState>(alpha2, "group:state")?.invites).toEqual([{ id: expect.any(String), from: "Charlie", size: 2 }]));
+    await vi.waitFor(() => expect(latest<GroupState>(alpha1, "group:state")?.invites).toEqual([{ id: expect.any(String), from: "Charlie", size: 2 }]));
     const { id } = latest<GroupState>(alpha1, "group:state")!.invites[0]!;
 
     expect(await send(alpha1, "group:respond", { inviteId: id, accept: false })).toEqual({ ok: true, done: "You declined Charlie's invitation." });
-    await vi.waitFor(() => expect(latest<GroupState>(alpha2, "group:state")?.invites).toEqual([]));
+    await vi.waitFor(() => expect(latest<GroupState>(alpha1, "group:state")?.invites).toEqual([]));
     expect(await send(alpha1, "group:respond", { inviteId: id, accept: true })).toEqual({ ok: false, error: "This invitation is no longer open." });
     expect(await send(alpha1, "group:invite", null)).toEqual({ ok: false, error: "There is no team called “”." });
   });
 
-  it("merges: every device of every member, connected before, moves to the group ledger and hears of it", async () => {
+  it("merges: every member, connected before, moves to the group ledger and hears of it", async () => {
     expect(await send(alpha1, "group:invite", { teamName: "Bravo" })).toEqual({ ok: true, done: "You invited Bravo." });
     await vi.waitFor(() => expect(latest<GroupState>(bravo, "group:state")?.invites).toHaveLength(1));
     const inviteId = latestInvite();
-    forget(alpha1, alpha2, bravo);
+    forget(alpha1, bravo);
 
     expect(await send(bravo, "group:respond", { inviteId, accept: true })).toEqual({ ok: true, done: "Alpha and Bravo are now one group." });
     groupId = groups.ledgerOf(ids().alpha!);
     expect(groupId).not.toBe(ids().alpha);
 
     await vi.waitFor(() => {
-      for (const client of [alpha1, alpha2, bravo]) {
+      for (const client of [alpha1, bravo]) {
         expect(latest<PortfolioSnapshot>(client, "portfolio:update")).toMatchObject({ id: groupId, cash: 2000, holdings: { [market!.stockId]: 20 } });
         expect(latest<Order[]>(client, "orders:open")).toEqual([]);
         expect(latest(client, "margin:recent")).toEqual([]);
@@ -172,7 +171,7 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
       }
     });
     expect(latest<GroupState>(bravo, "group:state")).toMatchObject({ captain: "Alpha", isCaptain: false });
-    expect(latest<GroupState>(alpha2, "group:state")).toMatchObject({ captain: "Alpha", isCaptain: true });
+    expect(latest<GroupState>(alpha1, "group:state")).toMatchObject({ captain: "Alpha", isCaptain: true });
     await breakOn(false);
   });
 
@@ -187,28 +186,30 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(market!.entities.get(groupId)).toMatchObject({ cash: 2000, debt: 0 });
   });
 
-  it("lets the captain act on the group ledger from either device, and every member hears it", async () => {
-    forget(alpha1, alpha2, bravo);
-    const placed = (await send(alpha2, "order:submit", order(50))) as { ok: true; order: Order };
+  it("lets the captain act on the group ledger and every member hears it", async () => {
+    forget(alpha1, bravo);
+    const placed = (await send(alpha1, "order:submit", order(50))) as { ok: true; order: Order };
     expect(placed).toMatchObject({ ok: true, order: { entityId: groupId } });
     await vi.waitFor(() => {
-      for (const client of [alpha1, alpha2, bravo]) expect(latest<Order[]>(client, "orders:open")?.map(({ id }) => id)).toEqual([placed.order.id]);
+      for (const client of [alpha1, bravo]) expect(latest<Order[]>(client, "orders:open")?.map(({ id }) => id)).toEqual([placed.order.id]);
     });
 
     expect(await send(alpha1, "order:cancel", { stockId: market!.stockId, orderId: placed.order.id })).toMatchObject({ ok: true });
     expect(await send(alpha1, "loan:borrow", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
     await vi.waitFor(() => {
-      for (const client of [alpha1, alpha2, bravo]) {
+      for (const client of [alpha1, bravo]) {
         expect(latest<Order[]>(client, "orders:open")).toEqual([]);
         expect(latest<PortfolioSnapshot>(client, "portfolio:update")).toMatchObject({ id: groupId, debt: 100 });
       }
     });
-    expect(await send(alpha2, "loan:repay", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
+    expect(await send(alpha1, "loan:repay", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
     expect(market!.entities.get(ids().alpha!)).toMatchObject({ cash: 0, debt: 0 });
   });
 
-  it("puts a device that connects after the merge in the group room", async () => {
+  it("puts a member who logs in again after the merge in the group room", async () => {
+    // A second login takes over the first, so the earlier connection is replaced.
     const late = await team("bravo");
+    bravo = late;
     expect(latest<PortfolioSnapshot>(late, "portfolio:update")).toMatchObject({ id: groupId, cash: 2000 });
     expect(latest<GroupState>(late, "group:state")).toMatchObject({ captain: "Alpha", isCaptain: false });
 
@@ -219,14 +220,14 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
   it("splits: everyone moves back to their own ledger, and a repeated request is answered once", async () => {
     await breakOn(true);
-    forget(alpha1, alpha2, bravo);
+    forget(alpha1, bravo);
     expect(await send(bravo, "group:split", { requestId: randomUUID() })).toEqual({ ok: false, error: "Only Alpha can merge or split for this group." });
     const request = { requestId: randomUUID() };
     expect(await send(alpha1, "group:split", request)).toEqual({ ok: true, done: "The group has split." });
     expect(await send(alpha1, "group:split", request)).toEqual({ ok: true, done: "The group has split." });
 
     await vi.waitFor(() => {
-      for (const [client, key] of [[alpha1, "alpha"], [alpha2, "alpha"], [bravo, "bravo"]] as const) {
+      for (const [client, key] of [[alpha1, "alpha"], [bravo, "bravo"]] as const) {
         expect(latest<PortfolioSnapshot>(client, "portfolio:update")).toMatchObject({ id: ids()[key], cash: 1000, holdings: { [market!.stockId]: 10 } });
         expect(latest<GroupState>(client, "group:state")).toMatchObject({ members: [], isCaptain: true });
       }

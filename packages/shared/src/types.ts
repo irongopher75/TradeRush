@@ -181,7 +181,8 @@ export interface CancelOrderPayload {
   orderId: string;
 }
 
-export type OrderResult = { ok: true; order: Order } | { ok: false; error: string };
+/** `code` is set only for a refusal a script may want to act on without reading the words. */
+export type OrderResult = { ok: true; order: Order } | { ok: false; error: string; code?: "rate_limited" };
 
 export type OrderAck = (response: OrderResult) => void;
 
@@ -462,6 +463,8 @@ export interface ServerToClientEvents {
   /** Oldest first. */
   "margin:recent": (notices: MarginCallNotice[]) => void;
   "group:state": (state: GroupState) => void;
+  /** Another login for this team took over: this connection is closed and does not reconnect. */
+  "session:replaced": () => void;
   "round:state": (state: RoundBroadcast) => void;
   /** Organizer sockets only. */
   "admin:state": (state: OrganizerState) => void;

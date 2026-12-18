@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { databaseUrl } from "./client.js";
+import { retry } from "./retry.js";
 
 /** The advisory lock only a Trade Rush server takes: two int4 keys, as pg_locks shows them. */
 export const SERVER_LOCK_KEY: readonly [number, number] = [7_042_026, 1];
@@ -47,7 +48,8 @@ export async function acquireServerLock({
       SELECT pg_try_advisory_lock(${high}::int, ${low}::int) AS locked`)[0]!.locked;
 
   let loggedAt = 0;
-  while (!(await tryLock())) {
+  // The first contact with the database: it may be briefly out of reach as the server starts.
+  while (!(await retry(tryLock))) {
     if (Date.now() - loggedAt >= WAIT_LOG_MS) {
       console.warn("Another server holds the database. Waiting for it to stop before starting.");
       loggedAt = Date.now();

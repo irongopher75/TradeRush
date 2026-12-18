@@ -4,6 +4,8 @@ import type { Company, TokenClaims } from "@trade-rush/shared";
 import { AuthError, BAD_SHAPE } from "../services/authService.js";
 import { authRoutes, type AuthApi } from "./routes/auth.js";
 import { companyRoutes } from "./routes/companies.js";
+import { tradeRoutes } from "./routes/trades.js";
+import type { Trade } from "../domain/engine/types.js";
 
 /**
  * Errors can carry request bodies and query arguments, which hold PINs and PIN
@@ -27,9 +29,12 @@ export function createApp(deps: {
   auth: AuthApi;
   verifyToken: (token: string) => TokenClaims;
   listCompanies: () => Promise<Company[]>;
+  listTrades: (stockId: string) => Promise<Trade[]>;
   corsOrigin: string;
 }): Express {
   const app = express();
+  // Behind Render's proxy, so `req.ip` is the caller's address and not the proxy's.
+  app.set("trust proxy", 1);
   app.use(cors({ origin: deps.corsOrigin }));
   app.use(express.json({ limit: "2kb" }));
   app.get("/health", (_req, res) => {
@@ -37,6 +42,7 @@ export function createApp(deps: {
   });
   app.use("/api/auth", authRoutes(deps.auth));
   app.use("/api/companies", companyRoutes(deps));
+  app.use("/api/trades", tradeRoutes(deps));
   app.use(handleError);
   return app;
 }

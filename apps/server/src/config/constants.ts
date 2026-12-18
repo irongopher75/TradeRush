@@ -17,6 +17,8 @@ export const SOCKET_PING_INTERVAL_MS = 5000;
 export const SOCKET_PING_TIMEOUT_MS = 8000;
 /** Trades per stock replayed to a client when it (re)subscribes. */
 export const RECENT_TRADES_LIMIT = 300;
+/** The most trades `GET /api/trades/:stockId` returns, for a chart's history beyond the socket's recent ones. */
+export const TRADE_HISTORY_LIMIT = 5000;
 /** How often a closed market is checked for the organizer's opening command. */
 export const MARKET_POLL_MS = 2000;
 /** A market state read with no answer in this long is abandoned and retried. */

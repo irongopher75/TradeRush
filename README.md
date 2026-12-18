@@ -195,6 +195,21 @@ event.
   `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
   case, are refused.
 
+### Order limit and one login per team
+
+A team may place at most 5 orders in any 2 seconds (`ORDER_RATE_MAX`, `ORDER_RATE_WINDOW_MS` in
+`packages/shared`), from the web app or a script. A refused order is answered
+`{ ok: false, error, code: "rate_limited" }`; wait a moment and send again. Cancels are not limited.
+A team has one live connection: logging in again takes over, and the older connection is told
+`session:replaced`, closed, and does not reconnect.
+
+### Login lockout
+
+After 5 wrong PINs within a minute, login for that team name answers `429 Too many wrong attempts` for
+the rest of the minute; other teams are not affected. The organizer login is counted per address.
+Only a wrong PIN counts, not a malformed request or a taken name. The counts are kept in memory and
+reset on a restart.
+
 ### Breaks, groups and the company cap
 
 Teams may merge into a trading group, but only during a break, and once the round has started only
@@ -257,6 +272,23 @@ everyone:
 - Never mention the coding tool in commits, code or docs.
 - Nothing merges into `main` without the owner's explicit confirmation.
 
+### Kill switch
+
+To stop the market at once, from the console: **Halts**, choose **All companies**, leave minutes
+empty, **Halt**; then **Round**, **Pause round**. Terminal backup: `pnpm --filter @trade-rush/server
+market:halt` (all companies) and `round:pause`. Orders are refused ("Trading in … is halted by the organizers until they resume it."); cancels, loans and
+repayments still work, and nothing is lost. Resume with **Resume** on the halts and **Resume round**. Never
+deploy code mid-event; pausing is the rollback.
+
+### Backup and restore
+
+`scripts/db-backup.sh` saves the whole database to `backups/trade-rush-<time>.dump` (needs
+`pg_dump`; read-only against the database; the folder is not committed) and checks the file reads back.
+Take one just before the event and another after the last session. To prove a backup restores, create
+an empty scratch Postgres and run `scripts/db-restore-check.sh <dump> <scratch-url>`: it restores and
+compares every table's row count with the live database. It refuses a scratch URL that is the live
+database or is not empty. Supabase's own daily backups are a second copy, not a substitute.
+
 ### Before the event
 
 - Confirm the `Stock` table holds exactly six rows. Every registration grants shares of every row.
@@ -279,10 +311,11 @@ everyone:
 - The bots need an always-on server: a sleeping free instance stops margin calls and bots.
 - Run **exactly one** server instance. A server takes a database lock as it starts and holds it
   until it exits; a second one waits, logging "Another server holds the database", until the first
-  has stopped. So deploys must not overlap (Render: suspend, then resume and deploy; Railway: overlap 0 seconds; Fly: one
-  machine, no bluegreen), and no health check may require the new server to answer before the old one stops,
-  or the deploy will wait on itself. If a server finds another one has taken the lock from it, it
-  exits at once.
+  has stopped. The new server opens its port first and answers `/health` with `{"status":"starting"}`
+  (and 503 to everything else) until it holds the lock, so a host that stops the old server only
+  once the new port is open (Render) can deploy over a running one. Deploys still must not overlap
+  in work: never deploy during the event. If a server finds another one has taken the lock from it,
+  it exits at once.
 
 To retry a dry run, on a **test database only**, delete the `MarketState` row
 (`DELETE FROM "MarketState";`) and restart the server. The market is then closed and registration
@@ -339,9 +372,9 @@ Check it at `https://<service>.onrender.com/health`.
 - **Free plan is for testing only.** It sleeps after about 15 minutes idle, which drops every live
   connection, and orders still waiting to be saved at that moment can be lost. Use a paid always-on
   instance for the dry run and the event.
-- **Deploys must not overlap.** The server waits for the old one to stop before it opens its port,
-  and Render stops the old one only after the new port opens, so a deploy over a running server times
-  out even with no health check path. Suspend the service, then resume it and deploy.
+- **Redeploys.** The new server opens its port at once and answers `/health` with "starting" while it
+  waits for the old one to stop, so Render stops the old one and the deploy finishes. The market is
+  down for the few seconds between the two. Not checked on Render yet: try it on the dry run.
 - **Stop delay.** The old server needs up to 20 seconds to save its last orders, so the host must
   not kill it sooner than 25.
 

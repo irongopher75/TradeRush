@@ -140,6 +140,7 @@ accepted while the clock is paused. In Session 3 the restart switches margin tra
 | `POST /api/auth/login`, `/organizer` | Token |
 | `GET /api/auth/name-status` | Whether a team name is taken |
 | `GET /api/companies` | The companies (needs a token) |
+| `GET /api/trades/:stockId` | A company's saved trade history (needs a token) |
 | `GET /health` | Liveness |
 
 ### Socket events
@@ -148,11 +149,29 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 
 | Direction | Events |
 | --- | --- |
-| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit`, `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
+| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
 | Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split` |
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:close` |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state` |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced` |
 | Server to organizer only | `admin:state` |
+
+**Starting.** `startingServer.ts` opens the HTTP port before the database is touched and answers
+`/health` with "starting" and 503 to everything else; `serve` swaps in the real app once the lock is held
+and the state is loaded. This lets Render stop the old server, which frees the lock.
+
+**Trade history.** `GET /api/trades/:stockId` (bearer token) returns up to `TRADE_HISTORY_LIMIT` saved trades,
+oldest first, because the socket sends only the latest `RECENT_TRADES_LIMIT`. The web app fetches it once
+per company per login and merges by trade id.
+
+**Login lockout.** `api/loginGuard.ts` counts wrong-PIN answers (401) with the same `RateLimiter`: per team
+name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, then 429. The server sets
+`trust proxy` so the address is the caller's behind Render. Counts are in memory.
+
+**Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
+`ORDER_RATE_MAX` takes per team in any `ORDER_RATE_WINDOW_MS`. The order handler takes one for every
+`order:submit` before it validates anything; a refusal answers with `code: "rate_limited"`. Bots and
+forced margin-call sales do not use the socket, so are not limited. When a team connects, any older
+connection of the same team is sent `session:replaced` and closed; organizers may have several.
 
 `round:state` carries the phase, step label, time left, session and unlocked features. It is sent to
 every socket on connect and on each change, not every second; the browser counts down in between.

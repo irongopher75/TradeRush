@@ -36,7 +36,7 @@ import { RequestMemory } from "../../services/requestMemory.js";
 import { RoundService } from "../../services/roundService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 // The tools ask on the terminal; here the test answers.
 vi.mock("../../scripts/prompt.js", () => ({ ask: vi.fn(), confirm: vi.fn() }));
@@ -94,6 +94,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       },
       verifyToken: (value) => verifyToken(value, SECRET),
       listCompanies: async () => [company],
+      listTrades: async () => [],
       corsOrigin: "*",
     });
     // Every row the tools make is deleted afterwards.
@@ -127,7 +128,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       timeScale: 1,
     });
     httpServer = createServer(app);
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders: market.orders,
       feed,
       bank,

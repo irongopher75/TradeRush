@@ -82,3 +82,28 @@ on, with an interest prompt at its breaks. A Round card in the organizer console
 `round:override` control it; participants see a countdown and why a feature is locked. The round
 comes back paused after a restart. New server variables `ROUND_OVERRIDE_ENABLED` (default false, unset
 for the live event) and `ROUND_TIME_SCALE` (dry runs only).
+
+## Mergers removed, then restored
+
+Merging and splitting teams was removed, then put back at the owner's request. The code is as it was
+after Phase 7, with the Phase 10 changes below on top.
+
+## Phase 10 — Hardening (in progress)
+
+Orders are limited per team: at most 5 `order:submit` in any 2 seconds (`ORDER_RATE_MAX`,
+`ORDER_RATE_WINDOW_MS`), for the web app and scripts alike. A refused order answers
+`{ ok: false, error, code: "rate_limited" }`. A team may have only one live connection: a new login
+takes over, and the old connection receives `session:replaced` and is closed. The web app then returns
+to the login screen.
+
+Login is locked after 5 wrong PINs in a minute: per team name for teams, and per address for the
+organizer, so one shared venue address never locks the room. The answer is 429 with a `Retry-After`
+header. At start the server retries its first database contact for about 30 seconds before giving up.
+
+The server now opens its port before it touches the database and answers `/health` with "starting"
+until it holds the lock, so a Render redeploy over a running server no longer times out. A new
+`GET /api/trades/:stockId` returns up to 5000 saved trades; the web app loads it once per company per
+login and merges it with the socket's latest 300, so the chart keeps its history after a reconnect.
+`scripts/db-backup.sh` and `scripts/db-restore-check.sh` back up and verify the database. A load test
+(`LOAD_TEST=1`, `src/tests/load`) drives 50 teams against the real database. README has a kill switch
+runbook.

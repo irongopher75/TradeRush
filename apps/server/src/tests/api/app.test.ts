@@ -40,6 +40,8 @@ async function outcome(teamName: string): Promise<Session> {
   return session;
 }
 
+const trade = { id: "t1", stockId: "s1", buyOrderId: "b", sellOrderId: "s", price: 200, quantity: 1, executedAt: 1 };
+
 describe("HTTP API", () => {
   let server: Server;
   let url: string;
@@ -57,6 +59,7 @@ describe("HTTP API", () => {
       },
       verifyToken: (token) => verifyToken(token, SECRET),
       listCompanies: async () => [company],
+      listTrades: async (stockId) => (stockId === "s1" ? [trade] : []),
       corsOrigin: ORIGIN,
     });
     server = app.listen(0);
@@ -93,6 +96,21 @@ describe("HTTP API", () => {
     for (const body of ['{"name":"Org"', "null"]) {
       await expect(post("/api/auth/organizer", body)).resolves.toMatchObject({ status: 400 });
     }
+  });
+
+  it("locks a team's login after 5 wrong PINs, for that team only, and says so with 429", async () => {
+    const login = (teamName: string) => post("/api/auth/login", JSON.stringify({ teamName, pin: "123456" }));
+    for (let i = 0; i < 5; i++) await expect(login("wrong")).resolves.toMatchObject({ status: 401 });
+    const locked = await login("Wrong");
+    expect(locked).toMatchObject({ status: 429, body: { error: "Too many wrong attempts. Wait a minute and try again." } });
+    expect(locked.headers.get("retry-after")).toBe("60");
+    await expect(login("Team")).resolves.toMatchObject({ status: 200 });
+  });
+
+  it("locks the organizer login by address after 5 wrong passphrases", async () => {
+    const login = (name: string) => post("/api/auth/organizer", JSON.stringify({ name, passphrase: "x".repeat(12) }));
+    for (let i = 0; i < 4; i++) await expect(login("wrong")).resolves.toMatchObject({ status: 401 });
+    await expect(login("Org")).resolves.toMatchObject({ status: 429 });
   });
 
   it("maps each refusal to its status and message", async () => {
@@ -132,6 +150,13 @@ describe("HTTP API", () => {
       const response = await call("/api/companies", { headers: authorization ? { authorization } : {} });
       expect(response).toMatchObject({ status: 401, body: { error: "Please log in again." } });
     }
+  });
+
+  it("returns a company's trade history only to a valid bearer token", async () => {
+    const token = signToken({ entityId: "e1", role: "participant", teamName: "Team" }, SECRET);
+    await expect(call("/api/trades/s1", { headers: { authorization: `Bearer ${token}` } })).resolves.toMatchObject({ status: 200, body: [trade] });
+    await expect(call("/api/trades/s2", { headers: { authorization: `Bearer ${token}` } })).resolves.toMatchObject({ status: 200, body: [] });
+    await expect(call("/api/trades/s1")).resolves.toMatchObject({ status: 401, body: { error: "Please log in again." } });
   });
 
   it("never logs or echoes what a request carried", async () => {

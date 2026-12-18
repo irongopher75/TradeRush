@@ -44,10 +44,25 @@ export function useSocket(token: string) {
     let active = true;
     let loading = false;
 
+    // The saved history of each company, fetched once per login: the socket sends only the latest trades.
+    const historyLoaded = new Set<string>();
+    const loadHistory = (stockId: string) => {
+      if (historyLoaded.has(stockId)) return;
+      historyLoaded.add(stockId);
+      apiClient.trades(token, stockId).then(
+        (trades) => active && applyRecentTrades(stockId, trades),
+        // Not an error for the screen: the chart keeps the socket's recent trades. Tried again on the next connect.
+        () => historyLoaded.delete(stockId),
+      );
+    };
+
     // Rooms do not survive a disconnect, so this runs on every connection.
     const subscribe = () => {
       if (!socket.connected) return;
-      marketStore.get().companies?.forEach(({ id }) => socket.emit("stock:subscribe", id));
+      marketStore.get().companies?.forEach(({ id }) => {
+        socket.emit("stock:subscribe", id);
+        loadHistory(id);
+      });
     };
 
     const loadCompanies = async () => {
@@ -78,6 +93,8 @@ export function useSocket(token: string) {
     socket.on("connect_error", (error) => {
       if (error.message === "unauthorized") logout();
     });
+    // Another login for this team took over; this connection is closed for good, so return to the login screen.
+    socket.on("session:replaced", logout);
     socket.on("market:status", ({ tradingOpen }) => patchMarket({ tradingOpen }));
     socket.on("portfolio:update", (portfolio) => patchMarket({ portfolio }));
     socket.on("orders:open", (openOrders) => patchMarket({ openOrders }));

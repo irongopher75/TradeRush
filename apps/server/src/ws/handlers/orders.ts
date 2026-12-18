@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type {
-  CancelOrderPayload,
-  OrderAck,
-  OrderResult,
-  SubmitOrderPayload,
+import {
+  RATE_LIMITED_MESSAGE,
+  type CancelOrderPayload,
+  type OrderAck,
+  type OrderResult,
+  type SubmitOrderPayload,
 } from "@trade-rush/shared";
+import type { RateLimiter } from "../../domain/engine/rateLimiter.js";
 import type { GroupService } from "../../services/groupService.js";
 import type { OrderService } from "../../services/orderService.js";
 import type { Order } from "../../domain/engine/types.js";
@@ -36,7 +38,7 @@ function isCancelPayload(value: unknown): value is CancelOrderPayload {
 
 export function registerOrderHandlers(
   socket: MarketSocket,
-  deps: { orders: OrderService; groups: Pick<GroupService, "actingLedger"> },
+  deps: { orders: OrderService; limiter: RateLimiter; groups: Pick<GroupService, "actingLedger"> },
 ): void {
   const { entityId } = socket.data;
   if (!entityId) return;
@@ -68,8 +70,13 @@ export function registerOrderHandlers(
     }
   }
 
-  socket.on("order:submit", (payload, ack) =>
-    handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity }, entityId, reply) => {
+  // Counted before anything else, valid or not, so a script cannot probe faster than it may trade.
+  socket.on("order:submit", (payload, ack) => {
+    if (!deps.limiter.tryTake(owner, Date.now())) {
+      if (typeof ack === "function") ack({ ok: false, error: RATE_LIMITED_MESSAGE, code: "rate_limited" });
+      return;
+    }
+    return handle(payload, isSubmitPayload, ack, PLACE_FAILED, async ({ stockId, side, type, price, quantity }, entityId, reply) => {
       const order: Order = {
         id: randomUUID(),
         entityId,
@@ -85,8 +92,8 @@ export function registerOrderHandlers(
       // Everyone else hears of it from the order's own event (ws/index.ts).
       const result = await deps.orders.submitOrder(order);
       reply({ ok: true, order: result.order });
-    }),
-  );
+    });
+  });
 
   socket.on("order:cancel", (payload, ack) =>
     handle(payload, isCancelPayload, ack, CANCEL_FAILED, async ({ stockId, orderId }, entityId, reply) => {

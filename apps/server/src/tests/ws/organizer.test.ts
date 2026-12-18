@@ -15,7 +15,7 @@ import { OrganizerStateService } from "../../services/organizerStateService.js";
 import { roleRoom } from "../../ws/rooms.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const participantToken = (entityId: string) => signToken({ entityId, role: "participant", teamName: "Test team" }, SECRET);
@@ -87,7 +87,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
       push: (state) => io!.to(roleRoom("admin")).emit("admin:state", state),
     });
     httpServer = createServer();
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders, feed, bank, calls, halts, groups, organizer,
       market: switchboard,
       verifyToken: (token) => verifyToken(token, SECRET),

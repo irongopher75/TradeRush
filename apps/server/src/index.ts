@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { createServer } from "node:http";
 import { createApp } from "./api/app.js";
+import { createStartingServer } from "./startingServer.js";
 import { env } from "./config/env.js";
 import * as entityRepo from "./db/repositories/entityRepo.js";
 import { prisma } from "./db/client.js";
@@ -11,7 +11,8 @@ import * as saveWrite from "./db/repositories/saveWrite.js";
 import * as stockRepo from "./db/repositories/stockRepo.js";
 import { acquireServerLock } from "./db/serverLock.js";
 import { ROUND_BLOCK_MS, ROUND_BLOCKS, ROUND_BREAK_MS, ROUND_INTERMISSION_MS, ROUND_SESSIONS } from "@trade-rush/shared";
-import { BOT_TICK_MS } from "./config/constants.js";
+import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
+import * as tradeRepo from "./db/repositories/tradeRepo.js";
 import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
@@ -43,6 +44,10 @@ async function bootstrap(): Promise<void> {
   // Before anything is read: a server still stopping may have writes left to save, and two
   // servers taking orders against one database would each overwrite the other's ledger.
   let unsaved = () => 0;
+  // Listening first, so a host that waits for the port can stop the old server, which frees the lock.
+  const { httpServer, serve, listening } = createStartingServer(env.port);
+  await listening;
+  console.log(`server listening on :${env.port}, waiting for the database`);
   const lock = await acquireServerLock({
     // Another server has loaded the database and is taking orders. Saving more here would
     // overwrite its ledger, so this one stops at once.
@@ -225,7 +230,16 @@ async function bootstrap(): Promise<void> {
     timeScale: env.roundTimeScale,
   });
 
-  const httpServer = createServer(createApp({ ...shared, auth, listCompanies: stockRepo.findAll }));
+  // The port has been open since the start; from here the API answers. A socket that connects before the
+  // round is loaded is sent the round again when it is (`round.hydrate` announces it).
+  serve(
+    createApp({
+      ...shared,
+      auth,
+      listCompanies: stockRepo.findAll,
+      listTrades: (stockId) => tradeRepo.findRecent(stockId, TRADE_HISTORY_LIMIT),
+    }),
+  );
   const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, market, organizer, round });
   // Always paused after a restart, with the elapsed time kept; before anyone can connect.
   await round.hydrate();
@@ -259,9 +273,7 @@ async function bootstrap(): Promise<void> {
   // Booted: every ledger is loaded, so the first check sees each team as saved.
   const stopCalls = calls.start();
 
-  httpServer.listen(env.port, () => {
-    console.log(`server listening on :${env.port}`);
-  });
+  console.log("server ready");
 
   // Orders are confirmed before they are saved, so a normal stop saves what is still waiting.
   let stopping = false;

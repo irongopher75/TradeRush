@@ -10,7 +10,7 @@ import { FeedService } from "../../services/feedService.js";
 import type { MarginCallService } from "../../services/marginCallService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, groupsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, groupsFor, haltsFor, createMarket, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 
@@ -39,7 +39,7 @@ describe("margin calls over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => 
     await prisma.entity.update({ where: { id: team }, data: { debt: 6000 } });
     calls = callsFor(market);
     httpServer = createServer();
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders: market.orders,
       feed: new FeedService({
         writes: market.writes, entities: market.entities, companies: [], lastPrice: () => undefined,

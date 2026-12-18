@@ -47,6 +47,7 @@ const session = (token: string): Session => ({ token, teamName: token, role: "pa
 
 let sockets: FakeSocket[];
 const companies = vi.spyOn(apiClient, "companies");
+const trades = vi.spyOn(apiClient, "trades");
 
 function mount(token = "t1") {
   sessionStore.set(() => session(token));
@@ -64,6 +65,7 @@ beforeEach(() => {
     return sockets.at(-1) as never;
   });
   companies.mockReset().mockResolvedValue([company("a"), company("b")]);
+  trades.mockReset().mockResolvedValue([]);
 });
 
 describe("useSocket", () => {
@@ -80,6 +82,22 @@ describe("useSocket", () => {
     socket.receive("connect");
     expect(socket.subscribed()).toEqual(["a", "b", "a", "b"]);
     expect(companies).toHaveBeenCalledTimes(1);
+  });
+
+  it("loads each company's saved trade history once, not on every reconnect, and retries after a failure", async () => {
+    const saved = { id: "old", stockId: "a", buyOrderId: "b", sellOrderId: "s", price: 99, quantity: 1, executedAt: 1 };
+    trades.mockImplementation(async (_token, stockId) => {
+      if (stockId === "b") throw new ApiError(0, "offline");
+      return [saved];
+    });
+    const { socket } = mount();
+    await waitFor(() => expect(marketStore.get().companies).toHaveLength(2));
+    socket.receive("connect");
+    await waitFor(() => expect(marketStore.get().trades.a).toEqual([saved]));
+    socket.receive("disconnect");
+    socket.receive("connect");
+    expect(trades.mock.calls.filter(([, id]) => id === "a")).toHaveLength(1);
+    expect(trades.mock.calls.filter(([, id]) => id === "b")).toHaveLength(2);
   });
 
   it("subscribes once when the companies arrive after the connection", async () => {
@@ -111,6 +129,12 @@ describe("useSocket", () => {
     socket.receive("connect_error", new Error("websocket error"));
     expect(sessionStore.get()).not.toBeNull();
     socket.receive("connect_error", new Error("unauthorized"));
+    expect(sessionStore.get()).toBeNull();
+  });
+
+  it("logs out when another login for the team takes over", () => {
+    const { socket } = mount();
+    socket.receive("session:replaced");
     expect(sessionStore.get()).toBeNull();
   });
 
