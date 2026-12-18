@@ -78,6 +78,7 @@ export const ROUND_INTERMISSION_MS = 12 * 60_000;
 /** The most a step can be lengthened by extending, in total. */
 export const ROUND_EXTEND_MAX_MS = 15 * 60_000;
 /** After the closing bell every order is refused with this. */
+export const REGISTRATION_PAUSED_MESSAGE = "Registration is paused. Ask an organizer.";
 export const CLOSED_MESSAGE = "The market has closed.";
 /** The session each gated feature opens in. Plain news is always open and is not listed. */
 export const FEATURE_OPENS_IN: Record<FeatureKey, 2 | 3> = {

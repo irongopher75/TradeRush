@@ -30,6 +30,8 @@ export interface Session {
 export interface NameStatus {
   taken: boolean;
   registrationOpen: boolean;
+  /** True when registration is closed only because the organizer paused it. */
+  registrationPaused?: boolean;
 }
 
 /** What a session token says about its holder. */
@@ -239,6 +241,12 @@ export interface MarginSwitchPayload {
   on: boolean;
 }
 
+export interface RegistrationPayload {
+  requestId: string;
+  /** False pauses registration, true resumes it. Refused once the market is open. */
+  open: boolean;
+}
+
 export interface BotsPayload {
   requestId: string;
   on: boolean;
@@ -375,6 +383,8 @@ export interface OrganizerState {
   onBreak: boolean;
   marginOn: boolean;
   botsOn: boolean;
+  /** New teams can register: the market is not open and the organizer has not paused registration. */
+  registrationOpen: boolean;
   /** Empty until the market opens and the bots are created. */
   bots: BotRow[];
   halts: HaltsSnapshot;
@@ -478,6 +488,7 @@ export interface ClientToServerEvents {
   "admin:margin": (payload: MarginSwitchPayload, ack: AdminAck) => void;
   "admin:halt": (payload: HaltPayload, ack: AdminAck) => void;
   "admin:bots": (payload: BotsPayload, ack: AdminAck) => void;
+  "admin:registration": (payload: RegistrationPayload, ack: AdminAck) => void;
   "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
   "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;

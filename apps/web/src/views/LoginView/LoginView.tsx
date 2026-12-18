@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   NAME_TAKEN,
   PIN_LENGTH,
+  REGISTRATION_PAUSED_MESSAGE,
   STARTING_VALUE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
@@ -60,7 +61,9 @@ export function LoginView() {
   const notice =
     errors.form ??
     (closed
-      ? "Registration is closed."
+      ? lookup.status?.registrationPaused
+        ? REGISTRATION_PAUSED_MESSAGE
+        : "Registration is closed."
       : taken && unsureName === teamName
         ? MAYBE_CREATED
         : failedCheck);

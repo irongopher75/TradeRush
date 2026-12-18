@@ -4,6 +4,7 @@ import { ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS, type TokenClaims } from "@trade-r
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
+import type { RegistrationService } from "../services/registrationService.js";
 import type { GroupService } from "../services/groupService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { HaltService } from "../services/haltService.js";
@@ -37,6 +38,8 @@ export interface WsDeps {
   halts: HaltService;
   /** The market bots' switch (`admin:bots`); absent where a test does not use it, which then gets no answer. */
   bots?: BotService;
+  /** The pause on registration (`admin:registration`); absent where a test does not use it. */
+  registration?: RegistrationService;
   /** Market breaks and groups: which ledger each team trades on, and whether it may. */
   groups: GroupService;
   /** Teams the organizer has suspended: they cannot connect or trade. Absent where a test does not use it. */

@@ -21,6 +21,7 @@ const closed: OrganizerState = {
   marginOn: false,
   botsOn: true,
   bots: [],
+  registrationOpen: true,
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [],
@@ -124,6 +125,44 @@ describe("MarketControls", () => {
     await userEvent.click(button("End break"));
     await userEvent.click(button("End break"));
     expect(send).toHaveBeenCalledWith("admin:break", { on: false });
+  });
+
+  it("pauses registration after a question, and says so in the row", async () => {
+    const { send } = setup({ state: closed }, done("Registration is paused."));
+
+    expect(within(row("Registration")).getByText("Open")).toBeInTheDocument();
+    await userEvent.click(button("Pause registration"));
+    expect(screen.getByRole("group", { name: "Confirm pause registration" })).toHaveTextContent("no new team can register");
+    await userEvent.click(button("Pause registration"));
+
+    expect(send).toHaveBeenCalledWith("admin:registration", { open: false });
+    expect(within(row("Registration")).getByRole("status")).toHaveTextContent("Registration is paused.");
+  });
+
+  it("resumes a paused registration, and cancelling sends nothing", async () => {
+    const { send } = setup({ state: { ...closed, registrationOpen: false } });
+
+    expect(within(row("Registration")).getByText("Paused")).toBeInTheDocument();
+    await userEvent.click(button("Resume registration"));
+    await userEvent.click(button("Cancel"));
+    expect(send).not.toHaveBeenCalled();
+
+    await userEvent.click(button("Resume registration"));
+    await userEvent.click(button("Resume registration"));
+    expect(send).toHaveBeenCalledWith("admin:registration", { open: true });
+  });
+
+  it("offers no pause once the market is open: registration is closed for good", () => {
+    setup({ state: { ...open, registrationOpen: false } });
+
+    expect(within(row("Registration")).getByText("Closed")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /registration/i })).not.toBeInTheDocument();
+    expect(within(row("Registration")).getByText(/cannot be reopened/)).toBeInTheDocument();
+  });
+
+  it("holds the registration switch while offline", () => {
+    setup({ state: closed, connected: false });
+    expect(held(button("Pause registration"))).toBe(true);
   });
 
   it("shows the server's refusal as a refusal", async () => {

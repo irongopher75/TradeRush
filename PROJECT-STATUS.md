@@ -232,7 +232,9 @@ are not covered by that audit and still need the owner.
 - Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;
   login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`) in
   the round card's "Event controls" block; a **Bots** page with the two market bots' holdings, orders
-  placed, failed ticks and last order, pushed in the organizer snapshot.
+  placed, failed ticks and last order, pushed in the organizer snapshot; **pause and resume registration**
+  (`admin:registration`, saved as a `registration_switch` event-log row and restored at boot; refused once
+  the market is open, which closes registration for good).
 - Not built, by decision: the organizer cannot see participants' scripts or their uptime.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 

@@ -84,7 +84,8 @@ Bots and margin-call sales use this same path.
 
 | Service | Job |
 | --- | --- |
-| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 4 hours |
+| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 4 hours. Registration is also refused while the organizer has paused it |
+| `registrationService` | The organizer's pause on registration (`admin:registration`), kept in memory, saved as a `registration_switch` event-log row, restored at boot; refused once the market is open |
 | `marketService` | Whether trading is open; opening it once, from the console or the terminal |
 | `orderService` | Books, matching, settlement, recent trades (300 per company) |
 | `entityService` | Ledgers: cash, holdings, debt |
@@ -150,7 +151,7 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | Direction | Events |
 | --- | --- |
 | Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
-| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:interest`, `admin:break`, `admin:split`, `admin:suspend`, `admin:reinstate` |
+| Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:registration`, `admin:interest`, `admin:break`, `admin:split`, `admin:suspend`, `admin:reinstate` |
 | Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close`; and `admin:hardStop` (typed word `STOP`: halts every company until resumed and pauses the clock) |
 | Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced`, `account:suspended` |
 | Server to organizer only | `admin:state` |

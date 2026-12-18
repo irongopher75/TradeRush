@@ -30,14 +30,19 @@ export interface MarketControlsProps {
   send: OrganizerSend;
 }
 
-type Row = "open" | "break" | "margin" | "bots" | "halts";
+type Row = "open" | "registration" | "break" | "margin" | "bots" | "halts";
 
 /** The question open on screen, with what it was asked about, so a later snapshot cannot change it. */
 type Asking =
   | { row: "break" | "margin" | "bots"; on: boolean }
+  | { row: "registration"; open: boolean }
   | { row: "halts"; kind: "halt"; stockId?: string; minutes: number | null }
   | { row: "halts"; kind: "resume"; stockId?: string };
 
+const REGISTRATION_TEXT = {
+  true: "Resume registration: teams can register again, until the market is opened.",
+  false: "Pause registration: no new team can register until you resume it. Teams already registered are not affected.",
+} as const;
 const OPENED = "The market is open. Registration is closed.";
 const NO_TARGET = "Choose a company, or all companies.";
 const BAD_MINUTES = `Enter whole minutes from 1 to ${MANUAL_HALT_MAX_MINUTES}, or leave it empty.`;
@@ -146,7 +151,7 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
   const [target, setTarget] = useState<string | null>(null);
   const [minutesText, setMinutesText] = useState("");
   const minutesId = useId();
-  const reasonIds = { break: useId(), margin: useId(), bots: useId(), halt: useId() };
+  const reasonIds = { break: useId(), margin: useId(), bots: useId(), halt: useId(), registration: useId() };
 
   async function run(row: Row, call: () => Promise<AdminResult>, done?: string) {
     if (pending[row]) return;
@@ -174,7 +179,7 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
     return card(
       <div className={styles.body}>
         {spokenLoading}
-        {["Trading", "Break", "Margin trading", "Market bots", "Halts"].map((title) => (
+        {["Trading", "Registration", "Break", "Margin trading", "Market bots", "Halts"].map((title) => (
           <Section key={title} title={title} status={null} />
         ))}
       </div>,
@@ -238,6 +243,9 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
   };
 
   const haltQuestion = asking?.row === "halts" ? asking : null;
+  const registrationQuestion = asking?.row === "registration" ? asking : null;
+  // Opening closes registration for good, so a pause is only for the time before it.
+  const registrationPaused = !state.tradingOpen && !state.registrationOpen;
 
   return card(
     <div className={styles.body} data-live={connected}>
@@ -260,6 +268,49 @@ export function MarketControls({ state, companies, connected, send }: MarketCont
               disabledReason={offline}
               onConfirm={() => run("open", () => send("admin:open", {}), OPENED)}
             />
+          </>
+        )}
+      </Section>
+      <Section
+        title="Registration"
+        status={
+          state.tradingOpen
+            ? { text: "Closed" }
+            : registrationPaused
+              ? { text: "Paused", warn: true }
+              : { text: "Open" }
+        }
+        answer={answers.registration}
+      >
+        {state.tradingOpen ? (
+          <p className={styles.note}>Closed for good when the market opened. It cannot be reopened.</p>
+        ) : registrationQuestion ? (
+          <ConfirmStep
+            name={`Confirm ${registrationQuestion.open ? "resume" : "pause"} registration`}
+            confirmLabel={registrationQuestion.open ? "Resume registration" : "Pause registration"}
+            pending={Boolean(pending.registration)}
+            disabledReason={offline}
+            warn={!registrationQuestion.open}
+            onConfirm={() => void run("registration", () => send("admin:registration", { open: registrationQuestion.open }))}
+            onCancel={() => setAsking(null)}
+          >
+            <p>{REGISTRATION_TEXT[`${registrationQuestion.open}`]}</p>
+          </ConfirmStep>
+        ) : (
+          <>
+            <Button
+              variant="secondary"
+              aria-disabled={Boolean(offline)}
+              aria-describedby={offline ? reasonIds.registration : undefined}
+              onClick={() => !offline && setAsking({ row: "registration", open: registrationPaused })}
+            >
+              {registrationPaused ? "Resume registration" : "Pause registration"}
+            </Button>
+            {offline && (
+              <p id={reasonIds.registration} className={styles.note}>
+                {offline}
+              </p>
+            )}
           </>
         )}
       </Section>

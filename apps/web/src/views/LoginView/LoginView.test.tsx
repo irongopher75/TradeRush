@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
+import { REGISTRATION_PAUSED_MESSAGE, SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../../lib/apiClient";
 import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import { LoginView } from "./LoginView";
@@ -198,6 +198,15 @@ describe("LoginView", () => {
     await checkedName("Bulls");
 
     expect(screen.getByRole("alert")).toHaveTextContent("Registration is closed.");
+    expect(button("Create team")).toBeDisabled();
+  });
+
+  it("says registration is paused, in the organizer's words, for a free name", async () => {
+    nameStatus.mockResolvedValue({ taken: false, registrationOpen: false, registrationPaused: true });
+    render(<LoginView />);
+    await checkedName("Bulls");
+
+    expect(screen.getByRole("alert")).toHaveTextContent(REGISTRATION_PAUSED_MESSAGE);
     expect(button("Create team")).toBeDisabled();
   });
 

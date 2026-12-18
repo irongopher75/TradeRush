@@ -21,6 +21,7 @@ export class OrganizerStateService {
       marginOn: () => boolean;
       botsOn: () => boolean;
       bots: () => BotRow[];
+      registrationOpen: () => boolean;
       round: () => RoundState;
       halts: () => HaltsSnapshot;
       roster: () => { teams: Participant[]; groups: GroupInfo[] };
@@ -45,6 +46,7 @@ export class OrganizerStateService {
       marginOn: this.deps.marginOn(),
       botsOn: this.deps.botsOn(),
       bots: this.deps.bots(),
+      registrationOpen: this.deps.registrationOpen(),
       round: this.deps.round(),
       halts: this.deps.halts(),
       teams: teamRows(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall, this.deps.suspended),

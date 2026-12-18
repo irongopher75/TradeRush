@@ -247,7 +247,10 @@ Open the web app, choose **Organizer login**, and sign in with the organizer nam
 console is one page for one operator:
 
 - **Round:** the event clock and its controls, in an "Event controls" block (see "Running the round"). Besides Pause, Skip step and Close market it has **End session** (type `END`: jump to the next intermission, or close the event after session 3) and **Hard stop** (type `STOP`: pause the clock and halt every company at once; resume them separately).
-- **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), start and end
+- **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), **pause or
+  resume registration** while the market is still closed (a paused registration refuses new teams with
+  "Registration is paused. Ask an organizer."; teams already registered are not affected; once the
+  market is open it cannot be reopened), start and end
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
   company's symbol typed, as `dividend:pay` does in the terminal.

@@ -15,6 +15,7 @@ import { BOT_TICK_MS, TRADE_HISTORY_LIMIT } from "./config/constants.js";
 import * as tradeRepo from "./db/repositories/tradeRepo.js";
 import { broadcastFeedItem, broadcastGroups, broadcastMarketStatus, broadcastPortfolios, broadcastRound } from "./realtime/broadcast.js";
 import { SuspensionService } from "./services/suspensionService.js";
+import { RegistrationService } from "./services/registrationService.js";
 import { AuthService, verifyToken } from "./services/authService.js";
 import { BankService } from "./services/bankService.js";
 import { buyRoom } from "./domain/regulator/floatCap.js";
@@ -178,6 +179,8 @@ async function bootstrap(): Promise<void> {
     ledgerOf: (id) => groups.ledgerOf(id),
   });
   suspensions.replay(await feedRepo.findSuspensions());
+  const registration = new RegistrationService({ writes, requests: new RequestMemory(), isMarketOpen: () => market.isOpen });
+  registration.restore(await feedRepo.findLatest("registration_switch"));
 
   const auth = new AuthService({
     entities,
@@ -185,6 +188,7 @@ async function bootstrap(): Promise<void> {
     secret: env.jwtSecret,
     // Read from the database, so registration closes the moment the market is opened.
     isRegistrationOpen: async () => !(await marketRepo.readTradingOpen()),
+    isRegistrationPaused: () => registration.isPaused,
     listCompanies: stockRepo.findAll,
     onRegistered: (team) => {
       groups.loadTeams([team]);
@@ -198,6 +202,7 @@ async function bootstrap(): Promise<void> {
     marginOn: () => bank.marginOn,
     botsOn: () => bots.on,
     bots: () => bots.snapshot(),
+    registrationOpen: () => registration.isOpen,
     round: () => round.state(),
     halts: () => halts.snapshot(),
     roster: () => groups.roster(),
@@ -255,7 +260,7 @@ async function bootstrap(): Promise<void> {
       listTrades: (stockId) => tradeRepo.findRecent(stockId, TRADE_HISTORY_LIMIT),
     }),
   );
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, suspensions, market, organizer, round });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, suspensions, registration, market, organizer, round });
   // Always paused after a restart, with the elapsed time kept; before anyone can connect.
   await round.hydrate();
 

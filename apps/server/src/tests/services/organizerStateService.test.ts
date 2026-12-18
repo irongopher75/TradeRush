@@ -15,6 +15,7 @@ function setup() {
     marginOn: () => true,
     botsOn: () => false,
     bots: () => [],
+    registrationOpen: () => true,
     round: () => ROUND,
     halts: () => ({ halts: [], serverNow: Date.now() }),
     roster: () => ({

@@ -116,3 +116,8 @@ round card gains an "Event controls" block with **End session** (`END`) and **Ha
 the clock and halt every company). A **Bots** page shows the two market bots' cash, holdings, open
 orders, orders placed, failed ticks and last order. Suspensions are saved as event-log rows, so there is
 no migration.
+
+The Market card has a registration switch: while the market is closed the organizer can pause and resume
+registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "Registration is paused.
+Ask an organizer." and the registration screen shows it. The switch is saved as a `registration_switch`
+row and restored at boot; once the market is opened registration stays closed for good.

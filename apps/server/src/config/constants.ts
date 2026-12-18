@@ -50,6 +50,7 @@ export const LEDGER_EVENTS = [
   "margin_call",
   "margin_switch",
   "bots_switch",
+  "registration_switch",
   "halt",
   "resume",
   "break",

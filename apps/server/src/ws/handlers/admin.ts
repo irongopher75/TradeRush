@@ -10,6 +10,7 @@ import {
 } from "../../realtime/broadcast.js";
 import type { BankService } from "../../services/bankService.js";
 import type { BotService } from "../../services/botService.js";
+import type { RegistrationService } from "../../services/registrationService.js";
 import type { FeedService } from "../../services/feedService.js";
 import type { GroupService } from "../../services/groupService.js";
 import type { HaltService } from "../../services/haltService.js";
@@ -43,6 +44,7 @@ export function registerAdminHandlers(
     groups: GroupService;
     suspensions?: SuspensionService;
     bots?: BotService;
+    registration?: RegistrationService;
     round?: RoundService;
     market: Partial<Pick<MarketService, "openRequest">>;
     organizer?: Pick<OrganizerStateService, "markDirty">;
@@ -103,6 +105,12 @@ export function registerAdminHandlers(
   // Turned off, every bot resting order is cancelled, and each cancel reaches every screen (ws/index.ts).
   const { bots } = deps;
   if (bots) socket.on("admin:bots", (payload, ack) => handle(ack, CHANGE_FAILED, () => ({ ok: true, done: bots.setOn(payload).done })));
+  const { registration } = deps;
+  if (registration) {
+    socket.on("admin:registration", (payload, ack) =>
+      handle(ack, CHANGE_FAILED, () => ({ ok: true, done: registration.setOpen(payload).done })),
+    );
+  }
   // The break reaches every screen as its feed item, and every team its group state; the organizer who sent it is answered too.
   socket.on("admin:break", (payload, ack) =>
     handle(ack, CHANGE_FAILED, () => {

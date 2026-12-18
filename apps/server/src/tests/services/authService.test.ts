@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { SUSPENDED_MESSAGE, type Company, type TokenClaims } from "@trade-rush/shared";
+import { REGISTRATION_PAUSED_MESSAGE, SUSPENDED_MESSAGE, type Company, type TokenClaims } from "@trade-rush/shared";
 import { BOT_NAMES } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
@@ -144,6 +144,36 @@ describe("AuthService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     });
     // The loser's entity is rolled back with its user.
     expect(await prisma.entity.count({ where: { name: { equals: name, mode: "insensitive" } } })).toBe(1);
+  });
+
+  it("refuses registration while the organizer has paused it, says why, and still logs teams in", async () => {
+    let paused = false;
+    auth = new AuthService({
+      entities,
+      secret: SECRET,
+      isRegistrationOpen: async () => open,
+      isRegistrationPaused: () => paused,
+      listCompanies: async () => companies,
+    });
+    await auth.register({ teamName: name, pin: "123456" });
+    paused = true;
+
+    await expect(auth.register({ teamName: `${name}2`, pin: "123456" })).rejects.toMatchObject({
+      status: 403,
+      message: REGISTRATION_PAUSED_MESSAGE,
+    });
+    await expect(auth.nameStatus(`${name}2`)).resolves.toEqual({ taken: false, registrationOpen: false, registrationPaused: true });
+    await expect(auth.login({ teamName: name, pin: "123456" })).resolves.toMatchObject({ role: "participant" });
+    expect(await prisma.entity.count({ where: { name: { equals: `${name}2`, mode: "insensitive" } } })).toBe(0);
+
+    paused = false;
+    await expect(auth.register({ teamName: `${name}2`, pin: "123456" })).resolves.toMatchObject({ role: "participant" });
+
+    // Once the market opens, it is closed, not paused.
+    paused = true;
+    open = false;
+    await expect(auth.register({ teamName: `${name}3`, pin: "123456" })).rejects.toMatchObject({ message: "Registration is closed." });
+    await expect(auth.nameStatus(`${name}3`)).resolves.toEqual({ taken: false, registrationOpen: false });
   });
 
   it("refuses registration once trading opens but still logs in", async () => {
