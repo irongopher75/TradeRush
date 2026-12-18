@@ -390,3 +390,40 @@ describe("BotService and the Bank", () => {
     expect(bank.shortPolicy("team-1").enabled).toBe(true);
   });
 });
+
+describe("BotService snapshot", () => {
+  it("is empty before the bots exist", async () => {
+    const { bots } = await setup();
+    expect(bots.snapshot()).toEqual([]);
+  });
+
+  it("shows both bots with cash, net value and no activity before any tick", async () => {
+    const { bots } = await setup();
+    await bots.ensureCreated();
+    const rows = bots.snapshot();
+
+    expect(rows.map(({ kind, name }) => [kind, name])).toEqual([
+      ["momentum", BOT_NAMES.momentum],
+      ["contrarian", BOT_NAMES.contrarian],
+    ]);
+    for (const row of rows) {
+      expect(row).toMatchObject({ openOrders: 0, ordersPlaced: 0, failedTicks: 0, lastActionAt: null, lastAction: null });
+      expect(row.netValue).toBeGreaterThan(row.cash);
+    }
+  });
+
+  it("counts orders, remembers the last one, and tells the screen to refresh", async () => {
+    const { bots } = await setup();
+    const changed = vi.fn();
+    (bots as unknown as { deps: { changed?: () => void } }).deps.changed = changed;
+    await bots.ensureCreated();
+    const stop = bots.start();
+    vi.advanceTimersByTime(180_000);
+    stop();
+
+    const rows = bots.snapshot();
+    expect(rows.every((row) => row.ordersPlaced > 0 && row.lastActionAt !== null)).toBe(true);
+    expect(rows[0]!.lastAction).toMatch(/^(buy|sell) \d+ (NEXO|CRVN) at \d/);
+    expect(changed).toHaveBeenCalled();
+  });
+});

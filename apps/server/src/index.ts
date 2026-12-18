@@ -164,6 +164,7 @@ async function bootstrap(): Promise<void> {
     priceOf,
     writes,
     requests: new RequestMemory(),
+    changed: () => organizer.markDirty(),
   });
   bots.restore((await feedRepo.findLatest("bots_switch"))?.on !== false);
 
@@ -184,6 +185,7 @@ async function bootstrap(): Promise<void> {
     onBreak: () => groups.onBreak,
     marginOn: () => bank.marginOn,
     botsOn: () => bots.on,
+    bots: () => bots.snapshot(),
     round: () => round.state(),
     halts: () => halts.snapshot(),
     roster: () => groups.roster(),

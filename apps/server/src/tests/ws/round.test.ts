@@ -87,6 +87,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       onBreak: () => groups.onBreak,
       marginOn: () => bank.marginOn,
       botsOn: () => bots.at(-1) === true,
+      bots: () => [],
       round: () => round.state(),
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),

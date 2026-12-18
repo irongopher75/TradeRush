@@ -337,11 +337,32 @@ export interface TeamRow {
   captain: boolean;
 }
 
+/** One market bot as the organizer sees it: what it holds and how it has been trading. */
+export interface BotRow {
+  kind: "momentum" | "contrarian";
+  name: string;
+  cash: number;
+  /** Cash plus holdings at the last prices. */
+  netValue: number;
+  holdings: Record<string, number>;
+  openOrders: number;
+  /** Orders accepted since the server started. */
+  ordersPlaced: number;
+  /** Ticks that failed with an unexpected error since the server started. */
+  failedTicks: number;
+  /** When it last placed an order, or null. */
+  lastActionAt: number | null;
+  /** The last order, for example "buy 5 ACME at 120". */
+  lastAction: string | null;
+}
+
 export interface OrganizerState {
   tradingOpen: boolean;
   onBreak: boolean;
   marginOn: boolean;
   botsOn: boolean;
+  /** Empty until the market opens and the bots are created. */
+  bots: BotRow[];
   halts: HaltsSnapshot;
   /** Highest net value first. */
   teams: TeamRow[];

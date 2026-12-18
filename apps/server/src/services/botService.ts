@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { STARTER_SHARES, STARTING_CASH, type Company, type FeedItem, type OrderSide } from "@trade-rush/shared";
+import { STARTER_SHARES, STARTING_CASH, type BotRow, type Company, type FeedItem, type OrderSide } from "@trade-rush/shared";
 import { BOT_IDS, BOT_NAMES, BOT_SIGNAL_WINDOW_MS, BOT_TEAMS_PER_START, BOT_TICK_MS } from "../config/constants.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
@@ -42,6 +42,11 @@ export class BotService {
   private samples = new Map<string, { at: number; price: number }[]>();
   /** The Momentum bot's last order side by stock, so its probes alternate. */
   private lastProbe: Record<string, OrderSide> = {};
+  /** By kind, since the server started: what the organizer's bot view shows. */
+  private stats: Record<BotKind, { placed: number; failedTicks: number; lastAt: number | null; last: string | null }> = {
+    momentum: { placed: 0, failedTicks: 0, lastAt: null, last: null },
+    contrarian: { placed: 0, failedTicks: 0, lastAt: null, last: null },
+  };
 
   constructor(
     private deps: {
@@ -55,6 +60,8 @@ export class BotService {
       ids?: Record<BotKind, string>;
       random?: () => number;
       now?: () => number;
+      /** Called after a bot placed orders, so a screen that shows the bots can refresh. */
+      changed?: () => void;
     },
   ) {
     this.ids = deps.ids ?? BOT_IDS;
@@ -174,6 +181,7 @@ export class BotService {
         );
         if (action) this.act(kind, action, resting);
       } catch (error) {
+        this.stats[kind].failedTicks += 1;
         console.error(`The ${kind} bot's tick failed:`, error);
       }
     }
@@ -199,6 +207,30 @@ export class BotService {
       const item = { id: randomUUID(), type: "bots_switch" as const, postedAt: this.now(), details: { on } };
       this.deps.writes.push({ feed: { item, credits: [], answer: { requestId } } });
       return { done: `The market bots are ${on ? "on" : "off"}.` };
+    });
+  }
+
+  /** The bots as the organizer's view shows them; empty until both are held. */
+  snapshot(): BotRow[] {
+    if (this.capital.momentum === undefined) return [];
+    const resting = this.deps.orders.resting();
+    return KINDS.map((kind) => {
+      const id = this.ids[kind];
+      const { cash, holdings } = this.deps.entities.get(id);
+      const stats = this.stats[kind];
+      const held = Object.entries(holdings).reduce((sum, [stockId, quantity]) => sum + quantity * this.deps.priceOf(stockId), 0);
+      return {
+        kind,
+        name: BOT_NAMES[kind],
+        cash,
+        netValue: roundMoney(cash + held),
+        holdings,
+        openOrders: resting.filter((order) => order.entityId === id).length,
+        ordersPlaced: stats.placed,
+        failedTicks: stats.failedTicks,
+        lastActionAt: stats.lastAt,
+        lastAction: stats.last,
+      };
     });
   }
 
@@ -230,6 +262,14 @@ export class BotService {
           createdAt: this.now(),
         });
         if (kind === "momentum") this.lastProbe[action.stockId] = side;
+        const symbol = this.deps.companies.find((company) => company.id === action.stockId)?.symbol ?? "?";
+        this.stats[kind] = {
+          ...this.stats[kind],
+          placed: this.stats[kind].placed + 1,
+          lastAt: this.now(),
+          last: `${side} ${action.quantity} ${symbol} at ${price}`,
+        };
+        this.deps.changed?.();
       } catch (error) {
         // A halt or the market closing between the check and the order: the next tick decides again.
         if (!(error instanceof OrderRejected)) throw error;
