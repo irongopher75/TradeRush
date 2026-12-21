@@ -22,6 +22,7 @@ import type { RoundService } from "../../services/roundService.js";
 import type { SuspensionService } from "../../services/suspensionService.js";
 import { entityRoom } from "../rooms.js";
 import type { MarketServer, MarketSocket } from "../types.js";
+import { RequestMemory } from "../../services/requestMemory.js";
 
 const POST_FAILED = "The post could not be sent. Try again.";
 // Never "try again": the tool makes a new request id each run, so a blind rerun could pay twice.
@@ -30,6 +31,14 @@ const CHANGE_FAILED = "The change could not be confirmed. Check the market befor
 const INTEREST_FAILED = "The interest could not be confirmed. Check debts before trying again.";
 const ROUND_FAILED = "The round change could not be confirmed. Check the console before trying again.";
 const OPEN_FAILED = "The opening could not be confirmed. Check the market before trying again.";
+
+/** Answered hard stops, one memory per server, so a retry on a new connection is recognised. */
+const hardStops = new WeakMap<object, RequestMemory>();
+function hardStopsOf(server: object): RequestMemory {
+  const memory = hardStops.get(server) ?? new RequestMemory();
+  hardStops.set(server, memory);
+  return memory;
+}
 
 /** Handlers for an organizer's socket. Each checks the role itself, whoever registered it. */
 export function registerAdminHandlers(
@@ -170,16 +179,20 @@ export function registerAdminHandlers(
   socket.on("admin:hardStop", (payload, ack) =>
     handle(ack, CHANGE_FAILED, () => {
       if (!isRecord(payload) || payload.word !== HARD_STOP_WORD) throw new FeedRejected(`Type ${HARD_STOP_WORD} to confirm.`);
-      const halted = deps.halts.halt({ requestId: payload.requestId, action: "halt" });
-      // A clock that is already paused or not started refuses; a repeat of this request gets the first answer.
-      let paused = false;
-      try {
-        round?.pause({ requestId: payload.requestId });
-        paused = round !== undefined;
-      } catch (error) {
-        if (!(error instanceof FeedRejected)) throw error;
-      }
-      return { ok: true, done: `${halted.done}${paused ? " The round clock is paused." : ""} Resume trading and the round separately.` };
+      // Remembered as a whole: a late retry must not pause a clock that was started or resumed since.
+      const { done } = hardStopsOf(io).once("hardStop", payload, (requestId) => {
+        const halted = deps.halts.halt({ requestId, action: "halt" });
+        // A clock that is already paused or not started refuses.
+        let paused = false;
+        try {
+          round?.pause({ requestId });
+          paused = round !== undefined;
+        } catch (error) {
+          if (!(error instanceof FeedRejected)) throw error;
+        }
+        return { done: `${halted.done}${paused ? " The round clock is paused." : ""} Resume trading and the round separately.` };
+      });
+      return { ok: true, done };
     }),
   );
   socket.on("admin:interest", (payload, ack) =>

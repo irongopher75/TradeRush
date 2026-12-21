@@ -115,7 +115,8 @@ team is disconnected and its login and orders are refused until it is reinstated
 round card gains an "Event controls" block with **End session** (`END`) and **Hard stop** (`STOP`: pause
 the clock and halt every company). A **Bots** page shows the two market bots' cash, holdings, open
 orders, orders placed, failed ticks and last order. Suspensions are saved as event-log rows, so there is
-no migration.
+no migration. A suspended team cannot join a group. End session is not offered during an intermission, and a repeated
+Hard stop request never pauses a clock resumed since.
 
 The Market card has a registration switch: while the market is closed the organizer can pause and resume
 registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "Registration is paused.

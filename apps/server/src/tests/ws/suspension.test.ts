@@ -7,6 +7,7 @@ import { SUSPEND_WORD, SUSPENDED_MESSAGE } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
+import type { GroupService } from "../../services/groupService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
 import { SuspensionService } from "../../services/suspensionService.js";
 import { createSocketServer } from "../../ws/index.js";
@@ -23,6 +24,7 @@ describe("suspending a team over the socket", { timeout: NETWORK_TIMEOUT_MS }, (
   let io: MarketServer | undefined;
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
   let suspensions: SuspensionService;
+  let groups: GroupService;
   let port: number;
   const sockets: ClientSocket[] = [];
 
@@ -31,7 +33,7 @@ describe("suspending a team over the socket", { timeout: NETWORK_TIMEOUT_MS }, (
       { name: "alice", cash: 100_000, shares: 0 },
       { name: "bob", cash: 100_000, shares: 0 },
     ]);
-    const groups = groupsFor(market);
+    groups = groupsFor(market, undefined, (id) => suspensions.isSuspended(id));
     groups.loadTeams([
       { entityId: market.ids.alice!, name: "Alice", teamCode: "alice" },
       { entityId: market.ids.bob!, name: "Bob", teamCode: "bob" },
@@ -140,6 +142,22 @@ describe("suspending a team over the socket", { timeout: NETWORK_TIMEOUT_MS }, (
       error: "There is no team called “Nobody”.",
     });
     expect(await send(org, "admin:suspend", { requestId: randomUUID(), teamName: "Bob", word: "no" })).toMatchObject({ ok: false });
+  });
+
+  it("keeps a suspended team out of a merge, whether it is invited or had already invited", async () => {
+    // Alice is still suspended from the first test.
+    groups.applyBreak(true);
+    const { alice, bob } = market!.ids as Record<"alice" | "bob", string>;
+    const refused = "Alice is suspended and cannot join a group.";
+    await expect(groups.invite(bob, "Alice")).rejects.toThrow(refused);
+
+    suspensions.reinstate({ requestId: randomUUID(), teamName: "Alice" });
+    await groups.invite(alice, "Bob");
+    const invite = groups.state(bob).invites[0]!;
+    suspensions.suspend({ requestId: randomUUID(), teamName: "Alice", word: SUSPEND_WORD });
+    expect(() => groups.respond(bob, invite.id, true)).toThrow(refused);
+    expect(groups.ledgerOf(bob)).toBe(bob);
+    groups.applyBreak(false);
   });
 
   it("reinstating lets the team connect again", async () => {

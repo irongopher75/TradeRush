@@ -230,7 +230,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
               ? action("Pause round", { kind: "pause" })
               : action("Resume round", { kind: "resume" })}
             {action("Skip step", { kind: "skip" })}
-            {action("End session", { kind: "endSession" })}
+            {/* An intermission already follows its session. */}
+            {round.step?.kind !== "intermission" && action("End session", { kind: "endSession" })}
             {action("Close market", { kind: "close" })}
           </div>
           <form

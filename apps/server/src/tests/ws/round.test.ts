@@ -331,10 +331,14 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
   it("hard stop on a stopped clock still halts, and says nothing about the clock", async () => {
     const admin = await connect(adminToken());
     await send(admin.socket, "round:pause");
-    const answer = await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD });
+    const requestId = randomUUID();
+    const answer = await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId);
     expect(answer).toEqual({ ok: true, done: "Halted all companies until resumed. Resume trading and the round separately." });
     expect(round.state().phase).toBe("paused");
     await send(admin.socket, "round:resume");
+    // A late retry of that request must not pause the clock started since.
+    expect(await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId)).toEqual(answer);
+    expect(round.state().phase).toBe("running");
   });
 
   it("rings the closing bell, after which the break cannot be ended, end to end", async () => {

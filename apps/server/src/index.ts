@@ -145,6 +145,7 @@ async function bootstrap(): Promise<void> {
     findTeam: groupRepo.findTeam,
     isClosed: () => round.state().phase === "ended",
     gates,
+    isSuspended: (id) => suspensions.isSuspended(id),
   });
   groups.restoreBreak(await feedRepo.findLatest("break"));
   groups.loadTeams(await groupRepo.findTeams());

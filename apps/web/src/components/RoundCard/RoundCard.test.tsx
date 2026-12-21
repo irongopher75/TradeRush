@@ -296,6 +296,12 @@ describe("RoundCard", () => {
     absent("End session");
   });
 
+  it("leaves out End session during an intermission, whose session is already over", () => {
+    setup({ round: { ...paused, step: { ...paused.step!, kind: "intermission" } } });
+    expect(button("Hard stop")).toBeInTheDocument();
+    absent("End session");
+  });
+
   it("holds the new controls while offline", () => {
     setup({ connected: false });
     expect(held(button("Hard stop"))).toBe(true);

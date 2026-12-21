@@ -254,7 +254,7 @@ console is one page for one operator:
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
   company's symbol typed, as `dividend:pay` does in the terminal.
-- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state. **Suspend** (type `SUSPEND`) cancels a team's open orders, closes its connection and blocks its login and orders, until **Reinstate**. Holdings and history stay. A team in a group must be split first; the bots cannot be suspended.
+- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state. **Suspend** (type `SUSPEND`) cancels a team's open orders, closes its connection and blocks its login and orders, until **Reinstate**. Holdings and history stay. A team in a group must be split first, a suspended team cannot join one, and the bots cannot be suspended.
 - **Bots page:** the **Bots** button next to the page title opens a read-only view of the two market bots: on or off, net value, cash, shares, open orders, orders placed, failed ticks and the last order. It uses the same organizer login.
 - **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
 

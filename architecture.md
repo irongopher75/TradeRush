@@ -171,7 +171,7 @@ name on `/api/auth/login`, per address on `/api/auth/organizer`, 5 a minute, the
 **Suspension.** `services/suspensionService.ts` holds the set of teams the organizer has suspended. Suspending
 needs the typed word and a team on its own ledger (a group is split first); it cancels the team's open orders,
 sends `account:suspended` and closes its connection. A suspended team is refused at login (403), at socket
-connect (`suspended`) and on order, cancel and loan events. Each change is one `suspend` or `reinstate`
+connect (`suspended`) and on order, cancel and loan events, and `GroupService` refuses a merge with it. Each change is one `suspend` or `reinstate`
 EventLog row (no schema change), replayed oldest first at boot. Holdings, cash and history are untouched.
 
 **Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
