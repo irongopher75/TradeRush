@@ -26,7 +26,7 @@ feature count.
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
-| 12 | Organizer controls and bot monitor | In progress on `phase-12-organizer-controls-and-bot-monitor`: suspend and reinstate, End session, Hard stop and the Bots page built; audit not started |
+| 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
@@ -227,7 +227,7 @@ are not covered by that audit and still need the owner.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
-### Phase 12: organizer controls and bot monitor (in progress)
+### Phase 12: organizer controls and bot monitor (merged)
 
 - Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;
   login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`) in

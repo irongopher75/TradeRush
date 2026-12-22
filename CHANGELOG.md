@@ -108,7 +108,7 @@ login and merges it with the socket's latest 300, so the chart keeps its history
 (`LOAD_TEST=1`, `src/tests/load`) drives 50 teams against the real database. README has a kill switch
 runbook.
 
-## Phase 12 — Organizer controls and bot monitor (in progress)
+## Phase 12 — Organizer controls and bot monitor
 
 The organizer console can suspend and reinstate a team (typed `SUSPEND`): open orders are cancelled, the
 team is disconnected and its login and orders are refused until it is reinstated; holdings stay. The
