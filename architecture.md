@@ -100,7 +100,7 @@ Bots and margin-call sales use this same path.
 | `botService` | The momentum and contrarian bots; `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
-| `organizerStateService` | The organizer console's snapshot, at most once a second |
+| `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
 | `roundService` | The event clock: steps, breaks, unlocks, organizer controls |
 | `roundLedger` | Saves and reads the round's state |

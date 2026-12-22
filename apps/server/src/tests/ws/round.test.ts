@@ -93,6 +93,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       botsOn: () => bots.at(-1) === true,
       bots: () => [],
       registrationOpen: () => true,
+      unsaved: () => 0,
       round: () => round.state(),
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),

@@ -80,6 +80,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
       botsOn: () => false,
       bots: () => [],
       registrationOpen: () => true,
+      unsaved: () => 0,
       round: () => ROUND,
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),

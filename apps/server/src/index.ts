@@ -204,6 +204,7 @@ async function bootstrap(): Promise<void> {
     botsOn: () => bots.on,
     bots: () => bots.snapshot(),
     registrationOpen: () => registration.isOpen,
+    unsaved: () => writes.size,
     round: () => round.state(),
     halts: () => halts.snapshot(),
     roster: () => groups.roster(),

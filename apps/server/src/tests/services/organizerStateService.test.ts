@@ -5,7 +5,7 @@ import { OrganizerStateService } from "../../services/organizerStateService.js";
 const ROUND: RoundState = { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false };
 const ledger = (id: string, cash: number) => ({ id, cash, debt: 0, holdings: {}, averageCost: {} });
 
-function setup() {
+function setup(unsaved: () => number = () => 0) {
   vi.useFakeTimers({ now: 1_700_000_000_000 });
   const pushed: OrganizerState[] = [];
   const ledgers = new Map([ledger("a", 500), ledger("b", 0), ledger("c", 0), ledger("g1", 900), ledger("bot", 5_000)].map((e) => [e.id, e]));
@@ -16,6 +16,7 @@ function setup() {
     botsOn: () => false,
     bots: () => [],
     registrationOpen: () => true,
+    unsaved,
     round: () => ROUND,
     halts: () => ({ halts: [], serverNow: Date.now() }),
     roster: () => ({
@@ -53,6 +54,19 @@ describe("OrganizerStateService", () => {
       ["Cat", false],
       ["Ant", true],
     ]);
+  });
+
+  it("keeps pushing while writes are unsaved, until a push shows none", () => {
+    let waiting = 3;
+    const { service, pushed } = setup(() => waiting);
+    service.markDirty();
+    vi.advanceTimersByTime(1);
+    waiting = 1;
+    vi.advanceTimersByTime(ORGANIZER_STATE_MS);
+    waiting = 0;
+    vi.advanceTimersByTime(ORGANIZER_STATE_MS);
+    vi.advanceTimersByTime(10 * ORGANIZER_STATE_MS);
+    expect(pushed.map((state) => state.unsaved)).toEqual([3, 1, 0]);
   });
 
   it("pushes nothing while nothing is dirty", () => {

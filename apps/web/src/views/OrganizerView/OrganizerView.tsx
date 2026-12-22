@@ -21,6 +21,10 @@ const CONNECTION = {
   offline: { text: "Reconnecting", warn: true },
 } as const;
 
+/** Changes the server holds but has not saved: a crash now would lose them. */
+const unsavedText = (count: number) =>
+  count === 0 ? "All saved" : `${count} ${count === 1 ? "change" : "changes"} waiting to save`;
+
 /** The organizer's one page: the market and the feed on top, the teams and the bank below. */
 export function OrganizerView() {
   const session = useStore(sessionStore, (stored) => stored);
@@ -62,6 +66,7 @@ export function OrganizerView() {
           {state ? (
             <>
               <span data-figure>{state.tradingOpen ? "Market open" : "Market not open"}</span>
+              <span data-figure>{unsavedText(state.unsaved)}</span>
               {halted > 0 && <Badge tone="warn">{`${halted} halted`}</Badge>}
               {!connected && <Badge tone="warn">Not live</Badge>}
             </>

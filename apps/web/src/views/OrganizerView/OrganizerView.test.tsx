@@ -19,6 +19,7 @@ const state: OrganizerState = {
   botsOn: true,
   bots: [],
   registrationOpen: true,
+  unsaved: 0,
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
@@ -53,6 +54,15 @@ describe("OrganizerView", () => {
     expect(slot).not.toBeNull();
     expect(slot).toHaveTextContent("Bulls");
     expect(apiClient.companies).toHaveBeenCalledWith("t1");
+  });
+
+  it.each([
+    [0, "All saved"],
+    [1, "1 change waiting to save"],
+    [342, "342 changes waiting to save"],
+  ])("says how many changes are not yet saved: %i", (unsaved, text) => {
+    show({ state: { ...state, unsaved } });
+    expect(screen.getByText(text)).toBeInTheDocument();
   });
 
   it("switches to the bots page and back, keeping the connection and banner", async () => {
