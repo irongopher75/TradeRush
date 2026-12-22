@@ -42,7 +42,8 @@ export async function createMarket(
     },
   });
   const entities = new EntityService();
-  const writes = new WriteQueue(write);
+  // Real saving batches as the server does, so these tests and the load test cover it.
+  const writes = new WriteQueue(write, write === saveWrite.save ? saveWrite.batch : undefined);
   const orders = new OrderService(entities, isTradingOpen, writes, rules);
   await orders.rehydrate(stock.id);
   const ids: Record<string, string> = {};
