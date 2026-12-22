@@ -5,6 +5,7 @@ import {
   floatCapMessage,
   selfCrossMessage,
   shortLimitMessage,
+  shortLockedSellMessage,
   type BookSnapshot,
   type GroupState,
   type Order,
@@ -90,7 +91,8 @@ export function shortSale(
  * The shortfall of an order, if it has one. The server counts cash and shares already promised to
  * open orders as spent, and so does this. A sell past the free holding is a short sale while
  * margin trading is on, judged at `price`, the last price (null while it loads). While the round keeps
- * short selling locked, `shortLocked` is the server's refusal, given whatever the margin switch says.
+ * short selling locked (`shortLocked` set), the server's refusal of the sell is given, whatever the
+ * margin switch says; it already names the free shares, so no figure goes beside it.
  */
 export function shortfall(
   order: SubmitOrderPayload,
@@ -106,7 +108,7 @@ export function shortfall(
       free > 0
         ? `You can sell up to ${countShares(free)}.`
         : "You have no shares of this company free to sell.";
-    if (shortLocked) return { message: shortLocked, figures: held };
+    if (shortLocked) return { message: shortLockedSellMessage(free) };
     if (portfolio.risk.marginOn) {
       if (price === null) return { message: "Loading the price." };
       const { allowanceLeft } = shortSale(order, portfolio, price)!;

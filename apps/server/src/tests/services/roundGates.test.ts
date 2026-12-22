@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BREAK_MESSAGE, lockedMessage, type Company, type FeatureKey } from "@trade-rush/shared";
+import { BREAK_MESSAGE, lockedMessage, shortLockedSellMessage, type Company, type FeatureKey } from "@trade-rush/shared";
 import { BORROW_CLOSED, BOT_TICK_MS } from "../../config/constants.js";
 import type { Write } from "../../db/repositories/saveWrite.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
@@ -144,8 +144,14 @@ describe("BankService gate", () => {
 describe("short sale gate", () => {
   it("gives the locked message for a sale past the free holding, not the generic refusal", async () => {
     const { orders } = await setup(["shorting"]);
-    expect(() => orders.place(order("alpha", "sell", 100, 11))).toThrow(new OrderRejected(lockedMessage("shorting", 3)));
-    expect(() => orders.place(order("bravo", "sell", 100, 1))).toThrow(new OrderRejected(lockedMessage("shorting", 3)));
+    expect(() => orders.place(order("alpha", "sell", 100, 11))).toThrow(new OrderRejected(shortLockedSellMessage(10)));
+    expect(() => orders.place(order("bravo", "sell", 100, 1))).toThrow(new OrderRejected(shortLockedSellMessage(0)));
+  });
+
+  it("does not count shares in the team's own open sell orders as free", async () => {
+    const { orders } = await setup(["shorting"]);
+    orders.place(order("alpha", "sell", 100, 4));
+    expect(() => orders.place(order("alpha", "sell", 100, 7))).toThrow(new OrderRejected(shortLockedSellMessage(6)));
   });
 
   it("leaves a team selling shares it owns unaffected", async () => {

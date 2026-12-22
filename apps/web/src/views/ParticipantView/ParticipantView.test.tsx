@@ -769,7 +769,7 @@ describe("ParticipantView round", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sell" }));
     await userEvent.type(screen.getByLabelText("Shares"), "21");
     await userEvent.type(screen.getByLabelText("Price per share (₹)"), "200");
-    expect(screen.getByRole("alert")).toHaveTextContent("Short selling is not available until Session 3.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Selling more would be short selling, which opens in Session 3.");
   });
 
   it("after the closing bell, says the market has closed and stops inviting merges", () => {

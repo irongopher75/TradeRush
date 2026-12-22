@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterAll, describe, expect, it, vi } from "vitest";
-import { lockedMessage } from "@trade-rush/shared";
+import { lockedMessage, shortLockedSellMessage } from "@trade-rush/shared";
 import type {
   BookSnapshot,
   Company,
@@ -480,7 +480,7 @@ describe("ConfirmOrder in a group and under the float cap", () => {
 
 
   it("shows a short sale refused as locked exactly as the server sent it", async () => {
-    const locked = lockedMessage("shorting", 3);
+    const locked = shortLockedSellMessage(5);
     setup({
       draft: { ...limitSell, quantity: 8 },
       portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
@@ -497,7 +497,8 @@ describe("ConfirmOrder in a group and under the float cap", () => {
       portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
       shortLocked: locked,
     });
-    expect(screen.getByRole("alert")).toHaveTextContent(locked);
+    expect(screen.getByRole("alert")).toHaveTextContent(shortLockedSellMessage(5));
+    expect(screen.queryByText("You can sell up to 5 shares.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sell 8 shares" })).toBeDisabled();
     expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
   });
