@@ -60,6 +60,11 @@ write is queued.
 is retried with backoff until it succeeds; it is never skipped or overtaken. A normal stop drains the
 queue (up to 20 seconds). A crash loses the writes still waiting.
 
+Orders and cancels waiting together are saved as one statement, at most 50 at a time, so a backlog
+costs one database round trip per batch instead of one per order. A batch is saved whole or not at
+all, and a retry repeats exactly the same batch. Feed items, ledger events and group changes are saved
+one at a time, and no batch crosses one.
+
 ### One server only
 
 At start the server takes a Postgres advisory lock (`db/serverLock.ts`) and waits while another

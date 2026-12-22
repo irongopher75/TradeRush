@@ -25,7 +25,8 @@ function reasonOf(error: unknown): string {
 
 /**
  * Saves writes with one writer, strictly first in first out, since each may depend on the ones
- * before it. A failed write is tried again, with backoff, until it is saved: never skipped, never
+ * before it. Given a `batch`, writes that may join one are saved together with those waiting right
+ * behind them, in one call that must save all or none; a retry passes exactly the same ones. A failed write is tried again, with backoff, until it is saved: never skipped, never
  * overtaken. Writes keep being accepted meanwhile.
  *
  * An abandoned attempt may still commit later. That is safe: an order's write does nothing if the
@@ -36,6 +37,13 @@ function reasonOf(error: unknown): string {
  * Each write may name keys (an entity and a stock, say). The queue counts each key's unsaved writes,
  * estimates how long until they are saved, and calls `onSaved` when a key has none left.
  */
+/** `write` saves several writes that all `joins`, in order and atomically, at most `size` of them. */
+export interface Batch<T> {
+  size: number;
+  joins: (entry: T) => boolean;
+  write: (entries: T[]) => Promise<void>;
+}
+
 export class WriteQueue<T> {
   private waiting: { entry: T; keys: string[] }[] = [];
   private writing = false;
@@ -48,9 +56,12 @@ export class WriteQueue<T> {
   private estimateMs = FIRST_ESTIMATE_MS;
   onSaved: (key: string) => void = () => undefined;
 
-  constructor(private write: (entry: T) => Promise<void>) {}
+  constructor(
+    private write: (entry: T) => Promise<void>,
+    private batch?: Batch<T>,
+  ) {}
 
-  /** Writes not yet saved, including the one being written. */
+  /** Writes not yet saved, including those being written. */
   get size(): number {
     return this.waiting.length;
   }
@@ -88,9 +99,12 @@ export class WriteQueue<T> {
     this.writing = true;
     while (this.waiting.length > 0) {
       const started = Date.now();
+      // Chosen once: a retry must save the same writes, however many have arrived since.
+      const entries = this.next();
+      const save = () => (entries.length > 1 ? this.batch!.write(entries) : this.write(entries[0]!));
       for (let wait = RETRY_FIRST_MS; ; wait = Math.min(wait * 2, RETRY_CAP_MS)) {
         try {
-          await this.attempt(this.waiting[0]!.entry);
+          await this.attempt(save);
           break;
         } catch (error) {
           // The message only: a write's contents stay out of the log.
@@ -100,27 +114,45 @@ export class WriteQueue<T> {
           await sleep(wait);
         }
       }
-      this.estimateMs += (Date.now() - started - this.estimateMs) * ESTIMATE_WEIGHT;
-      this.saved += 1;
-      for (const key of this.waiting.shift()!.keys) {
-        const pending = this.keys.get(key)!;
-        if (--pending.count > 0) continue;
-        this.keys.delete(key);
-        // A listener's failure must never stop the saving.
-        try {
-          this.onSaved(key);
-        } catch (error) {
-          console.error(`Announcing a save failed: ${reasonOf(error)}`);
-        }
-      }
+      this.estimateMs += ((Date.now() - started) / entries.length - this.estimateMs) * ESTIMATE_WEIGHT;
+      for (let done = 0; done < entries.length; done += 1) this.finish();
     }
     // Set in the same step that found the queue empty, so a push never finds it falsely busy.
     this.writing = false;
     this.idle.splice(0).forEach((resolve) => resolve());
   }
 
+  /** The first waiting write, with those right behind it that can be saved with it. */
+  private next(): T[] {
+    const entries = [this.waiting[0]!.entry];
+    const batch = this.batch;
+    if (!batch?.joins(entries[0]!)) return entries;
+    while (entries.length < batch.size) {
+      const following = this.waiting[entries.length];
+      if (!following || !batch.joins(following.entry)) break;
+      entries.push(following.entry);
+    }
+    return entries;
+  }
+
+  /** Counts the first waiting write as saved. */
+  private finish(): void {
+    this.saved += 1;
+    for (const key of this.waiting.shift()!.keys) {
+      const pending = this.keys.get(key)!;
+      if (--pending.count > 0) continue;
+      this.keys.delete(key);
+      // A listener's failure must never stop the saving.
+      try {
+        this.onSaved(key);
+      } catch (error) {
+        console.error(`Announcing a save failed: ${reasonOf(error)}`);
+      }
+    }
+  }
+
   /** One try at a write, given up after ATTEMPT_TIMEOUT_MS. */
-  private async attempt(entry: T): Promise<void> {
+  private async attempt(save: () => Promise<void>): Promise<void> {
     const slow = setTimeout(
       () => console.warn(`A write has had no answer for ${SLOW_WRITE_MS}ms, with ${this.size} writes waiting.`),
       SLOW_WRITE_MS,
@@ -130,7 +162,7 @@ export class WriteQueue<T> {
       abandon = setTimeout(() => reject(new Error(`No answer within ${ATTEMPT_TIMEOUT_MS}ms`)), ATTEMPT_TIMEOUT_MS);
     });
     try {
-      await Promise.race([this.write(entry), expiry]);
+      await Promise.race([save(), expiry]);
     } finally {
       clearTimeout(slow);
       clearTimeout(abandon);

@@ -122,3 +122,8 @@ The Market card has a registration switch: while the market is closed the organi
 registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "Registration is paused.
 Ask an organizer." and the registration screen shows it. The switch is saved as a `registration_switch`
 row and restored at boot; once the market is opened registration stays closed for good.
+
+## Batched order saves
+
+Orders and cancels waiting to be saved are now written together, up to 50 in one statement, to stop
+the unsaved backlog seen in the load test. The load test has not been re-run since.

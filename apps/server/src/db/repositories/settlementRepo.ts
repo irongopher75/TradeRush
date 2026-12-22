@@ -21,38 +21,82 @@ export type Write = { placed: OrderWrite } | { cancelled: Order };
 export const save = (write: Write): Promise<void> =>
   "placed" in write ? saveOrder(write.placed) : saveCancel(write.cancelled);
 
+/** Some writes' changes as rows: each row once, in its state after the last of them. */
+export function mergeWrites(writes: Write[]) {
+  const orders = new Map<string, Order>();
+  /** Orders saved by an earlier statement. */
+  const updates = new Map<string, Order>();
+  const trades: (Trade & { buyerEntityId: string; sellerEntityId: string; n: number })[] = [];
+  const entities = new Map<string, { id: string; cash: number; debt: number }>();
+  const positions = new Map<string, { id: string; stockId: string; quantity: number; averageCost: number }>();
+  // A row inserted by a statement cannot also be updated by it, so a new order takes its later state.
+  const change = (order: Order) => {
+    const added = orders.get(order.id);
+    if (added) orders.set(order.id, { ...added, filledQuantity: order.filledQuantity, status: order.status });
+    else updates.set(order.id, order);
+  };
+  for (const write of writes) {
+    if ("cancelled" in write) {
+      change(write.cancelled);
+      continue;
+    }
+    const { order, fills, counterparts, entities: touched } = write.placed;
+    orders.set(order.id, order);
+    for (const { trade, buyerEntityId, sellerEntityId } of fills) {
+      trades.push({ ...trade, buyerEntityId, sellerEntityId, n: trades.length });
+    }
+    counterparts.forEach(change);
+    for (const { id, cash, debt, holdings, averageCost } of touched) {
+      const { stockId } = order;
+      entities.set(id, { id, cash, debt });
+      positions.set(`${id} ${stockId}`, {
+        id, stockId, quantity: holdings[stockId] ?? 0, averageCost: averageCost[stockId] ?? 0,
+      });
+    }
+  }
+  return {
+    orders: [...orders.values()],
+    updates: [...updates.values()],
+    trades,
+    entities: [...entities.values()],
+    positions: [...positions.values()],
+  };
+}
+
+export const saveOrder = (placed: OrderWrite): Promise<void> => saveBatch([{ placed }]);
+
 /**
- * Saves a placed order as ONE statement, so all of it is saved or none of it: the order, its
- * trades, the counterpart orders, cash and debt, and positions in the order's stock. Each part
- * touches different rows. Missing counterpart orders or entities fail the statement, as
- * `prisma.update` would. Timestamps are UTC, as Prisma writes them. If the order is already saved
- * (an earlier attempt committed, but its reply was lost), it writes nothing and succeeds.
+ * Saves writes as ONE statement, so all of them are saved or none: orders, trades, the older orders
+ * they changed, cash and debt, and positions. Missing older orders or entities fail the statement,
+ * as `prisma.update` would. Timestamps are UTC, as Prisma writes them. If the first new order is
+ * already saved (an earlier attempt committed, but its reply was lost), it writes nothing and
+ * succeeds, so a retry must pass exactly the same writes.
  */
-export async function saveOrder({ order, fills, counterparts, entities }: OrderWrite): Promise<void> {
+export async function saveBatch(writes: Write[]): Promise<void> {
   const now = new Date().toISOString();
+  const merged = mergeWrites(writes);
   const input = JSON.stringify({
-    order: { ...order, price: order.price ?? null, createdAt: iso(order.createdAt), updatedAt: now },
-    trades: fills.map(({ trade, buyerEntityId, sellerEntityId }, n) => ({
-      ...trade, buyerEntityId, sellerEntityId, executedAt: iso(trade.executedAt), n,
+    orders: merged.orders.map((order) => ({
+      ...order, price: order.price ?? null, createdAt: iso(order.createdAt), updatedAt: now,
     })),
-    counterparts: counterparts.map(({ id, filledQuantity, status }) => ({ id, filledQuantity, status, updatedAt: now })),
-    entities: entities.map(({ id, cash, debt, holdings, averageCost }) => ({
-      id, cash, debt, quantity: holdings[order.stockId] ?? 0, averageCost: averageCost[order.stockId] ?? 0,
-    })),
+    trades: merged.trades.map((trade) => ({ ...trade, executedAt: iso(trade.executedAt) })),
+    updates: merged.updates.map(({ id, filledQuantity, status }) => ({ id, filledQuantity, status, updatedAt: now })),
+    entities: merged.entities,
+    positions: merged.positions,
   });
   // A timestamp(3) column reads an ISO string's wall time and ignores its Z, so these stay UTC.
   await prisma.$queryRaw`
     WITH input AS (
       SELECT ${input}::jsonb AS j
       -- Already saved: every part below reads from here, so then none of them writes.
-      WHERE NOT EXISTS (SELECT 1 FROM "Order" WHERE "id" = ${order.id})
+      WHERE NOT EXISTS (SELECT 1 FROM "Order" WHERE "id" = ${merged.orders[0]?.id ?? null})
     ),
-    new_order AS (
+    new_orders AS (
       INSERT INTO "Order" ("id", "entityId", "stockId", "side", "type", "price", "quantity",
         "filledQuantity", "status", "createdAt", "updatedAt")
       SELECT o."id", o."entityId", o."stockId", o."side"::"OrderSide", o."type"::"OrderType", o."price",
         o."quantity", o."filledQuantity", o."status"::"OrderStatus", o."createdAt", o."updatedAt"
-      FROM input, jsonb_to_record(j->'order') AS o("id" text, "entityId" text, "stockId" text,
+      FROM input, jsonb_to_recordset(j->'orders') AS o("id" text, "entityId" text, "stockId" text,
         "side" text, "type" text, "price" numeric(14,4), "quantity" int, "filledQuantity" int,
         "status" text, "createdAt" timestamp(3), "updatedAt" timestamp(3))
     ),
@@ -67,10 +111,10 @@ export async function saveOrder({ order, fills, counterparts, entities }: OrderW
       -- seq is drawn as rows are inserted, so this keeps it in match order.
       ORDER BY t."n"
     ),
-    filled AS (
+    updated AS (
       UPDATE "Order" AS row SET "filledQuantity" = c."filledQuantity",
         "status" = c."status"::"OrderStatus", "updatedAt" = c."updatedAt"
-      FROM input, jsonb_to_recordset(j->'counterparts') AS c("id" text, "filledQuantity" int,
+      FROM input, jsonb_to_recordset(j->'updates') AS c("id" text, "filledQuantity" int,
         "status" text, "updatedAt" timestamp(3))
       WHERE row."id" = c."id"
       RETURNING 1
@@ -81,19 +125,20 @@ export async function saveOrder({ order, fills, counterparts, entities }: OrderW
       WHERE row."id" = e."id"
       RETURNING 1
     ),
-    positions AS (
+    held AS (
       INSERT INTO "Position" ("id", "entityId", "stockId", "quantity", "averageCost")
-      SELECT gen_random_uuid()::text, e."id", j->'order'->>'stockId', e."quantity", e."averageCost"
-      FROM input, jsonb_to_recordset(j->'entities') AS e("id" text, "quantity" int, "averageCost" numeric(14,4))
+      SELECT gen_random_uuid()::text, p."id", p."stockId", p."quantity", p."averageCost"
+      FROM input, jsonb_to_recordset(j->'positions') AS p("id" text, "stockId" text, "quantity" int,
+        "averageCost" numeric(14,4))
       ON CONFLICT ("entityId", "stockId") DO UPDATE
         SET "quantity" = EXCLUDED."quantity", "averageCost" = EXCLUDED."averageCost"
     )
     -- Built from the counts, so the planner cannot raise it early: a failed cast fails the statement.
     SELECT CASE
-      WHEN (SELECT count(*) FROM filled) = jsonb_array_length(j->'counterparts')
+      WHEN (SELECT count(*) FROM updated) = jsonb_array_length(j->'updates')
         AND (SELECT count(*) FROM ledgers) = jsonb_array_length(j->'entities') THEN 1
-      ELSE ('order write matched ' || (SELECT count(*) FROM filled) || ' of '
-        || jsonb_array_length(j->'counterparts') || ' counterpart orders and '
+      ELSE ('order write matched ' || (SELECT count(*) FROM updated) || ' of '
+        || jsonb_array_length(j->'updates') || ' counterpart orders and '
         || (SELECT count(*) FROM ledgers) || ' of ' || jsonb_array_length(j->'entities') || ' entities')::int
     END AS ok
     FROM input`;
