@@ -4,6 +4,7 @@ import { ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS, type TokenClaims } from "@trade-r
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
+import type { RegistrationService } from "../services/registrationService.js";
 import type { GroupService } from "../services/groupService.js";
 import type { FeedService } from "../services/feedService.js";
 import type { HaltService } from "../services/haltService.js";
@@ -12,6 +13,7 @@ import type { MarketService } from "../services/marketService.js";
 import type { OrderService } from "../services/orderService.js";
 import type { OrganizerStateService } from "../services/organizerStateService.js";
 import type { RoundService } from "../services/roundService.js";
+import type { SuspensionService } from "../services/suspensionService.js";
 import {
   broadcastCancelled,
   broadcastExecuted,
@@ -36,8 +38,12 @@ export interface WsDeps {
   halts: HaltService;
   /** The market bots' switch (`admin:bots`); absent where a test does not use it, which then gets no answer. */
   bots?: BotService;
+  /** The pause on registration (`admin:registration`); absent where a test does not use it. */
+  registration?: RegistrationService;
   /** Market breaks and groups: which ledger each team trades on, and whether it may. */
   groups: GroupService;
+  /** Teams the organizer has suspended: they cannot connect or trade. Absent where a test does not use it. */
+  suspensions?: SuspensionService;
   /** Throws unless this server signed the token and it has not expired. */
   verifyToken: (token: string) => TokenClaims;
   /** `openRequest` answers `admin:open`; absent where a test does not use it, which then gets no answer. */
@@ -66,6 +72,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       if (socket.data.role !== "admin") {
         if (!socket.data.entityId) throw new Error("no entity");
         deps.orders.portfolio(socket.data.entityId);
+        // Told apart from "unauthorized": the web app shows why, and does not try again.
+        if (deps.suspensions?.isSuspended(socket.data.entityId)) return next(new Error("suspended"));
       }
       next();
     } catch {
@@ -152,7 +160,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.leave(stockRoom(stockId));
     });
 
-    registerOrderHandlers(socket, { orders: deps.orders, groups: deps.groups, limiter });
+    registerOrderHandlers(socket, { orders: deps.orders, groups: deps.groups, suspensions: deps.suspensions, limiter });
     registerLoanHandlers(io, socket, deps);
     registerGroupHandlers(io, socket, deps);
   });

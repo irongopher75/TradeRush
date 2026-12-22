@@ -23,6 +23,8 @@ const snapshot: OrganizerState = {
   onBreak: false,
   marginOn: true,
   botsOn: true,
+  bots: [],
+  registrationOpen: true,
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 1 },
   teams: [],

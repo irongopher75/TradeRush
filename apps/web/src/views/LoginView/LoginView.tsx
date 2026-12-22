@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   NAME_TAKEN,
   PIN_LENGTH,
+  REGISTRATION_PAUSED_MESSAGE,
   STARTING_VALUE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
@@ -11,7 +12,8 @@ import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { useNameStatus } from "../../hooks/useNameStatus";
 import { apiClient, type ApiError } from "../../lib/apiClient";
 import { formatMoney } from "../../lib/format";
-import { sessionStore } from "../../store/sessionStore";
+import { useStore } from "../../store/createStore";
+import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import styles from "./LoginView.module.css";
 import { OrganizerForm } from "./OrganizerForm";
 
@@ -59,12 +61,16 @@ export function LoginView() {
   const notice =
     errors.form ??
     (closed
-      ? "Registration is closed."
+      ? lookup.status?.registrationPaused
+        ? REGISTRATION_PAUSED_MESSAGE
+        : "Registration is closed."
       : taken && unsureName === teamName
         ? MAYBE_CREATED
         : failedCheck);
 
   // An alert that already explains the taken name replaces the hint saying the same.
+  // Why the last session ended (a suspension), until the next attempt to log in.
+  const endedBecause = useStore(logoutNotice, (stored) => stored);
   const showTaken = taken && notice !== NAME_TAKEN && notice !== MAYBE_CREATED;
 
   const edit = (set: (value: string) => void) => (value: string) => {
@@ -75,6 +81,7 @@ export function LoginView() {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (sending || lookup.checking) return;
+    logoutNotice.set(() => null);
     const found: Errors = {
       name:
         teamName.length < TEAM_NAME_MIN ? `Use at least ${TEAM_NAME_MIN} characters.` : undefined,
@@ -130,6 +137,11 @@ export function LoginView() {
               <p role="status" data-sr-only>
                 {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
               </p>
+              {endedBecause && (
+                <p className={styles.notice} role="alert">
+                  {endedBecause}
+                </p>
+              )}
               <form className={styles.form} onSubmit={submit} noValidate>
                 <TextField
                   ref={nameField}

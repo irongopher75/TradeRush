@@ -14,6 +14,8 @@ function setup() {
     onBreak: () => false,
     marginOn: () => true,
     botsOn: () => false,
+    bots: () => [],
+    registrationOpen: () => true,
     round: () => ROUND,
     halts: () => ({ halts: [], serverNow: Date.now() }),
     roster: () => ({
@@ -23,6 +25,7 @@ function setup() {
     ledger: (id) => ledgers.get(id),
     priceOf: () => 10,
     inCall: (id) => id === "g1",
+    suspended: (id) => id === "a",
     push: (state) => void pushed.push(state),
   });
   return { service, pushed };
@@ -41,6 +44,15 @@ describe("OrganizerStateService", () => {
       ["Ant", 500, false, false],
     ]);
     expect(state.groups).toEqual([{ captain: "Bee", members: ["Bee", "Cat"] }]);
+  });
+
+  it("marks a suspended team in its row", () => {
+    const { service } = setup();
+    expect(service.snapshot().teams.map((team) => [team.name, team.suspended])).toEqual([
+      ["Bee", false],
+      ["Cat", false],
+      ["Ant", true],
+    ]);
   });
 
   it("pushes nothing while nothing is dirty", () => {

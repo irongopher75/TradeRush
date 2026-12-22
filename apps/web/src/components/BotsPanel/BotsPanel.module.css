@@ -1,0 +1,25 @@
+/* The table itself comes from styles/ledger.module.css. */
+.body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.stale {
+  margin: 0;
+  color: var(--warn);
+  font-size: var(--size-caption);
+}
+
+.bot,
+.last {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.when,
+.none {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}

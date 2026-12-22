@@ -255,6 +255,59 @@ describe("RoundCard", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Refused. The round is already paused.");
   });
 
+  it("ends the session only once END is typed, and shows the event controls block", async () => {
+    const { send } = setup();
+
+    expect(screen.getByRole("group", { name: "Event controls" })).toBeInTheDocument();
+    await userEvent.click(button("End session"));
+    expect(screen.getByText(/the blocks and breaks left in it will not run/)).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Type END to confirm"), "END");
+    await userEvent.click(button("End session"));
+
+    expect(send).toHaveBeenCalledWith("round:endSession", { word: "END" });
+  });
+
+  it("offers the hard stop apart from the clock controls, and sends it only once STOP is typed", async () => {
+    const { send } = setup();
+
+    const stop = button("Hard stop");
+    expect(screen.getByText("Halts every company and pauses the clock at once.")).toBeInTheDocument();
+    await userEvent.click(stop);
+    expect(screen.getByText(/Halt every company until resumed, and pause the round clock/)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Type STOP to confirm"), "STO");
+    await userEvent.click(button("Hard stop"));
+    expect(send).not.toHaveBeenCalled();
+    await userEvent.type(screen.getByLabelText("Type STOP to confirm"), "P");
+    await userEvent.click(button("Hard stop"));
+
+    expect(send).toHaveBeenCalledWith("admin:hardStop", { word: "STOP" });
+  });
+
+  it("offers the hard stop before the round starts and while paused, but not End session before the start, and neither once ended", () => {
+    const view = setup({ round: waiting });
+    expect(button("Hard stop")).toBeInTheDocument();
+    absent("End session");
+    view.rerender({ round: paused });
+    expect(button("Hard stop")).toBeInTheDocument();
+    expect(button("End session")).toBeInTheDocument();
+    view.rerender({ round: ended });
+    absent("Hard stop");
+    absent("End session");
+  });
+
+  it("leaves out End session during an intermission, whose session is already over", () => {
+    setup({ round: { ...paused, step: { ...paused.step!, kind: "intermission" } } });
+    expect(button("Hard stop")).toBeInTheDocument();
+    absent("End session");
+  });
+
+  it("holds the new controls while offline", () => {
+    setup({ connected: false });
+    expect(held(button("Hard stop"))).toBe(true);
+    expect(held(button("End session"))).toBe(true);
+  });
+
   it("keeps the focus on the card when the control holding it leaves", async () => {
     setup();
 

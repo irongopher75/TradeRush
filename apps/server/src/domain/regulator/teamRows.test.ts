@@ -40,7 +40,7 @@ describe("teamRows", () => {
 
   it("has no ratio when nothing is borrowed, and a team alone has no group", () => {
     const [row] = teamRows([{ id: "a", name: "Ant" }], () => ledger("a", 500), priceOf, [], () => false);
-    expect(row).toEqual({ entityId: "a", name: "Ant", netValue: 500, cash: 500, debt: 0, ratio: null, inCall: false, group: null, captain: false });
+    expect(row).toEqual({ entityId: "a", name: "Ant", netValue: 500, cash: 500, debt: 0, ratio: null, inCall: false, group: null, captain: false, suspended: false });
   });
 
   it("orders by net value, highest first, ties by name", () => {

@@ -1,4 +1,4 @@
-import { ORGANIZER_STATE_MS, type HaltsSnapshot, type OrganizerState, type RoundState } from "@trade-rush/shared";
+import { ORGANIZER_STATE_MS, type BotRow, type HaltsSnapshot, type OrganizerState, type RoundState } from "@trade-rush/shared";
 import type { PriceOf } from "../domain/bank/margin.js";
 import type { Entity } from "../domain/entities/entity.js";
 import { teamRows, type GroupInfo, type Participant } from "../domain/regulator/teamRows.js";
@@ -20,6 +20,8 @@ export class OrganizerStateService {
       onBreak: () => boolean;
       marginOn: () => boolean;
       botsOn: () => boolean;
+      bots: () => BotRow[];
+      registrationOpen: () => boolean;
       round: () => RoundState;
       halts: () => HaltsSnapshot;
       roster: () => { teams: Participant[]; groups: GroupInfo[] };
@@ -28,6 +30,8 @@ export class OrganizerStateService {
       priceOf: PriceOf;
       /** By ledger id. */
       inCall: (ledgerId: string) => boolean;
+      /** By a team's own ledger id. */
+      suspended?: (ownId: string) => boolean;
       push: (state: OrganizerState) => void;
       now?: () => number;
     },
@@ -41,9 +45,11 @@ export class OrganizerStateService {
       onBreak: this.deps.onBreak(),
       marginOn: this.deps.marginOn(),
       botsOn: this.deps.botsOn(),
+      bots: this.deps.bots(),
+      registrationOpen: this.deps.registrationOpen(),
       round: this.deps.round(),
       halts: this.deps.halts(),
-      teams: teamRows(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall),
+      teams: teamRows(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall, this.deps.suspended),
       groups: groups.map(({ captain, members }) => ({
         captain: name.get(captain) ?? "A team",
         members: members.map((id) => name.get(id) ?? "A team"),

@@ -105,6 +105,15 @@ export async function findAnswers(
   });
 }
 
+/** Every suspension and reinstatement, oldest first, ties broken by id. */
+export async function findSuspensions(): Promise<{ type: string; payload: unknown }[]> {
+  return prisma.eventLog.findMany({
+    where: { type: { in: ["suspend", "reinstate"] } },
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { type: true, payload: true },
+  });
+}
+
 /** The payload of the newest row of this type, or null when there is none. */
 export async function findLatest(type: LedgerEventType): Promise<Record<string, unknown> | null> {
   const row = await prisma.eventLog.findFirst({ where: { type }, orderBy: [{ createdAt: "desc" }, { id: "desc" }] });

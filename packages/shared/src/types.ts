@@ -30,6 +30,8 @@ export interface Session {
 export interface NameStatus {
   taken: boolean;
   registrationOpen: boolean;
+  /** True when registration is closed only because the organizer paused it. */
+  registrationPaused?: boolean;
 }
 
 /** What a session token says about its holder. */
@@ -239,6 +241,12 @@ export interface MarginSwitchPayload {
   on: boolean;
 }
 
+export interface RegistrationPayload {
+  requestId: string;
+  /** False pauses registration, true resumes it. Refused once the market is open. */
+  open: boolean;
+}
+
 export interface BotsPayload {
   requestId: string;
   on: boolean;
@@ -314,6 +322,18 @@ export interface BreakPayload {
   on: boolean;
 }
 
+export interface AdminSuspendPayload {
+  requestId: string;
+  teamName: string;
+  /** Must be SUSPEND_WORD. */
+  word: string;
+}
+
+export interface AdminReinstatePayload {
+  requestId: string;
+  teamName: string;
+}
+
 export interface AdminSplitPayload {
   requestId: string;
   teamName: string;
@@ -335,6 +355,27 @@ export interface TeamRow {
   inCall: boolean;
   group: string | null;
   captain: boolean;
+  /** Suspended by the organizer: cannot log in or trade until reinstated. */
+  suspended: boolean;
+}
+
+/** One market bot as the organizer sees it: what it holds and how it has been trading. */
+export interface BotRow {
+  kind: "momentum" | "contrarian";
+  name: string;
+  cash: number;
+  /** Cash plus holdings at the last prices. */
+  netValue: number;
+  holdings: Record<string, number>;
+  openOrders: number;
+  /** Orders accepted since the server started. */
+  ordersPlaced: number;
+  /** Ticks that failed with an unexpected error since the server started. */
+  failedTicks: number;
+  /** When it last placed an order, or null. */
+  lastActionAt: number | null;
+  /** The last order, for example "buy 5 ACME at 120". */
+  lastAction: string | null;
 }
 
 export interface OrganizerState {
@@ -342,6 +383,10 @@ export interface OrganizerState {
   onBreak: boolean;
   marginOn: boolean;
   botsOn: boolean;
+  /** New teams can register: the market is not open and the organizer has not paused registration. */
+  registrationOpen: boolean;
+  /** Empty until the market opens and the bots are created. */
+  bots: BotRow[];
   halts: HaltsSnapshot;
   /** Highest net value first. */
   teams: TeamRow[];
@@ -417,6 +462,19 @@ export interface RoundClosePayload {
   word: string;
 }
 
+export interface RoundEndSessionPayload {
+  requestId: string;
+  /** Must be END_SESSION_WORD. */
+  word: string;
+}
+
+/** The kill switch: halts every company until resumed and pauses the round clock. */
+export interface HardStopPayload {
+  requestId: string;
+  /** Must be HARD_STOP_WORD. */
+  word: string;
+}
+
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
@@ -430,10 +488,13 @@ export interface ClientToServerEvents {
   "admin:margin": (payload: MarginSwitchPayload, ack: AdminAck) => void;
   "admin:halt": (payload: HaltPayload, ack: AdminAck) => void;
   "admin:bots": (payload: BotsPayload, ack: AdminAck) => void;
+  "admin:registration": (payload: RegistrationPayload, ack: AdminAck) => void;
   "admin:interest": (payload: InterestPayload, ack: AdminAck) => void;
   "admin:open": (payload: OpenPayload, ack: AdminAck) => void;
   "admin:break": (payload: BreakPayload, ack: AdminAck) => void;
   "admin:split": (payload: AdminSplitPayload, ack: AdminAck) => void;
+  "admin:suspend": (payload: AdminSuspendPayload, ack: AdminAck) => void;
+  "admin:reinstate": (payload: AdminReinstatePayload, ack: AdminAck) => void;
   "round:start": (payload: RoundStartPayload, ack: AdminAck) => void;
   "round:pause": (payload: RoundPausePayload, ack: AdminAck) => void;
   "round:resume": (payload: RoundResumePayload, ack: AdminAck) => void;
@@ -441,6 +502,8 @@ export interface ClientToServerEvents {
   "round:extend": (payload: RoundExtendPayload, ack: AdminAck) => void;
   "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
   "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
+  "round:endSession": (payload: RoundEndSessionPayload, ack: AdminAck) => void;
+  "admin:hardStop": (payload: HardStopPayload, ack: AdminAck) => void;
   "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
   "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
   "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;
@@ -465,6 +528,8 @@ export interface ServerToClientEvents {
   "group:state": (state: GroupState) => void;
   /** Another login for this team took over: this connection is closed and does not reconnect. */
   "session:replaced": () => void;
+  /** The organizer suspended this team: this connection is closed and does not reconnect. */
+  "account:suspended": () => void;
   "round:state": (state: RoundBroadcast) => void;
   /** Organizer sockets only. */
   "admin:state": (state: OrganizerState) => void;

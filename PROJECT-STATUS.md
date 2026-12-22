@@ -26,6 +26,7 @@ feature count.
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
+| 12 | Organizer controls and bot monitor | In progress on `phase-12-organizer-controls-and-bot-monitor`: suspend and reinstate, End session, Hard stop and the Bots page built; audit not started |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
@@ -224,6 +225,17 @@ are not covered by that audit and still need the owner.
   the backlog is still more than a few seconds, saving must be batched before the event.
 - Not done: the deployed dry run on the venue network, a tested restore, and the Render redeploy check.
   Cancels are not limited.
+- Not checked: a browser, a local server against the real database, or the deployed server.
+
+### Phase 12: organizer controls and bot monitor (in progress)
+
+- Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;
+  login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`) in
+  the round card's "Event controls" block; a **Bots** page with the two market bots' holdings, orders
+  placed, failed ticks and last order, pushed in the organizer snapshot; **pause and resume registration**
+  (`admin:registration`, saved as a `registration_switch` event-log row and restored at boot; refused once
+  the market is open, which closes registration for good).
+- Not built, by decision: the organizer cannot see participants' scripts or their uptime.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
 ## Deployment

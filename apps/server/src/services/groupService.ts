@@ -80,6 +80,8 @@ export class GroupService {
       /** A team not loaded at boot (registered since), looked up by team code. */
       findTeam?: (teamCode: string) => Promise<Team | null>;
       now?: () => number;
+      /** By own ledger id: a suspended team takes no part in a merge. Absent means none is. */
+      isSuspended?: (ownId: string) => boolean;
       /** True once the round has ended: the market stays on a break for good. */
       isClosed?: () => boolean;
       /** The round's locks; absent means nothing is locked. */
@@ -381,8 +383,14 @@ export class GroupService {
     }
   }
 
-  /** Size, then each side: not in a margin call, worth more than nothing. */
+  /** Size, then each side: not suspended, not in a margin call, worth more than nothing. */
   private assertCanMerge(from: string, to: string): void {
+    // A suspended team is never in a group (it is refused while in one), so its ledger id is its own.
+    for (const ledger of [from, to]) {
+      if (this.deps.isSuspended?.(ledger)) {
+        throw new OrderRejected(`${this.nameOf(ledger)} is suspended and cannot join a group.`);
+      }
+    }
     const size = this.memberCount(from) + this.memberCount(to);
     if (size > GROUP_MAX_MEMBERS) {
       throw new OrderRejected(`A group can have at most ${GROUP_MAX_MEMBERS} members; this would make ${size}.`);

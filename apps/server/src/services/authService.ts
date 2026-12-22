@@ -8,8 +8,10 @@ import {
   ORGANIZER_PASSPHRASE_MIN,
   ORGANIZER_PREFIX,
   PIN_LENGTH,
+  REGISTRATION_PAUSED_MESSAGE,
   STARTER_SHARES,
   STARTING_CASH,
+  SUSPENDED_MESSAGE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
   type AuthRequest,
@@ -130,9 +132,13 @@ export class AuthService {
       entities: EntityService;
       secret: string;
       isRegistrationOpen: () => Promise<boolean>;
+      /** The organizer has paused registration (memory, so cheap). Absent where nothing can pause it. */
+      isRegistrationPaused?: () => boolean;
       listCompanies: () => Promise<Company[]>;
       /** Called with each team registered, so other services learn its name. */
       onRegistered?: (team: { entityId: string; name: string; teamCode: string }) => void;
+      /** A suspended team gets the right PIN and is still refused. */
+      isSuspended?: (entityId: string) => boolean;
     },
   ) {}
 
@@ -145,6 +151,7 @@ export class AuthService {
     const companies = await this.deps.listCompanies();
     // Read last, to keep the gap between this check and the write small.
     if (!(await this.deps.isRegistrationOpen())) throw new AuthError(403, "Registration is closed.");
+    if (this.deps.isRegistrationPaused?.()) throw new AuthError(403, REGISTRATION_PAUSED_MESSAGE);
     if (companies.length === 0) throw new AuthError(503, "The market is not set up yet.");
 
     const entity = await userRepo.createParticipant({
@@ -173,6 +180,7 @@ export class AuthService {
     if (!user?.entityId || !user.entity || !(await pinMatches(pin, user.pinHash))) {
       throw new AuthError(401, WRONG_LOGIN);
     }
+    if (user.role === "participant" && this.deps.isSuspended?.(user.entityId)) throw new AuthError(403, SUSPENDED_MESSAGE);
     return this.session({ entityId: user.entityId, role: user.role, teamName: user.entity.name });
   }
 
@@ -199,7 +207,10 @@ export class AuthService {
       userRepo.findByTeamCode(teamCode),
       this.deps.isRegistrationOpen(),
     ]);
-    return { taken: user !== null, registrationOpen };
+    const paused = registrationOpen && this.deps.isRegistrationPaused?.() === true;
+    return paused
+      ? { taken: user !== null, registrationOpen: false, registrationPaused: true }
+      : { taken: user !== null, registrationOpen };
   }
 
   /** The organizer's remedy for a forgotten PIN. Not exposed over HTTP. */

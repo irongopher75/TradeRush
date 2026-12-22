@@ -17,10 +17,12 @@ const state: OrganizerState = {
   onBreak: false,
   marginOn: true,
   botsOn: true,
+  bots: [],
+  registrationOpen: true,
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
-    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true },
+    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true, suspended: false },
   ],
   groups: [],
 };
@@ -51,6 +53,19 @@ describe("OrganizerView", () => {
     expect(slot).not.toBeNull();
     expect(slot).toHaveTextContent("Bulls");
     expect(apiClient.companies).toHaveBeenCalledWith("t1");
+  });
+
+  it("switches to the bots page and back, keeping the connection and banner", async () => {
+    show();
+    expect(screen.getByRole("button", { name: "Console" })).toHaveAttribute("aria-pressed", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Bots" }));
+    expect(screen.getByRole("region", { name: "Market bots" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Market" })).not.toBeInTheDocument();
+    expect(screen.getByText("Live")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Console" }));
+    expect(screen.getByRole("region", { name: "Market" })).toBeInTheDocument();
   });
 
   it("says it is connecting and loading until the first state comes", () => {

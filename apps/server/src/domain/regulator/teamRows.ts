@@ -27,6 +27,7 @@ export function teamRows(
   priceOf: PriceOf,
   groups: GroupInfo[],
   inCall: (ledgerId: string) => boolean,
+  isSuspended: (ownId: string) => boolean = () => false,
 ): TeamRow[] {
   const groupOf = new Map(groups.flatMap((group) => group.members.map((id) => [id, group] as const)));
   const rows: TeamRow[] = [];
@@ -44,6 +45,7 @@ export function teamRows(
       inCall: inCall(entity.id),
       group: group?.name ?? null,
       captain: group?.captain === id,
+      suspended: isSuspended(id),
     });
   }
   return rows.sort((a, b) => b.netValue - a.netValue || a.name.localeCompare(b.name));

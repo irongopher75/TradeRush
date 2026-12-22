@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   CLOSED_MESSAGE,
   CLOSE_WORD,
+  END_SESSION_WORD,
+  HARD_STOP_WORD,
   OVERRIDE_WORD,
   ROUND_EXTEND_MAX_MS,
   SKIP_WORD,
@@ -32,7 +34,7 @@ export interface RoundCardProps {
 
 /** The question open on screen, with what it was asked about. */
 type Asking =
-  | { kind: "start" | "pause" | "resume" | "skip" | "close" }
+  | { kind: "start" | "pause" | "resume" | "skip" | "close" | "endSession" | "hardStop" }
   | { kind: "extend"; minutes: number; step: string }
   | { kind: "override"; feature: FeatureKey; on: boolean };
 
@@ -62,6 +64,7 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
   const [answer, setAnswer] = useState<Answer>();
   const [minutesText, setMinutesText] = useState("");
   const reasonId = useId();
+  const controlsId = useId();
   const startId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   const rescue = useFocusRescue(() => titleRef.current);
@@ -181,6 +184,20 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
         return typed(CLOSE_WORD, "Close market", "Ring the closing bell now. Trading stops for good.", () =>
           send("round:close", { word: CLOSE_WORD }),
         );
+      case "endSession":
+        return typed(
+          END_SESSION_WORD,
+          "End session",
+          `End ${round.session ? `session ${round.session}` : "the session"} now. The clock moves to its intermission, or to the closing bell after the last session; the blocks and breaks left in it will not run.`,
+          () => send("round:endSession", { word: END_SESSION_WORD }),
+        );
+      case "hardStop":
+        return typed(
+          HARD_STOP_WORD,
+          "Hard stop",
+          "Halt every company until resumed, and pause the round clock, now. Resume trading and the round separately.",
+          () => send("admin:hardStop", { word: HARD_STOP_WORD }),
+        );
       case "override":
         return typed(
           OVERRIDE_WORD,
@@ -194,7 +211,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
   };
 
   const controls = (
-    <>
+    <div key="controls" role="group" aria-labelledby={controlsId} className={styles.events}>
+      <h3 id={controlsId}>Event controls</h3>
       {round.phase === "waiting" && (
         <>
           {action("Start round", { kind: "start" }, tradingOpen ? undefined : NOT_OPEN)}
@@ -212,6 +230,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
               ? action("Pause round", { kind: "pause" })
               : action("Resume round", { kind: "resume" })}
             {action("Skip step", { kind: "skip" })}
+            {/* An intermission already follows its session. */}
+            {round.step?.kind !== "intermission" && action("End session", { kind: "endSession" })}
             {action("Close market", { kind: "close" })}
           </div>
           <form
@@ -255,12 +275,26 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           )}
         </>
       )}
+      {round.phase !== "ended" && (
+        <div className={styles.hardStop}>
+          <Button
+            variant="secondary"
+            className={styles.stop}
+            aria-disabled={held}
+            aria-describedby={offline ? reasonId : undefined}
+            onClick={() => setAsking({ kind: "hardStop" })}
+          >
+            Hard stop
+          </Button>
+          <p className={styles.note}>Halts every company and pauses the clock at once.</p>
+        </div>
+      )}
       {offline && round.phase !== "ended" && (
         <p id={reasonId} className={styles.note}>
           {offline}
         </p>
       )}
-    </>
+    </div>
   );
 
   return card(
@@ -292,7 +326,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
         )}
       </div>
       <div className={styles.controls}>
-        {asking ? <div ref={rescue}>{question(asking)}</div> : controls}
+        {/* Keyed: both are a div, and React must treat the question as leaving, so the focus is rescued. */}
+        {asking ? <div key="question" ref={rescue}>{question(asking)}</div> : controls}
         <AnswerLine answer={answer} />
       </div>
     </div>,

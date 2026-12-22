@@ -50,12 +50,15 @@ export const LEDGER_EVENTS = [
   "margin_call",
   "margin_switch",
   "bots_switch",
+  "registration_switch",
   "halt",
   "resume",
   "break",
   "merge",
   "split",
   "round",
+  "suspend",
+  "reinstate",
 ] as const;
 /** How often the round clock looks at the time, and the longest a running round goes without saving its elapsed time. */
 export const ROUND_TICK_MS = 1000;

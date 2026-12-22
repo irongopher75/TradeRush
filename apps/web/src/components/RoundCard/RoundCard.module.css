@@ -23,6 +23,7 @@
 
 .clock,
 .controls,
+.events,
 .override,
 .extend {
   display: grid;
@@ -67,4 +68,17 @@
   .body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+/* The kill switch stands apart from the clock controls, ruled off above them, in the warning colour. */
+.hardStop {
+  display: grid;
+  gap: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: var(--stroke) solid var(--border-subtle);
+}
+
+.stop {
+  border-color: var(--warn);
+  color: var(--warn);
 }

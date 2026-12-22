@@ -78,6 +78,8 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
       onBreak: () => groups.onBreak,
       marginOn: () => bank.marginOn,
       botsOn: () => false,
+      bots: () => [],
+      registrationOpen: () => true,
       round: () => ROUND,
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),

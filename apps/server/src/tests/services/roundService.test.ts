@@ -46,6 +46,7 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
 const advance = (ms: number) => vi.advanceTimersByTime(ms);
 const timeBeforeIndex = (stepIndex: number) => SCHEDULE.slice(0, stepIndex).reduce((sum, step) => sum + step.durationMs, 0);
 const indexOf = (label: string) => SCHEDULE.findIndex((step) => step.label === label);
+const indexOfLabel = indexOf;
 const timeBefore = (label: string) => timeBeforeIndex(indexOf(label));
 function runTo(ctx: ReturnType<typeof setup>, stepIndex: number): void {
   ctx.round.start(req());
@@ -200,6 +201,57 @@ describe("RoundService skip, extend and close", () => {
     expect(ctx.announced.at(-1)).toBe(CLOSED_MESSAGE);
     expect(vi.getTimerCount()).toBe(0);
     expect(() => ctx.round.skip(skipReq())).toThrow(new FeedRejected("The round has ended."));
+  });
+
+  it("ends a session early: to its intermission with a fresh clock, running only that step's effects", () => {
+    const { round, breaks, announced } = setup();
+    round.start(req());
+    advance(5 * MIN);
+    expect(round.endSession(req({ word: "END" }))).toMatchObject({ done: "Session 1 ended early. Intermission after session 1 has begun.", fresh: true });
+    expect(round.state()).toMatchObject({ phase: "running", session: 1, remainingMs: 12 * MIN });
+    expect(round.state().step?.label).toBe("Intermission after session 1");
+    expect(breaks).toEqual([false, true]);
+    // The next session begins as it would have, after the intermission.
+    advance(12 * MIN);
+    expect(round.state().step?.label).toBe("Session 2, block 1");
+    expect(announced.at(-1)).toMatch(/^Session 2 has begun\./);
+    round.stop();
+  });
+
+  it("ends a paused session early and stays paused; a repeated request id changes nothing", () => {
+    const { round, changes } = setup();
+    round.start(req());
+    round.pause(req());
+    const request = req({ word: "END" });
+    round.endSession(request);
+    const count = changes.count;
+    expect(round.state()).toMatchObject({ phase: "paused", stepIndex: indexOfLabel("Intermission after session 1") });
+    expect(round.endSession(request)).toMatchObject({ fresh: false });
+    expect(changes.count).toBe(count);
+    round.stop();
+  });
+
+  it("rings the bell when the last session is ended early", () => {
+    const ctx = setup();
+    runTo(ctx, indexOfLabel("Session 3, block 2"));
+    expect(ctx.round.endSession(req({ word: "END" }))).toMatchObject({ done: CLOSED_MESSAGE });
+    expect(ctx.round.state().phase).toBe("ended");
+    expect(ctx.breaks.at(-1)).toBe(true);
+    expect(ctx.announced.at(-1)).toBe(CLOSED_MESSAGE);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("refuses without the word, before the start, in an intermission, and after the end", () => {
+    const ctx = setup();
+    expect(() => ctx.round.endSession(req({ word: "END" }))).toThrow(new FeedRejected("The round has not started."));
+    ctx.round.start(req());
+    expect(() => ctx.round.endSession(req())).toThrow(new FeedRejected("Type END to confirm."));
+    expect(() => ctx.round.endSession(req({ word: "end" }))).toThrow(FeedRejected);
+    expect(ctx.round.state().stepIndex).toBe(0);
+    ctx.round.endSession(req({ word: "END" }));
+    expect(() => ctx.round.endSession(req({ word: "END" }))).toThrow(new FeedRejected("The session has already ended; this is its intermission."));
+    ctx.round.close(req({ word: "CLOSE" }));
+    expect(() => ctx.round.endSession(req({ word: "END" }))).toThrow(new FeedRejected("The round has ended."));
   });
 
   it("needs the typed word for skip and close, and a started round", () => {
