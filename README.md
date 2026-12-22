@@ -23,6 +23,20 @@ pnpm dev
 - Server: http://localhost:4000 (health check at `/health`)
 - Web: http://localhost:5173
 
+### Test database
+
+`pnpm test` writes to the local compose database, never to `DATABASE_URL`. Start it and apply the
+migrations first:
+
+```bash
+docker compose up -d
+local=postgresql://postgres:postgres@localhost:5432/trade_rush
+DATABASE_URL=$local DIRECT_URL=$local pnpm --filter @trade-rush/server db:deploy
+```
+
+For another local database set `TEST_DATABASE_URL`. A database on another machine is refused unless
+`ALLOW_REMOTE_TEST_DATABASE=1` is also set; the load test needs both to measure a remote one.
+
 **Never run `db:migrate` against the Supabase database.** It is for writing new migrations against a
 local database, and it can offer to reset the one it is pointed at. Use `db:deploy` there.
 

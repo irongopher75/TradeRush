@@ -261,11 +261,12 @@ are not covered by that audit and still need the owner.
 | --- | --- | --- |
 | Web | Vercel, <https://trade-rush-eight.vercel.app> | |
 | Server | Render, <https://traderush-qtyk.onrender.com> | Free plan, for testing only. Auto-deploy off |
-| Database | Supabase Postgres | **One database, shared by local development, tests and Render** |
+| Database | Supabase Postgres | **One database, shared by local development and Render** |
 
 Because the database is shared:
 
-- Tests create only prefixed rows and delete them. Keep it that way.
+- Server tests use the local compose database (`TEST_DATABASE_URL`), not this one. Not yet run against a
+  local database: the last full run was against this one.
 - Never run `db:migrate` against it. Use `db:deploy`.
 - Never run `market:open` while developing: it closes registration and cannot be undone by command.
 - A local server cannot start while Render is running, because Render holds the lock. Suspend

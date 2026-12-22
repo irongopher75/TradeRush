@@ -229,5 +229,6 @@ Colours, spacing and type come from `styles/tokens.css`.
 - In a compressed run (`ROUND_TIME_SCALE`) the on-screen countdown is not scaled: it counts real
   seconds and jumps when the next message arrives.
 - The server does not retry the database if it is down at start.
-- One database is shared by local development, tests and the deployed server.
+- One database is shared by local development and the deployed server. Server tests use a local database
+  and refuse a remote one unless overridden (`src/tests/testDatabase.ts`).
 - No big screen.
