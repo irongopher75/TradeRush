@@ -123,7 +123,19 @@ registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "R
 Ask an organizer." and the registration screen shows it. The switch is saved as a `registration_switch`
 row and restored at boot; once the market is opened registration stays closed for good.
 
-## Batched order saves
+## Phase 13 — Write batching and security hardening
 
 Orders and cancels waiting to be saved are now written together, up to 50 in one statement, to stop
-the unsaved backlog seen in the load test. The load test has not been re-run since.
+the unsaved backlog seen in the load test. Re-run on a local database with a simulated 60ms round trip
+(60 teams, one order per team per second): before this change, 1062 writes were unsaved when orders
+stopped, taking 69 seconds to catch up; after it, none were. This has not been re-measured on the real
+deployment or against Supabase.
+
+A security review (against an isolated local copy, never the live deployment) found two gaps, now
+fixed: `_prisma_migrations` is now covered by the same row-level-security defense as every other table
+(enabled, no policy, so Supabase's data API would return nothing from it); and `qs`, `body-parser` and
+`ws` are pinned via `pnpm-workspace.yaml` overrides to versions without their known denial-of-service
+advisories. `path-to-regexp`'s advisory (in a transitive dependency of Express 4) and `esbuild`'s (only
+reachable through Vite's dev server, not the deployed server) are left as-is: fixing either needs a
+breaking major-version jump, and neither is reachable through this app's routes or its production
+runtime.
