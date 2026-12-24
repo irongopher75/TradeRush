@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Order, Session, SubmitOrderPayload } from "@trade-rush/shared";
 import { Button, Card } from "@trade-rush/ui";
+import { AiAdvisor } from "../../components/AiAdvisor/AiAdvisor";
 import { BankCard } from "../../components/BankCard/BankCard";
 import { BreakBanner } from "../../components/BreakBanner/BreakBanner";
 import { CompanyList } from "../../components/CompanyList/CompanyList";
@@ -288,6 +289,7 @@ export function ParticipantView({ session }: { session: Session }) {
           onRespond={respond}
           onSplit={split}
         />
+        <AiAdvisor token={session.token} />
         <div data-live={connected}>
           <Holdings
             rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
@@ -336,8 +338,3 @@ export function ParticipantView({ session }: { session: Session }) {
           shortLocked={shortLocked}
           onSubmit={submitDraft}
           onClose={closeDraft}
-        />
-      )}
-    </main>
-  );
-}
