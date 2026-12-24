@@ -40,4 +40,14 @@ export const env = {
   /** Lets an organizer open a feature early and run the clock faster. Never on for the live event. */
   roundOverrideEnabled: flag("ROUND_OVERRIDE_ENABLED"),
   roundTimeScale: positive("ROUND_TIME_SCALE", 1),
- 
+  /** The AI advisor. The keys stay on the server; none of this reaches the browser. */
+  ai: {
+    dummyBaseUrl: process.env.AI_DUMMY_BASE_URL,
+    dummyApiKey: process.env.AI_DUMMY_API_KEY,
+    dummyModel: process.env.AI_DUMMY_MODEL,
+    liveApiKey: process.env.AI_LIVE_API_KEY,
+    liveModel: process.env.AI_LIVE_MODEL ?? "claude-haiku-5-5",
+    /** Tokens all teams together may spend in the event. */
+    eventTokenCap: positive("AI_EVENT_TOKEN_CAP", 2_000_000),
+  },
+};
