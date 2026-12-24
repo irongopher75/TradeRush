@@ -133,3 +133,4 @@ Off by default: an organizer switches it with `pnpm ai:set off|dummy|live` (save
 New tables `AiSession` and `AiMessage` (migration `ai_advisor`), routes under `/api/ai` limited per
 team with the Phase 10 `RateLimiter`, new `AI_*` environment variables, and `pnpm ai:smoke` to check a
 provider before the event.
+
