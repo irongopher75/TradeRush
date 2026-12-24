@@ -150,3 +150,7 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 - Budget for the paid server.
 - How the new teammate splits the work. Phase 8's screens and Phase 7's rules touch different files
   and suit two people, once the shared types are agreed first.
+
+
+
+  
