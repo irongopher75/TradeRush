@@ -781,3 +781,9 @@ describe("ParticipantView round", () => {
       applyGroup({ captain: null, isCaptain: false, members: [], invites: [], onBreak: true } as unknown as GroupState);
       applyRound({ phase: "ended", label: "Closing bell", remainingMs: 0, session: 3, unlocked: [] });
     });
+    
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("status").some((node) => node.textContent?.startsWith(CLOSED_MESSAGE))).toBe(true);
+    expect(within(screen.getByRole("region", { name: "Bank" })).getByText(CLOSED_MESSAGE)).toBeVisible();
+  });
+});
