@@ -27,6 +27,7 @@ import {
   SKIP_WORD,
   type Session,
 } from "@trade-rush/shared";
+import { AI_MODES, type AiMode, type AiUsageSummary } from "@trade-rush/shared";
 import { ask, confirm } from "./prompt.js";
 
 type OrganizerEvent =
@@ -389,4 +390,29 @@ export async function overrideFeature(args: string[]): Promise<void> {
   const payload: RoundOverridePayload = { requestId: randomUUID(), feature: feature as FeatureKey, on, word: OVERRIDE_WORD };
   const shown = `Override: ${feature} ${on ? "opened ahead of its session" : "back to its session"} until the next session starts.`;
   await typeAndSend(url, token, "round:override", payload, shown);
+}
+
+const showUsage = (usage: AiUsageSummary): string =>
+  `AI advisor: ${usage.mode.toUpperCase()}, round ${usage.round}, ${usage.sessions} windows opened, ${usage.tokensUsed} of ${usage.tokenCap} event tokens used.`;
+
+/** ai:set: `off|dummy|live`. Teams' windows and token counts are kept whatever the mode. */
+export async function setAi(args: string[]): Promise<void> {
+  const [word, ...extra] = args;
+  if (!AI_MODES.includes(word as AiMode) || extra.length > 0) throw new Error(`Usage: pnpm ai:set ${AI_MODES.join("|")}`);
+  const { url, token } = await authenticate();
+  console.log(`AI advisor: switch to ${word?.toUpperCase()}. ${word === "off" ? "Teams cannot ask until it is switched on again." : "Teams may start and use their window for this round."}`);
+  if (!(await confirm("Send this?"))) throw new Error("Not sent.");
+  const usage = await call<AiUsageSummary>(`${url}/api/ai/admin/mode`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ mode: word }),
+  });
+  console.log(showUsage(usage));
+}
+
+/** ai:status: the mode and the event-wide token use. */
+export async function aiStatus(args: string[]): Promise<void> {
+  if (args.length > 0) throw new Error("Usage: pnpm ai:status");
+  const { url, token } = await authenticate();
+  console.log(showUsage(await call<AiUsageSummary>(`${url}/api/ai/admin/usage`, { headers: { Authorization: `Bearer ${token}` } })));
 }
