@@ -338,3 +338,8 @@ export function ParticipantView({ session }: { session: Session }) {
           shortLocked={shortLocked}
           onSubmit={submitDraft}
           onClose={closeDraft}
+        />
+      )}
+    </main>
+  );
+}
