@@ -41,4 +41,12 @@ export function createApp(deps: {
   app.use(cors({ origin: deps.corsOrigin }));
   app.use(express.json({ limit: "2kb" }));
   app.get("/health", (_req, res) => {
- 
+       res.json({ status: "ok" });
+  });
+  app.use("/api/auth", authRoutes(deps.auth));
+  app.use("/api/companies", companyRoutes(deps));
+  app.use("/api/trades", tradeRoutes(deps));
+  if (deps.ai) app.use("/api/ai", aiRoutes(deps.ai, deps.verifyToken));
+  app.use(handleError);
+  return app;
+}
