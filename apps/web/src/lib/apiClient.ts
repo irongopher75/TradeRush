@@ -47,3 +47,9 @@ export const apiClient = {
   companies: (token: string) =>
     request<Company[]>("/api/companies", { headers: { Authorization: `Bearer ${token}` } }),
   trades: (token: string, stockId: string) =>
+        request<Trade[]>(`/api/trades/${encodeURIComponent(stockId)}`, { headers: { Authorization: `Bearer ${token}` } }),
+  aiStatus: (token: string) =>
+    request<AiStatus>("/api/ai/status", { headers: { Authorization: `Bearer ${token}` } }),
+  aiStart: (token: string) => post<AiStatus>("/api/ai/start", {}, token),
+  aiAsk: (token: string, prompt: string) => post<AiAskResponse>("/api/ai/ask", { prompt }, token),
+};
