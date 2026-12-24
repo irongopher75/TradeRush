@@ -34,7 +34,10 @@
     "round:extend": "tsx src/scripts/roundExtend.ts",
     "round:close": "tsx src/scripts/roundClose.ts",
     "round:override": "tsx src/scripts/roundOverride.ts",
-    "team:split": "tsx src/scripts/teamSplit.ts"
+    "team:split": "tsx src/scripts/teamSplit.ts",
+    "ai:set": "tsx src/scripts/aiSet.ts",
+    "ai:status": "tsx src/scripts/aiStatus.ts",
+    "ai:smoke": "tsx src/scripts/aiSmoke.ts"
   },
   "dependencies": {
     "@prisma/client": "6.1.0",
