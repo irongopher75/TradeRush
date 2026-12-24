@@ -227,6 +227,17 @@ are not covered by that audit and still need the owner.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
+### AI advisor (not a numbered phase)
+
+A self-contained module: `apps/server/src/ai/` (provider adapters for a mock, any OpenAI-compatible
+link and Claude; the session rules; the context builder; routes under `/api/ai`), tables `AiSession`
+and `AiMessage`, scripts `ai:set`, `ai:status`, `ai:smoke`, and one web card (`AiAdvisor`) in the
+participant ledger column. One 20-minute window and 30,000 tokens per solo team or group per session
+(the event's three rounds); off by default. Touches existing code only in `app.ts` (mount),
+`index.ts` (wiring, reading `round.state()`), `env.ts`, `organizerClient.ts` (two commands),
+`ParticipantView.tsx` (one line) and `apiClient.ts`. Not yet audited by a second reviewer, not merged,
+and the migration has not been run against Supabase.
+
 ### Phase 12: organizer controls and bot monitor (in progress)
 
 - Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;

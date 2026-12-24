@@ -122,3 +122,14 @@ The Market card has a registration switch: while the market is closed the organi
 registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "Registration is paused.
 Ask an organizer." and the registration screen shows it. The switch is saved as a `registration_switch`
 row and restored at boot; once the market is opened registration stays closed for good.
+
+## AI advisor
+
+A chat with an AI advisor on the participant screen. Every solo team and every merged group gets one
+20-minute window per session (the clock never pauses) and a 30,000-token allowance; whichever runs out
+first ends it until the next session. The window and tokens do not carry over, used or not. A group
+shares one window and one chat. It only suggests and never places orders, and it never sees rumours.
+Off by default: an organizer switches it with `pnpm ai:set off|dummy|live` (saved across restarts).
+New tables `AiSession` and `AiMessage` (migration `ai_advisor`), routes under `/api/ai` limited per
+team with the Phase 10 `RateLimiter`, new `AI_*` environment variables, and `pnpm ai:smoke` to check a
+provider before the event.

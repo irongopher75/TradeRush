@@ -112,6 +112,13 @@ Scope:
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
+## AI advisor (side work, unmerged)
+
+An off-by-default AI chat for teams: 20 minutes and 30,000 tokens per team or group per session, renewed
+each session. The server module is isolated in `apps/server/src/ai/`; its only link to the round is the
+`round` function in `index.ts`. Its routes reuse the Phase 10 rate limiter, per team. Merge order
+against Phase 12 is the owner's decision.
+
 ## In the event proposal but in no phase yet
 
 The proposal promises these. The owner needs to place each in a phase or drop it.

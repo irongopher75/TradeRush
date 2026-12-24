@@ -276,6 +276,32 @@ everyone:
 - Never mention the coding tool in commits, code or docs.
 - Nothing merges into `main` without the owner's explicit confirmation.
 
+### AI advisor
+
+An optional chat on the participant screen. A solo team or a merged group gets **one 20-minute window
+per session** (from the first click, never paused) and **30,000 tokens**; time or tokens, whichever
+runs out first, closes it until the next session starts. Both are renewed at each session and nothing
+carries over. The three sessions are the event's rounds. A group shares one window and one chat. The
+advisor only suggests; it cannot place orders. It sees only the asking team's own portfolio, prices,
+halts and news (never rumours, never other teams). It is available while the round is running or
+paused, including breaks and intermissions (which use the session just ended), and not before
+`round:start` or after the closing bell.
+
+| Command | What it does |
+| --- | --- |
+| `pnpm --filter @trade-rush/server ai:set off\|dummy\|live` | Switch the advisor (off by default; saved across restarts). `dummy` uses any OpenAI-compatible link, `live` uses Claude. `off` is the advisor's kill switch |
+| `pnpm --filter @trade-rush/server ai:status` | Mode, session and event-wide token use |
+| `pnpm --filter @trade-rush/server ai:smoke dummy\|live` | Send one real request with the keys in `.env` and print status, speed and token use |
+
+Changing the `AI_*` variables needs a server restart: do it before the event. Run `db:deploy` once for
+the new tables.
+
+| App | Var | Purpose |
+| --- | --- | --- |
+| server | `AI_DUMMY_BASE_URL`, `AI_DUMMY_API_KEY`, `AI_DUMMY_MODEL` | Testing link (OpenAI-compatible) |
+| server | `AI_LIVE_API_KEY`, `AI_LIVE_MODEL` | Claude for the event (model default `claude-haiku-5-5`) |
+| server | `AI_EVENT_TOKEN_CAP` | Tokens all teams together may spend (default 2,000,000) |
+
 ### Kill switch
 
 To stop the market at once, from the console: **Halts**, choose **All companies**, leave minutes
