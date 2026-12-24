@@ -169,3 +169,36 @@ model EventLog {
 
   @@index([type, createdAt])
 }
+
+/// One AI advisor window: a solo team or a group (`ledgerId`) in one round.
+model AiSession {
+  id          String      @id @default(uuid())
+  round       Int
+  ledgerId    String
+  startedAt   DateTime
+  endsAt      DateTime
+  tokenBudget Int
+  tokensUsed  Int         @default(0)
+  /// "time" or "tokens" once the window is over.
+  endReason   String?
+  messages    AiMessage[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([round, ledgerId])
+}
+
+model AiMessage {
+  id           String    @id @default(uuid())
+  sessionId    String
+  session      AiSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role         String
+  content      String
+  /// The team that asked, for a group's shared chat.
+  askedBy      String?
+  inputTokens  Int       @default(0)
+  outputTokens Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@index([sessionId, createdAt])
+}
