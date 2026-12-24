@@ -1,0 +1,92 @@
+.body {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.body p {
+  margin: 0;
+}
+
+.note {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.error {
+  color: var(--loss);
+}
+
+.meters {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.tokens {
+  display: grid;
+  gap: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.tokens progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.log {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  max-height: var(--height-feed);
+  overflow-y: auto;
+  padding: var(--space-1);
+  border: var(--stroke) solid var(--border-subtle);
+  border-radius: var(--radius-control);
+}
+
+.log:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
+
+.asked,
+.answered {
+  display: grid;
+  gap: 4px;
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+  /* Plain text only: a reply is never read as markup. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.asked {
+  background: var(--surface-hover);
+}
+
+.who {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-strong);
+}
+
+.form {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.input {
+  min-height: var(--size-control);
+  padding: var(--space-1) var(--space-2);
+  border: var(--stroke) solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text-high);
+  font: inherit;
+  resize: vertical;
+}
+
+.input:focus-visible {
+  outline: var(--stroke-strong) solid var(--accent);
+  outline-offset: var(--stroke-strong);
+}
