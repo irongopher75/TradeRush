@@ -98,3 +98,11 @@ const FEATURE_NAMES: Record<FeatureKey, string> = {
 /** Why a feature is refused before its session; distinct from halt, break and margin-off wording. */
 export const lockedMessage = (feature: FeatureKey, session: 1 | 2 | 3): string =>
   `${FEATURE_NAMES[feature]} not available until Session ${session}.`;
+/**
+ * A sell past the free shares while short selling is locked. `free` is the holding less what the
+ * team's open sell orders already offer.
+ */
+export const shortLockedSellMessage = (free: number): string => {
+  const count = free > 0 ? `${free.toLocaleString("en-IN")} ${free === 1 ? "share" : "shares"}` : "no shares";
+  return `You have ${count} free to sell. Shares in your open sell orders are not free. Selling more would be short selling, which opens in Session ${FEATURE_OPENS_IN.shorting}.`;
+};

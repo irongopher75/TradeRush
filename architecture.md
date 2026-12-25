@@ -47,6 +47,7 @@ The server cannot be serverless: it holds the market in memory and keeps connect
 | `apps/web/src` | `views/`, `components/`, `hooks/`, `store/`, `lib/`, `styles/` |
 | `packages/shared` | Wire types and rule constants used by both sides |
 | `packages/ui` | Shared controls |
+| `.github/workflows` | Typecheck, lint, tests and build on pull requests and pushes |
 
 ## Server
 
@@ -58,7 +59,8 @@ write is queued.
 
 `services/writeQueue.ts` has a single writer that saves strictly first in, first out. A failed write
 is retried with backoff until it succeeds; it is never skipped or overtaken. A normal stop drains the
-queue (up to 20 seconds). A crash loses the writes still waiting.
+queue (up to 20 seconds). An error that nothing caught stops the server the same way, then exits
+with a failure so the host restarts it. A process that is killed loses the writes still waiting.
 
 Orders and cancels waiting together are saved as one statement, at most 50 at a time, so a backlog
 costs one database round trip per batch instead of one per order. A batch is saved whole or not at
@@ -89,7 +91,7 @@ Bots and margin-call sales use this same path.
 
 | Service | Job |
 | --- | --- |
-| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 4 hours. Registration is also refused while the organizer has paused it |
+| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration is also refused while the organizer has paused it |
 | `registrationService` | The organizer's pause on registration (`admin:registration`), kept in memory, saved as a `registration_switch` event-log row, restored at boot; refused once the market is open |
 | `marketService` | Whether trading is open; opening it once, from the console or the terminal |
 | `orderService` | Books, matching, settlement, recent trades (300 per company) |
@@ -100,7 +102,7 @@ Bots and margin-call sales use this same path.
 | `botService` | The momentum and contrarian bots; `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
-| `organizerStateService` | The organizer console's snapshot, at most once a second |
+| `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
 | `roundService` | The event clock: steps, breaks, unlocks, organizer controls |
 | `roundLedger` | Saves and reads the round's state |
@@ -146,7 +148,7 @@ accepted while the clock is paused. In Session 3 the restart switches margin tra
 | `POST /api/auth/login`, `/organizer` | Token |
 | `GET /api/auth/name-status` | Whether a team name is taken |
 | `GET /api/companies` | The companies (needs a token) |
-| `GET /api/trades/:stockId` | A company's saved trade history (needs a token) |
+| `GET /api/trades/:stockId` | A company's saved trade history (needs a token; compressed with gzip when accepted) |
 | `GET /health` | Liveness |
 
 ### Socket events
@@ -222,12 +224,21 @@ price chart builds candles and moving averages in the browser from the trades al
 
 Colours, spacing and type come from `styles/tokens.css`.
 
+The participant screen is three columns on a wide window (companies and news; chart and your own tables;
+order ticket and order book) and one column on a phone. A `Card` is a size container, so tables and
+panels lay out by the width they are given, not the window's.
+
+The organizer console is loaded only when an organizer signs in. `components/ErrorBoundary` wraps the app:
+a rendering error shows a message and a reload button.
+
 ## Known limits
 
-- No login or order rate limiting yet.
+- Orders carry no request id, so a resent order is placed twice. The web app does not resend.
 - Round requests are remembered in memory only, so a request retried across a restart can act twice.
 - In a compressed run (`ROUND_TIME_SCALE`) the on-screen countdown is not scaled: it counts real
   seconds and jumps when the next message arrives.
-- The server does not retry the database if it is down at start.
-- One database is shared by local development, tests and the deployed server.
+- At start only the first contact with the database is retried; if it stays unreachable the server exits.
+- Live socket messages are not compressed.
+- One database is shared by local development and the deployed server. Server tests use a local database
+  and refuse a remote one unless overridden (`src/tests/testDatabase.ts`).
 - No big screen.

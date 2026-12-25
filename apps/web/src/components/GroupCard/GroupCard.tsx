@@ -79,6 +79,15 @@ export function GroupCard({
   }
 
   const grouped = group.members.length > 0;
+  // Nothing held and nothing possible: say why, without a form that cannot be used.
+  const unavailable = closed ? CLOSED_MESSAGE : lockedReason;
+  if (unavailable && !grouped && group.invites.length === 0) {
+    return (
+      <Card title="Your group">
+        <p className={styles.note}>{unavailable}</p>
+      </Card>
+    );
+  }
   const typed = name.trim();
   // One line for why the buttons are held: the first thing in the way.
   const reason = !connected

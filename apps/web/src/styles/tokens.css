@@ -51,12 +51,10 @@
   --width-form: 400px;
   /* The widest the trading screen grows. */
   --width-page: 1440px;
-  /* Companies, the selected company and the order ticket. The header's figures share them. */
-  --columns-floor: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1fr);
+  /* Companies and news, the selected company with your figures, and the order ticket. */
+  --columns-floor: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.25fr);
 
-  /* The room kept beside a company's name for its "Saving" badge, longest wording included. */
-  --width-saving: 9.5rem;
-  /* The company column of the tables under the floor: its name plus that room. */
+  /* The company column of the tables: its name and, while saving, the badge. */
   --width-ledger-company: 32%;
 
   /* The most the news list grows before it scrolls on its own. */

@@ -32,7 +32,7 @@
 }
 
 /* Clear of the figure above it when the row is a block. */
-@media (max-width: 899.98px) {
+@container card (max-width: 33.99rem) {
   .action > button {
     margin-top: var(--space-1);
   }

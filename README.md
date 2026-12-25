@@ -23,6 +23,20 @@ pnpm dev
 - Server: http://localhost:4000 (health check at `/health`)
 - Web: http://localhost:5173
 
+### Test database
+
+`pnpm test` writes to the local compose database, never to `DATABASE_URL`. Start it and apply the
+migrations first:
+
+```bash
+docker compose up -d
+local=postgresql://postgres:postgres@localhost:5432/trade_rush
+DATABASE_URL=$local DIRECT_URL=$local pnpm --filter @trade-rush/server db:deploy
+```
+
+For another local database set `TEST_DATABASE_URL`. A database on another machine is refused unless
+`ALLOW_REMOTE_TEST_DATABASE=1` is also set; the load test needs both to measure a remote one.
+
 **Never run `db:migrate` against the Supabase database.** It is for writing new migrations against a
 local database, and it can offer to reset the one it is pointed at. Use `db:deploy` there.
 
@@ -246,6 +260,7 @@ pnpm --filter @trade-rush/server team:split "Team name"
 Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
 console is one page for one operator:
 
+- **Header:** market open or not, and how many changes are waiting to be saved ("All saved" when none). A crash loses whatever is waiting, so do not restart the server until it says "All saved".
 - **Round:** the event clock and its controls, in an "Event controls" block (see "Running the round"). Besides Pause, Skip step and Close market it has **End session** (type `END`: jump to the next intermission, or close the event after session 3) and **Hard stop** (type `STOP`: pause the clock and halt every company at once; resume them separately).
 - **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), **pause or
   resume registration** while the market is still closed (a paused registration refuses new teams with
@@ -265,8 +280,9 @@ answer was lost says so instead of repeating itself.
 
 ### Working on the project
 
-See `PROJECT-STATUS.md` for where things stand and `DEVELOPMENT-PLAN.md` for what is next. Rules for
-everyone:
+See `PROJECT-STATUS.md` for where things stand, `DEVELOPMENT-PLAN.md` for what is next and
+`QUALITY-AUDIT.md` for the quality checklist. A workflow runs the checks below on every pull request.
+Rules for everyone:
 
 - One branch per piece of work, one git worktree per person or agent. Never switch branches in a
   folder someone else is working in.
@@ -304,7 +320,7 @@ database or is not empty. Supabase's own daily backups are a second copy, not a 
 - Unset `ROUND_OVERRIDE_ENABLED` and `ROUND_TIME_SCALE` on the server, restart it, and check that the
   console shows no override buttons.
 - After a restart the round comes back paused. Check the Round card and press **Resume round**.
-- Logins last 4 hours. Anyone who registered earlier than that has to log in again.
+- Logins last 12 hours, longer than the event, so nobody is signed out mid-session.
 - Run the server in the same region as the database. Orders are confirmed at once and saved just
   after, in order. No order is refused for waiting.
 - Stop the server normally (Ctrl-C, or the host's stop, which sends SIGTERM), never `kill -9`. It

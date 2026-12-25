@@ -1,20 +1,30 @@
+/* On a phone the name and Log out share the first line, with the figures under them. */
 .header {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "top logout"
+    "figures figures";
+  align-items: center;
   gap: var(--space-2);
   padding-bottom: var(--space-2);
   border-bottom: var(--stroke) solid var(--border-subtle);
 }
 
 .top {
+  grid-area: top;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
+}
+
+.logout {
+  grid-area: logout;
 }
 
 /* A long name with no spaces must not push the page sideways on a phone. */
 .name {
-  flex: 1;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -22,8 +32,12 @@
 }
 
 .figures {
-  display: grid;
-  gap: var(--space-2);
+  grid-area: figures;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  /* Each figure is already padded, so no column gap: cash and countdown share a phone's row. */
+  gap: var(--space-2) 0;
 }
 
 /* Inset like what is inside the panels below, so their words line up. */
@@ -69,9 +83,25 @@
   line-height: var(--line-tight);
 }
 
-@media (min-width: 900px) {
-  /* Fixed columns, so cash does not move when the value arrives. */
+/* One line on a laptop, so the trading floor starts near the top of the screen. */
+@media (min-width: 1100px) {
+  .header {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: "top figures logout";
+  }
+
   .figures {
-    grid-template-columns: var(--columns-floor);
+    column-gap: var(--space-3);
+  }
+
+  .figures > div:first-child {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    column-gap: var(--space-2);
+  }
+
+  .figures > div:first-child > :first-child {
+    grid-column: 1 / -1;
   }
 }

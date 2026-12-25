@@ -63,6 +63,31 @@ describe("PriceChart", () => {
     expect(screen.getByRole("img")).toHaveAttribute("aria-busy", "true");
   });
 
+  it("is headed by the company, with its price, change since opening, sector and risk", () => {
+    render(<PriceChart company={company} trades={[trade(0, 205)]} live halt={null} />);
+
+    const card = screen.getByRole("region", { name: "Nexora" });
+    expect(card).toHaveTextContent("₹205.00");
+    expect(card).toHaveTextContent("+2.50%");
+    expect(card).toHaveTextContent("Technology, high risk. Builds cloud software for businesses.");
+  });
+
+  it("keeps thirty minutes on screen while there are fewer candles than that", () => {
+    const { rerender } = render(<PriceChart company={company} trades={minutes(2)} live halt={null} />);
+    expect(chart().setVisibleLogicalRange).toHaveBeenLastCalledWith({ from: -0.5, to: 29.5 });
+
+    // Another trade inside the same minute leaves the view as the participant has it.
+    chart().setVisibleLogicalRange.mockClear();
+    rerender(<PriceChart company={company} trades={[...minutes(2), trade(1, 250)]} live halt={null} />);
+    expect(chart().setVisibleLogicalRange).not.toHaveBeenCalled();
+  });
+
+  it("leaves the view alone once thirty minutes have traded", () => {
+    render(<PriceChart company={company} trades={minutes(30)} live halt={null} />);
+
+    expect(chart().setVisibleLogicalRange).not.toHaveBeenCalled();
+  });
+
   it("says when the company has not traded yet", () => {
     render(<PriceChart company={company} trades={[]} live halt={null} />);
 

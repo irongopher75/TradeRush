@@ -1,5 +1,4 @@
-.fields,
-.types {
+.fields {
   display: flex;
   flex-direction: column;
 }
@@ -18,19 +17,28 @@
   gap: var(--space-1);
 }
 
+/* Side by side, so the ticket and the offers under it fit on a laptop screen. */
 .types {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--space-1);
 }
 
-/* Padding, corners, hover, focus and the pressed look come from the shared button. */
-.type {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
+.types > p {
+  grid-column: 1 / -1;
 }
 
-.typeName {
-  font-weight: var(--weight-strong);
+/* Padding, corners, hover, focus and the pressed look come from the shared button. */
+.entries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2) var(--space-1);
+}
+
+.entries > * {
+  flex: 1 1 8rem;
+  min-width: 0;
 }
 
 .caption,

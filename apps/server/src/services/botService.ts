@@ -267,7 +267,7 @@ export class BotService {
           ...this.stats[kind],
           placed: this.stats[kind].placed + 1,
           lastAt: this.now(),
-          last: `${side} ${action.quantity} ${symbol} at ${price}`,
+          last: `${side} ${action.quantity} ${symbol} at ₹${price.toFixed(2)}`,
         };
         this.deps.changed?.();
       } catch (error) {

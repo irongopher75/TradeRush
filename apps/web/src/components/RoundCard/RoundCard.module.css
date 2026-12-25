@@ -35,6 +35,10 @@
   margin: 0;
 }
 
+.extend > button {
+  justify-self: start;
+}
+
 /* The one figure read from across the desk. */
 .time {
   font-size: var(--size-display);

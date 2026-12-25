@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { lockedMessage } from "@trade-rush/shared";
+import { lockedMessage, shortLockedSellMessage } from "@trade-rush/shared";
 import type { BookSnapshot, Company, GroupState, Order, PortfolioSnapshot } from "@trade-rush/shared";
 import { OrderTicket, type OrderTicketProps } from "./OrderTicket";
 
@@ -478,15 +478,16 @@ describe("OrderTicket in a group and under the float cap", () => {
     await press("Sell");
     await enter(price(), "100");
     await enter(shares(), "6");
-    expect(screen.getByRole("alert")).toHaveTextContent(locked);
-    expect(screen.getByText("You can sell up to 5 shares.")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(shortLockedSellMessage(5));
+    // The free count is in the refusal, so it is not repeated beside it.
+    expect(screen.queryByText("You can sell up to 5 shares.")).not.toBeInTheDocument();
     expect(review()).toBeDisabled();
 
     rerender({
       shortLocked: locked,
       portfolio: { ...portfolio, risk: { ...portfolio.risk, marginOn: true, shortAllowance: 5000 } },
     });
-    expect(screen.getByRole("alert")).toHaveTextContent(locked);
+    expect(screen.getByRole("alert")).toHaveTextContent(shortLockedSellMessage(5));
     expect(screen.queryByText("Short sale")).not.toBeInTheDocument();
     expect(screen.queryByText(/You can short about/)).not.toBeInTheDocument();
     expect(review()).toBeDisabled();

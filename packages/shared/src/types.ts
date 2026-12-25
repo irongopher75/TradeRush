@@ -385,6 +385,8 @@ export interface OrganizerState {
   botsOn: boolean;
   /** New teams can register: the market is not open and the organizer has not paused registration. */
   registrationOpen: boolean;
+  /** Changes held in memory and not yet saved to the database. */
+  unsaved: number;
   /** Empty until the market opens and the bots are created. */
   bots: BotRow[];
   halts: HaltsSnapshot;

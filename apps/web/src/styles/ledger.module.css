@@ -1,7 +1,7 @@
 /*
- * The tables under the trading floor: from 900px a wider company column, with room for its
- * "Saving" badge, and equal columns after it, so both tables line up; a labelled block for each
- * row below that.
+ * The tables of holdings, orders, teams and bots: in a wide card a wider company column, with room
+ * for its "Saving" badge, and equal columns after it, so the tables line up; in a narrow one a
+ * labelled block for each row.
  */
 .table {
   width: 100%;
@@ -46,12 +46,13 @@
   font-weight: var(--weight-strong);
 }
 
-/* A company's name, with a fixed room beside it for its "Saving" badge, so nothing moves. */
+/* A company's name, with its "Saving" badge beside it, or under it where they do not both fit. */
 /* Centred, not on the baseline: the badge's border would add a pixel to the row. */
 .company {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  column-gap: var(--space-1);
 }
 
 .company > :first-child {
@@ -63,7 +64,6 @@
 .saving {
   display: flex;
   flex: none;
-  width: var(--width-saving);
   font-weight: var(--weight-regular);
 }
 
@@ -78,13 +78,13 @@
   font-size: var(--size-caption);
 }
 
-@media (min-width: 900px) {
+@container card (min-width: 34rem) {
   .table :is(th, td):first-child {
     width: var(--width-ledger-company);
   }
 }
 
-@media (max-width: 899.98px) {
+@container card (max-width: 33.99rem) {
   /* The cells name themselves here, so the headings are only read out. */
   .table thead {
     position: absolute;

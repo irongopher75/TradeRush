@@ -1,3 +1,4 @@
+import { lockedMessage, shortLockedSellMessage } from "@trade-rush/shared";
 import { describe, expect, it } from "vitest";
 import {
   SHORT_LIMIT,
@@ -61,6 +62,13 @@ describe("shortSale", () => {
 });
 
 describe("shortfall for a sell over the free holding", () => {
+  it("while short selling is locked, gives the server's refusal with the free count, once", () => {
+    const locked = lockedMessage("shorting", 3);
+    for (const free of [10, 0]) {
+      expect(shortfall(sell(30), 0, portfolio(free), 100, locked)).toEqual({ message: shortLockedSellMessage(free) });
+    }
+  });
+
   it("keeps the old refusals while margin trading is off", () => {
     expect(shortfall(sell(30), 0, portfolio(10, { marginOn: false }), 100)).toEqual({
       message: "You can sell up to 10 shares.",

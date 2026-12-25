@@ -210,35 +210,66 @@ export function ParticipantView({ session }: { session: Session }) {
             headingRef={newsHeading}
           />
         </div>
-        <div className={styles.offers}>
-          <div ref={back} className={styles.back}>
-            <Button variant="secondary" onClick={close}>
-              Back to companies
-            </Button>
+        <div className={styles.market}>
+          <div className={styles.offers}>
+            <div ref={back} className={styles.back}>
+              <Button variant="secondary" onClick={close}>
+                Back to companies
+              </Button>
+            </div>
+            {selected ? (
+              <PriceChart
+                key={`chart-${selected.id}`}
+                company={selected}
+                headingRef={heading}
+                trades={selectedTrades}
+                live={connected}
+                halt={halts[selected.id] ?? null}
+              />
+            ) : (
+              <Card title="Price chart">
+                <p className={styles.waiting}>The chart appears once the companies load.</p>
+              </Card>
+            )}
           </div>
-          {selected ? (
-            <PriceLadder
-              key={selected.id}
-              company={selected}
-              headingRef={heading}
-              book={book}
-              lastPrice={lastPrice}
-              live={connected}
+          <div className={styles.ledger}>
+            <div data-live={connected}>
+              <Holdings
+                rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
+                failed={error !== null}
+                saving={saving}
+              />
+            </div>
+            <div data-live={connected}>
+              <OpenOrders
+                orders={openOrders}
+                companies={companies ?? []}
+                connected={connected}
+                saving={saving}
+                onCancel={cancelOpen}
+              />
+            </div>
+            <BankCard
+              portfolio={portfolio}
+              connected={connected}
+              group={group}
+              lockedReason={lockedReason(round, "loans")}
+              closed={round?.phase === "ended"}
+              onBorrow={borrow}
+              onRepay={repay}
             />
-          ) : (
-            <Card title="Offers">
-              <p className={styles.waiting}>Offers appear once the companies load.</p>
-            </Card>
-          )}
-          {selected && (
-            <PriceChart
-              key={`chart-${selected.id}`}
-              company={selected}
-              trades={selectedTrades}
-              live={connected}
-              halt={halts[selected.id] ?? null}
+            <GroupCard
+              group={groupKnown ? group : null}
+              connected={connected}
+              pending={grouping}
+              error={groupError}
+              lockedReason={lockedReason(round, "mergers")}
+              closed={round?.phase === "ended"}
+              onInvite={invite}
+              onRespond={respond}
+              onSplit={split}
             />
-          )}
+          </div>
         </div>
         {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}
         <div className={styles.ticket} onFocus={keep}>
@@ -265,44 +296,13 @@ export function ParticipantView({ session }: { session: Session }) {
               <p className={styles.waiting}>The order ticket appears once the companies load.</p>
             </Card>
           )}
-        </div>
-      </div>
-      <div className={styles.ledger}>
-        <BankCard
-          portfolio={portfolio}
-          connected={connected}
-          group={group}
-          lockedReason={lockedReason(round, "loans")}
-          closed={round?.phase === "ended"}
-          onBorrow={borrow}
-          onRepay={repay}
-        />
-        <GroupCard
-          group={groupKnown ? group : null}
-          connected={connected}
-          pending={grouping}
-          error={groupError}
-          lockedReason={lockedReason(round, "mergers")}
-          closed={round?.phase === "ended"}
-          onInvite={invite}
-          onRespond={respond}
-          onSplit={split}
-        />
-        <div data-live={connected}>
-          <Holdings
-            rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
-            failed={error !== null}
-            saving={saving}
-          />
-        </div>
-        <div data-live={connected}>
-          <OpenOrders
-            orders={openOrders}
-            companies={companies ?? []}
-            connected={connected}
-            saving={saving}
-            onCancel={cancelOpen}
-          />
+          {selected ? (
+            <PriceLadder key={selected.id} book={book} lastPrice={lastPrice} live={connected} />
+          ) : (
+            <Card title="Order book">
+              <p className={styles.waiting}>Offers appear once the companies load.</p>
+            </Card>
+          )}
         </div>
       </div>
       {/* Always here, so that what it comes to say is read out. */}

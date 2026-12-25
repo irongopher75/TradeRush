@@ -1,3 +1,4 @@
+import { shortLockedSellMessage } from "@trade-rush/shared";
 import {
   availableTo,
   canAffordBuy,
@@ -65,7 +66,7 @@ export class EntityService {
     if (order.side === "sell") {
       const available = availableTo(this.get(order.entityId), resting);
       // Selling past the free holding is a short sale; selling shares the team holds never reaches this.
-      if (!canAffordSell(available, order.stockId, order.quantity)) this.gates?.check("shorting");
+      if (!canAffordSell(available, order.stockId, order.quantity)) this.checkShortingOpen(available, order.stockId);
       if (short.enabled) return checkShort(available, order, short);
       if (!canAffordSell(available, order.stockId, order.quantity)) {
         // A short holding (or one offered in full) leaves nothing free.
@@ -81,6 +82,16 @@ export class EntityService {
 
     if (order.type === "limit" && order.price !== undefined) {
       this.assertCanSpend(order.entityId, order.price * order.quantity, resting);
+    }
+  }
+
+  /** The round's short selling lock, reworded to say what the team can still sell. */
+  private checkShortingOpen(available: Entity, stockId: string): void {
+    try {
+      this.gates?.check("shorting");
+    } catch (error) {
+      if (!(error instanceof OrderRejected)) throw error;
+      throw new OrderRejected(shortLockedSellMessage(available.holdings[stockId] ?? 0));
     }
   }
 

@@ -23,3 +23,8 @@
   color: var(--text-muted);
   font-size: var(--size-caption);
 }
+
+/* A time is one word: the order's words wrap around it, never inside it. */
+.when {
+  white-space: nowrap;
+}

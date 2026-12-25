@@ -9,6 +9,7 @@ const state: OrganizerState = {
   botsOn: true,
   bots: [],
   registrationOpen: true,
+  unsaved: 0,
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 1 },
   teams: [],

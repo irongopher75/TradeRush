@@ -1,0 +1,5 @@
+.page {
+  composes: page from "../../styles/page.module.css";
+  max-width: var(--width-form);
+  margin: 0 auto;
+}

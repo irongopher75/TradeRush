@@ -204,6 +204,7 @@ async function bootstrap(): Promise<void> {
     botsOn: () => bots.on,
     bots: () => bots.snapshot(),
     registrationOpen: () => registration.isOpen,
+    unsaved: () => writes.size,
     round: () => round.state(),
     halts: () => halts.snapshot(),
     roster: () => groups.roster(),
@@ -298,7 +299,7 @@ async function bootstrap(): Promise<void> {
 
   // Orders are confirmed before they are saved, so a normal stop saves what is still waiting.
   let stopping = false;
-  const stop = async (reason: string) => {
+  const stop = async (reason: string, failed = false) => {
     if (stopping) return;
     stopping = true;
     console.log(`${reason}: taking no more orders, saving ${writes.size} writes.`);
@@ -319,11 +320,18 @@ async function bootstrap(): Promise<void> {
     // Only now may a waiting server start.
     await lock.release().catch(() => undefined);
     await prisma.$disconnect().catch(() => undefined);
-    process.exit(lost > 0 ? 1 : 0);
+    process.exit(failed || lost > 0 ? 1 : 0);
   };
   // Kept on, so a second Ctrl-C while saving is ignored rather than killing the process.
   process.on("SIGTERM", () => void stop("SIGTERM"));
   process.on("SIGINT", () => void stop("SIGINT"));
+  // An error nothing caught would otherwise end the process at once, losing the writes still waiting.
+  const crash = (error: unknown) => {
+    console.error("Unhandled error:", error);
+    void stop("Unhandled error", true);
+  };
+  process.on("uncaughtException", crash);
+  process.on("unhandledRejection", crash);
 }
 
 bootstrap().catch((error) => {

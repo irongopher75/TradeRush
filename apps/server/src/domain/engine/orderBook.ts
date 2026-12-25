@@ -42,14 +42,6 @@ export function replaceOrder(book: OrderBook, order: Order): OrderBook {
   return insertResting(removeOrder(book, order.id), order);
 }
 
-export function bestBid(book: OrderBook): Order | undefined {
-  return book.bids[0];
-}
-
-export function bestAsk(book: OrderBook): Order | undefined {
-  return book.asks[0];
-}
-
 export function findOrder(book: OrderBook, orderId: string): Order | undefined {
   return book.bids.find((o) => o.id === orderId) ?? book.asks.find((o) => o.id === orderId);
 }

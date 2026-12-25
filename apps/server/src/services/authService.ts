@@ -24,7 +24,8 @@ import {
 import * as userRepo from "../db/repositories/userRepo.js";
 import type { EntityService } from "./entityService.js";
 
-const TOKEN_LIFE = "4h";
+// Longer than the event day: a team that registers in the lobby must not be signed out mid-session.
+const TOKEN_LIFE = "12h";
 const SALT_BYTES = 16;
 const KEY_BYTES = 64;
 

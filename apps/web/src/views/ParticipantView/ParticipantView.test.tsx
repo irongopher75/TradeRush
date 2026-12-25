@@ -139,12 +139,12 @@ describe("ParticipantView", () => {
       "Companies",
       "News",
       "Nexora",
-      "Price chart",
-      "Trade Nexora",
-      "Bank",
-      "Your group",
       "My shares",
       "Open orders",
+      "Bank",
+      "Your group",
+      "Trade Nexora",
+      "Order book",
     ]);
   });
 
@@ -412,12 +412,13 @@ describe("ParticipantView", () => {
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Companies",
       "News",
-      "Offers",
-      "Trade",
-      "Bank",
-      "Your group",
+      "Price chart",
       "My shares",
       "Open orders",
+      "Bank",
+      "Your group",
+      "Trade",
+      "Order book",
     ]);
     expect(screen.queryByRole("button", { name: "Review order" })).not.toBeInTheDocument();
   });
@@ -769,7 +770,7 @@ describe("ParticipantView round", () => {
     await userEvent.click(screen.getByRole("button", { name: "Sell" }));
     await userEvent.type(screen.getByLabelText("Shares"), "21");
     await userEvent.type(screen.getByLabelText("Price per share (₹)"), "200");
-    expect(screen.getByRole("alert")).toHaveTextContent("Short selling is not available until Session 3.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Selling more would be short selling, which opens in Session 3.");
   });
 
   it("after the closing bell, says the market has closed and stops inviting merges", () => {

@@ -14,6 +14,8 @@ import { prefersReducedMotion } from "../../lib/motion";
 
 export const SHORT_PERIOD = 10;
 export const LONG_PERIOD = 20;
+/** The least time shown, so a young market's few candles are not a sliver at the left edge. */
+export const MIN_MINUTES = 30;
 
 /** Candles give up the foot of the plot to the volume bars while they show. */
 const MARGINS_ALONE = { top: 0.1, bottom: 0.1 };
@@ -98,6 +100,13 @@ export function drawChart(container: HTMLElement): DrawnChart {
 
   return {
     show(next) {
+      // Only when a candle is added, so a trade inside one minute never undoes a scroll or zoom.
+      const grew = next.length !== shown.length;
+      const holdWidth = () => {
+        if (grew && next.length > 0 && next.length < MIN_MINUTES) {
+          chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: MIN_MINUTES - 0.5 });
+        }
+      };
       const from = firstChange(shown, next);
       const lines = {
         candles: next.map((candle) => ({ ...candle, time: at(candle.time) })),
@@ -111,6 +120,7 @@ export function drawChart(container: HTMLElement): DrawnChart {
         short.setData(lines.short);
         long.setData(lines.long);
         volume.setData(lines.volume);
+        holdWidth();
         return;
       }
       if (from === next.length) return;
@@ -121,6 +131,7 @@ export function drawChart(container: HTMLElement): DrawnChart {
       fresh(lines.short).forEach((point) => short.update(point));
       fresh(lines.long).forEach((point) => long.update(point));
       fresh(lines.volume).forEach((point) => volume.update(point));
+      holdWidth();
     },
     setIndicators(on) {
       for (const series of [short, long, volume]) series.applyOptions({ visible: on });

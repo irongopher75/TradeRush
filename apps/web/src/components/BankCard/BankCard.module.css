@@ -97,23 +97,8 @@
   color: var(--warn);
 }
 
-@media (min-width: 900px) {
-  /* The figures under the company list and the offers, the form under the ticket. */
-  .body {
-    grid-template-columns: var(--columns-floor);
-    align-items: start;
-  }
-
-  .closed {
-    grid-column: 1 / -1;
-  }
-
+@container card (min-width: 34rem) {
   .figures {
-    grid-column: 1 / 3;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
-  .form {
-    grid-column: 3;
   }
 }

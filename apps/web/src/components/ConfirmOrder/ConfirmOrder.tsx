@@ -80,8 +80,8 @@ function Figures({ order, shares, total, portfolio }: FiguresProps) {
           </div>
         </dl>
         <p className={styles.caption}>
-          A 10% price move changes this by {market ? "about " : ""}
-          <span className={styles.amount}>±{move}</span>
+          If the price moves 10%, these shares gain or lose {market ? "about " : ""}
+          <span className={styles.amount}>{move}</span>
         </p>
       </>
     );
