@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 23 December 2026. What comes next is in
+Written for anyone joining the project; last updated 25 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -28,7 +28,8 @@ feature count.
 | 9 | Round orchestration | Audit passed on the second pass, merged |
 | 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
-| 13 | Write batching and security hardening | Awaiting audit on `phase-13-write-batching-and-security-hardening`: batched order saves, two dependency pins, row-level security on `_prisma_migrations` |
+| 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
+| 14 | Quality audit and optimisation | On `phase-14-quality-audit-and-optimisation`, not merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -240,7 +241,7 @@ are not covered by that audit and still need the owner.
 - Not built, by decision: the organizer cannot see participants' scripts or their uptime.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
-### Phase 13: write batching and security hardening (awaiting audit)
+### Phase 13: write batching and security hardening (merged)
 
 - Built: orders and cancels waiting to be saved are written together, up to 50 in one statement
   (`services/writeQueue.ts`), so a backlog costs one database round trip per batch instead of one per
@@ -253,7 +254,16 @@ are not covered by that audit and still need the owner.
   denial-of-service advisories (`pnpm-workspace.yaml`). `path-to-regexp`'s and `esbuild`'s advisories
   are left open, with reasons recorded in `CHANGELOG.md`: neither is reachable through this app.
 - `pnpm audit --prod` on this branch reports those two advisories and no others.
-- Not done: re-measuring the load test on Render.
+- Not done: re-measuring the load test on Render, applying the new migration to the real database
+  (`pnpm --filter @trade-rush/server db:deploy`, which needs `DIRECT_URL`) and deploying the server.
+
+### Phase 14: quality audit and optimisation (not merged)
+
+- [QUALITY-AUDIT.md](QUALITY-AUDIT.md) checks 150 signs of careless software and lists the open items in
+  the order to take them. `CHANGELOG.md` says what changed.
+- Checked on a local copy: 829 server tests (1 load test skipped) and 646 web tests pass, with typecheck,
+  lint and build; screens viewed in a headless browser at 1440, 1024, 900 and 390 pixels.
+- Not checked: the deployed site, real phones, a keyboard-only walk-through, the new workflow's first run.
 
 ## Deployment
 
@@ -265,8 +275,7 @@ are not covered by that audit and still need the owner.
 
 Because the database is shared:
 
-- Server tests use the local compose database (`TEST_DATABASE_URL`), not this one. Not yet run against a
-  local database: the last full run was against this one.
+- Server tests use the local compose database (`TEST_DATABASE_URL`), not this one.
 - Never run `db:migrate` against it. Use `db:deploy`.
 - Never run `market:open` while developing: it closes registration and cannot be undone by command.
 - A local server cannot start while Render is running, because Render holds the lock. Suspend
@@ -281,6 +290,9 @@ Because the database is shared:
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
 - Halts are held in memory, so a restart resumes trading.
+- Orders carry no request id, so an order sent twice is placed twice. The web app does not resend; a
+  participant's own script could.
+- There are no error alerts: someone has to watch the server log on the day.
 - A round request retried across a server restart can act twice.
 - In a compressed run the on-screen countdown is not scaled.
 - Group invitations are held in memory, so a restart drops them. A member who brought almost nothing can leave a split with slightly more debt than cash because each is rounded down on its own.

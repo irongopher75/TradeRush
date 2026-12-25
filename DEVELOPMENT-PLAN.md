@@ -112,6 +112,11 @@ Scope:
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
+## Phase 14: quality audit and optimisation (not merged)
+
+**Status:** built on its own branch. The open items, in order, are at the end of
+[QUALITY-AUDIT.md](QUALITY-AUDIT.md); the first is the deployed dry run, restore test and venue test.
+
 ## In the event proposal but in no phase yet
 
 The proposal promises these. The owner needs to place each in a phase or drop it.

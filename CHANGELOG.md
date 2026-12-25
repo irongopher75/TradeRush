@@ -141,3 +141,32 @@ Two advisories are left open. `path-to-regexp` (under Express 4) needs Express 5
 app's route patterns are fixed strings, never built from request input. `esbuild` (under `tsx`, which
 runs the server, and under Vite) concerns esbuild's own development server, which neither the server
 nor the build starts.
+
+## Phase 14 — Quality audit and optimisation
+
+`QUALITY-AUDIT.md` checks the product against 150 signs of careless software, with a verdict and a note
+for each, and lists what is still open. What was changed as a result:
+
+**Participant screen.** Three columns: companies and news; the company's price, chart and your own shares,
+orders, bank and group; the order ticket and order book. The chart is titled with the company and shows
+its price and change, and keeps at least 30 minutes wide so a new market is not a sliver. The order book
+shows five price levels. Panels and tables now size themselves to their own width. A locked group panel
+shows only why. Log out moved aside, and on a phone cash and the countdown share a row. The login screen
+says how the game works in three lines. The confirm step says what a 10% move means in words. If the
+screen fails, it says so and offers a reload instead of going blank.
+
+**Organizer console.** It shows how many changes are waiting to be saved. The selected page tab is
+readable again, switches are no longer stretched, and it is downloaded only by organizers.
+
+**Server.** Logins last 12 hours, not 4, so a team that registered early is not signed out during the last
+session. An error nothing caught now saves the waiting writes before the server exits. Trade history is
+sent compressed (5,000 trades: 1,434 kB to about 308 kB). Responses no longer name the server framework.
+A refused sale says how many shares are free while short selling is locked. Bot activity shows money the
+same way as the rest of the app. Two unused functions were removed.
+
+**Testing and delivery.** Server tests use a local database and refuse a remote one unless told
+otherwise, and `pnpm test` now passes that setting through. A workflow runs typecheck, lint, tests and
+build on pull requests and pushes; it has not run yet.
+
+Compressing live socket messages was tried and left out: it delayed delivery enough to fail live-update
+tests, for little saving.
