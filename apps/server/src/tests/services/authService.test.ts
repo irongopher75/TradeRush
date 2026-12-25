@@ -18,9 +18,9 @@ describe("tokens", () => {
     expect(verifyToken(signToken(claims, SECRET), SECRET)).toEqual(claims);
   });
 
-  it("lasts four hours", () => {
+  it("outlasts the event day", () => {
     const payload = jwt.decode(signToken(claims, SECRET)) as { iat: number; exp: number };
-    expect(payload.exp - payload.iat).toBe(4 * 60 * 60);
+    expect(payload.exp - payload.iat).toBe(12 * 60 * 60);
   });
 
   it("rejects a tampered token", () => {

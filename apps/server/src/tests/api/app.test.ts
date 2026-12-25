@@ -159,6 +159,24 @@ describe("HTTP API", () => {
     await expect(call("/api/trades/s1")).resolves.toMatchObject({ status: 401, body: { error: "Please log in again." } });
   });
 
+  it("compresses a trade history for a caller that accepts it, and not for one that does not", async () => {
+    const token = signToken({ entityId: "e1", role: "participant", teamName: "Team" }, SECRET);
+    const ask = (encoding: string) =>
+      call("/api/trades/s1", { headers: { authorization: `Bearer ${token}`, "accept-encoding": encoding } });
+
+    const packed = await ask("gzip");
+    expect(packed.headers.get("content-encoding")).toBe("gzip");
+    expect(packed.body).toEqual([trade]);
+    const plain = await ask("identity");
+    expect(plain.headers.get("content-encoding")).toBeNull();
+    expect(plain.body).toEqual([trade]);
+  });
+
+  it("does not say what it is built with", async () => {
+    const { headers } = await call("/health");
+    expect(headers.get("x-powered-by")).toBeNull();
+  });
+
   it("never logs or echoes what a request carried", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

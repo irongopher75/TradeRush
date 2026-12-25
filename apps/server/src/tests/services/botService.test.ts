@@ -423,7 +423,7 @@ describe("BotService snapshot", () => {
 
     const rows = bots.snapshot();
     expect(rows.every((row) => row.ordersPlaced > 0 && row.lastActionAt !== null)).toBe(true);
-    expect(rows[0]!.lastAction).toMatch(/^(buy|sell) \d+ (NEXO|CRVN) at \d/);
+    expect(rows[0]!.lastAction).toMatch(/^(buy|sell) \d+ (NEXO|CRVN) at ₹\d+\.\d{2}$/);
     expect(changed).toHaveBeenCalled();
   });
 });

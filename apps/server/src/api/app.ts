@@ -33,6 +33,7 @@ export function createApp(deps: {
   corsOrigin: string;
 }): Express {
   const app = express();
+  app.disable("x-powered-by");
   // Behind Render's proxy, so `req.ip` is the caller's address and not the proxy's.
   app.set("trust proxy", 1);
   app.use(cors({ origin: deps.corsOrigin }));
