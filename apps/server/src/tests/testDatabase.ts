@@ -6,8 +6,8 @@ const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 function isLocal(url: string): boolean {
   if (!URL.canParse(url)) return false;
   const { hostname, searchParams } = new URL(url);
-  // A `host` parameter would send the connection elsewhere.
-  return LOCAL_HOSTS.has(hostname) && !searchParams.has("host");
+  // A `host` or `hostaddr` parameter would send the connection elsewhere.
+  return LOCAL_HOSTS.has(hostname) && !searchParams.has("host") && !searchParams.has("hostaddr");
 }
 
 /**

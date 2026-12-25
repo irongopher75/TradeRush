@@ -304,3 +304,13 @@ Because the database is shared:
 - Loan interest is charged by hand; the round only prompts for it.
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.
+
+### Phase 15: shared trading in groups, sized for 60 logins (not merged)
+
+- Each student has one login; 60 are expected. Every member of a group trades, cancels, borrows and
+  repays; the captain alone invites, accepts and splits.
+- Checked on a local database: 828 server tests (1 load test skipped) and 644 web tests pass, with
+  typecheck, lint and build. One earlier full server run had three timeouts in the organizer feed
+  tests; three runs of that file alone and two later full runs passed, so the cause is not known.
+- Not checked: a browser, or the deployed server.
+

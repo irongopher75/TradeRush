@@ -215,7 +215,6 @@ function Ticket({
                 key={value}
                 type="button"
                 variant="secondary"
-                className={styles.type}
                 aria-pressed={type === value}
                 disabled={value === "market" && Boolean(marketBlock)}
                 onClick={() => setType(value)}

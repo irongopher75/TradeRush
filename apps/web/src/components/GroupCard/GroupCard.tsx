@@ -78,6 +78,20 @@ export function GroupCard({
     );
   }
 
+  const answers = (
+    <>
+      {/* Always here, so what it comes to say is read out. */}
+      <p role="status" className={styles.answer}>
+        {done}
+      </p>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+    </>
+  );
+
   const grouped = group.members.length > 0;
   // Nothing held and nothing possible: say why, without a form that cannot be used.
   const unavailable = closed ? CLOSED_MESSAGE : lockedReason;
@@ -85,6 +99,7 @@ export function GroupCard({
     return (
       <Card title="Your group">
         <p className={styles.note}>{unavailable}</p>
+        {answers}
       </Card>
     );
   }
@@ -237,15 +252,7 @@ export function GroupCard({
             {reason}
           </p>
         )}
-        {/* Always here, so what it comes to say is read out. */}
-        <p role="status" className={styles.answer}>
-          {done}
-        </p>
-        {error && (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
-        )}
+        {answers}
       </div>
     </Card>
   );

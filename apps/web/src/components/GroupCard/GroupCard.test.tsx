@@ -204,6 +204,11 @@ describe("GroupCard", () => {
 
 describe("GroupCard round locks", () => {
   const locked = "Mergers are not available until Session 3.";
+
+  it("still shows a refusal when nothing but the lock is left to show", () => {
+    setup({ group: alone, closed: true, error: "That invitation is gone." });
+    expect(screen.getByRole("alert")).toHaveTextContent("That invitation is gone.");
+  });
   const invited = { ...alone, onBreak: true, invites: [{ id: "i1", from: "TEST-bob", size: 2 }] };
 
   it("holds invite and accept while mergers are locked, and says why", () => {

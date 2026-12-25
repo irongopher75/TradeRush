@@ -16,7 +16,7 @@ describe("testDatabaseUrl", () => {
   });
 
   it("refuses a database that is not on this machine, without printing its URL", () => {
-    for (const url of [REMOTE, "postgresql://postgres@localhost/x?host=db.example.com", "not a url"]) {
+    for (const url of [REMOTE, "postgresql://postgres@localhost/x?host=db.example.com", "postgresql://postgres@localhost/x?hostaddr=203.0.113.1", "not a url"]) {
       expect(() => testDatabaseUrl({ TEST_DATABASE_URL: url })).toThrow(/ALLOW_REMOTE_TEST_DATABASE/);
       expect(() => testDatabaseUrl({ TEST_DATABASE_URL: url })).not.toThrow(/secret|example\.com/);
     }
