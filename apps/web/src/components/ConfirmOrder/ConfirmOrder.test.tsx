@@ -148,8 +148,8 @@ describe("ConfirmOrder", () => {
 
     expect(figure("Total cost")).toBe("about ₹200.00");
     expect(figure("Cash left")).toBe("about ₹300.00");
-    expect(screen.getByText(/10% price move/).textContent).toBe(
-      "A 10% price move changes this by about ±₹20.00",
+    expect(screen.getByText(/price moves 10%/).textContent).toBe(
+      "If the price moves 10%, these shares gain or lose about ₹20.00",
     );
   });
 
@@ -168,8 +168,8 @@ describe("ConfirmOrder", () => {
 
     expect(figure("Total cost")).toBe("at most ₹200.00");
     expect(figure("Cash left")).toBe("at least ₹300.00");
-    expect(screen.getByText(/10% price move/).textContent).toBe(
-      "A 10% price move changes this by ±₹20.00",
+    expect(screen.getByText(/price moves 10%/).textContent).toBe(
+      "If the price moves 10%, these shares gain or lose ₹20.00",
     );
   });
 

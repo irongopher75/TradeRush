@@ -117,12 +117,22 @@ export function LoginView() {
   return (
     <main className={styles.page}>
       <div className={styles.column}>
-        <h1>Trade Rush</h1>
-        <p className={styles.intro}>
-          {organizer
-            ? "Organizers log in with a name and passphrase."
-            : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
-        </p>
+        <div>
+          <h1>Trade Rush</h1>
+          <p className={styles.intro}>
+            {organizer
+              ? "Organizers log in with a name and passphrase."
+              : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
+          </p>
+          {/* Most teams have never traded. */}
+          {!organizer && (
+            <ul className={styles.how} aria-label="How it works">
+              <li>Prices move only when someone buys or sells.</li>
+              <li>A market order trades now. A limit order waits for your price.</li>
+              <li>Watch the news. It can change what others will pay.</li>
+            </ul>
+          )}
+        </div>
         <Card>
           {organizer ? (
             <OrganizerForm

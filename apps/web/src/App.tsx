@@ -1,5 +1,10 @@
+import { ErrorBoundary } from "./components/ErrorBoundary/ErrorBoundary";
 import { AppRouter } from "./router";
 
 export function App() {
-  return <AppRouter />;
+  return (
+    <ErrorBoundary>
+      <AppRouter />
+    </ErrorBoundary>
+  );
 }

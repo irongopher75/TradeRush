@@ -2,13 +2,36 @@
   composes: page from "../../styles/page.module.css";
 }
 
-/* Anchored left at every width, not floated in the middle. */
+/* What the game is, then the form. */
 .column {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
   max-width: var(--width-form);
+  margin: 0 auto;
 }
 
 .intro {
   color: var(--text-muted);
+}
+
+.how {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding-left: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+/* Side by side where there is room, so the screen is not half empty. */
+@media (min-width: 900px) {
+  .column {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-5);
+    max-width: calc(2 * var(--width-form) + var(--space-5));
+    align-items: start;
+  }
 }
 
 .form {
@@ -23,7 +46,7 @@
   font-size: var(--size-caption);
 }
 
+/* The way in for the few: its own width, so it does not rival the team's button. */
 .entry {
-  margin-top: var(--space-2);
-  width: 100%;
+  margin-top: var(--space-3);
 }
