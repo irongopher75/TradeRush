@@ -34,6 +34,8 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     prisma.$on("query", ({ query }) => queries.push(query));
     await run();
     await market.orders.flush();
+    // Prisma reports a query after the call that ran it has resolved.
+    await vi.waitFor(() => expect(queries).not.toHaveLength(0));
     return queries;
   }
 
