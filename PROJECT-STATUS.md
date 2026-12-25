@@ -5,7 +5,7 @@ Written for anyone joining the project; last updated 25 December 2026. What come
 
 ## What this is
 
-A live stock market simulator for a college techfest: 30 to 50 participants trade six fictional
+A live stock market simulator for a college techfest: 60 participants trade six fictional
 companies in three one-hour sessions, about 4 hours in all with intermissions, kickoff and wrap-up
 (to be confirmed against the venue booking). Prices move only from orders: those of
 participants and of two disclosed market bots. It runs once, live, so correctness matters more than
@@ -226,6 +226,9 @@ are not covered by that audit and still need the owner.
   a backlog loses the unsaved orders. **Saving is now batched (Phase 13)**, and re-run locally with a
   simulated 60ms round trip, the same 60-team run went from 1062 unsaved writes to 0. Still
   re-measure from Render, in Singapore, next to the database, before the event.
+- With 60 participants as 60 teams, run on a local database (30 seconds each, no delay added): no writes
+  were left unsaved at 12, 60 or 120 orders a second, and at 12 a second each screen received about
+  5 kB a second. Not measured from Render or on the venue network.
 - Not done: the deployed dry run on the venue network, a tested restore, and the Render redeploy check.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.

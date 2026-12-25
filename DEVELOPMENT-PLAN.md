@@ -101,7 +101,7 @@ Scope:
 - Paid, always-on server in the same region as the database. The free plan sleeps and can lose
   orders.
 - Test a redeploy: the old and new server must not overlap.
-- Load and speed test with 50 participants. Tool built; first result: saving to the database lags at busy rates (see PROJECT-STATUS). Re-measure from Render.
+- Load and speed test with 60 participants. Tool built; first result: saving to the database lags at busy rates (see PROJECT-STATUS). Re-measure from Render.
 - Real dry run on the venue network, with a backup hotspot.
 - Database backup before the event, and a tested restore.
 - Separate test data from event data. Today one database serves everything.
@@ -136,7 +136,7 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 
 | Topic | Proposal | Project today |
 | --- | --- | --- |
-| Participants | 20 to 30 | The owner's rules say 30 to 50 |
+| Participants | 20 to 30 | 60, confirmed by the owner on 2026-12-25 |
 | Starting capital | ₹1,00,000 cash | ₹80,000 cash plus shares, ₹1,00,000 in total |
 | Rumours | Participants' posted rumours are scored | Only organizers post; participants read (owner's decision) |
 | Market makers | Volunteers place orders | Two automatic bots |

@@ -10,13 +10,13 @@ import type { MarketServer } from "../../ws/types.js";
 import { bankFor, groupsFor, callsFor, createMarket, haltsFor } from "../fixtures.js";
 
 /**
- * 50 teams each placing an order every LOAD_EVERY_MS for LOAD_SECONDS, against the real database, with
+ * 60 teams (one per participant, the most there can be) each placing an order every LOAD_EVERY_MS for LOAD_SECONDS, against the real database, with
  * the default order limit. Orders are answered from memory and saved after, so it reports how far the
  * saving falls behind (`writes.size`) and how long it takes to catch up. Skipped unless LOAD_TEST=1.
  * Run: `LOAD_TEST=1 [LOAD_EVERY_MS=500] pnpm --filter @trade-rush/server exec vitest run src/tests/load`.
  * The result depends on the distance to the database: run it from the host, not a laptop.
  */
-const TEAMS = 50;
+const TEAMS = 60;
 const SECONDS = Number(process.env.LOAD_SECONDS ?? 30);
 /** One order per team every this long: 5000 is a busy human, 500 is the order limit's sustained rate. */
 const EVERY_MS = Number(process.env.LOAD_EVERY_MS ?? 5000);
@@ -24,7 +24,7 @@ const SECRET = "load-secret";
 
 const percentile = (sorted: number[], p: number) => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))]!;
 
-describe.skipIf(process.env.LOAD_TEST !== "1")("50 teams at the sustained order rate", { timeout: 900_000 }, () => {
+describe.skipIf(process.env.LOAD_TEST !== "1")("60 teams at the sustained order rate", { timeout: 900_000 }, () => {
   let httpServer: HttpServer;
   let io: MarketServer;
   let market: Awaited<ReturnType<typeof createMarket>>;

@@ -9,7 +9,7 @@ For setup and commands see [README.md](README.md); for status see
 ## The system at a glance
 
 ```
-  Participants (30 to 50)          Organizer (one)
+  Participants (60)                Organizer (one)
         browser                        browser                 terminal scripts
            \                              |                          |
             \    HTTPS (login)            |                          |
