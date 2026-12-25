@@ -135,7 +135,9 @@ A security review (against an isolated local copy, never the live deployment) fo
 fixed: `_prisma_migrations` is now covered by the same row-level-security defense as every other table
 (enabled, no policy, so Supabase's data API would return nothing from it); and `qs`, `body-parser` and
 `ws` are pinned via `pnpm-workspace.yaml` overrides to versions without their known denial-of-service
-advisories. `path-to-regexp`'s advisory (in a transitive dependency of Express 4) and `esbuild`'s (only
-reachable through Vite's dev server, not the deployed server) are left as-is: fixing either needs a
-breaking major-version jump, and neither is reachable through this app's routes or its production
-runtime.
+advisories.
+
+Two advisories are left open. `path-to-regexp` (under Express 4) needs Express 5 to fix, and this
+app's route patterns are fixed strings, never built from request input. `esbuild` (under `tsx`, which
+runs the server, and under Vite) concerns esbuild's own development server, which neither the server
+nor the build starts.

@@ -252,8 +252,8 @@ are not covered by that audit and still need the owner.
   defense as every other table; `qs`, `body-parser` and `ws` are pinned to versions without their known
   denial-of-service advisories (`pnpm-workspace.yaml`). `path-to-regexp`'s and `esbuild`'s advisories
   are left open, with reasons recorded in `CHANGELOG.md`: neither is reachable through this app.
-- Not done: re-measuring the load test on Render; a dependency scan after this merge to confirm the
-  advisory count dropped as expected.
+- `pnpm audit --prod` on this branch reports those two advisories and no others.
+- Not done: re-measuring the load test on Render.
 
 ## Deployment
 
