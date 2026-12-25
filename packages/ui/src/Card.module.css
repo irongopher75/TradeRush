@@ -1,4 +1,6 @@
 .card {
+  /* What is inside lays itself out by the card's width, not the window's. */
+  container: card / inline-size;
   padding: var(--space-2);
   border-radius: var(--radius-panel);
   background: var(--bg-raised);

@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Ref } from "react";
 import type { Company, Halt, Trade } from "@trade-rush/shared";
-import { Badge, Button, Card, spokenLoading } from "@trade-rush/ui";
+import { Badge, Button, Card, placeholder, spokenLoading } from "@trade-rush/ui";
+import { changeFrom, trendOf } from "../../lib/calc";
 import { toCandles } from "../../lib/candles";
-import { formatMoney } from "../../lib/format";
+import { formatMoney, formatSignedPercent } from "../../lib/format";
 import { drawChart, LONG_PERIOD, SHORT_PERIOD, type DrawnChart } from "./drawChart";
 import styles from "./PriceChart.module.css";
 
 export interface PriceChartProps {
   company: Company;
+  /** Lets the caller move focus to the company's name. */
+  headingRef?: Ref<HTMLHeadingElement>;
   /** The company's trades, oldest first; undefined until they arrive. */
   trades: Trade[] | undefined;
   live: boolean;
@@ -32,7 +35,7 @@ function Average({ period, have, line }: { period: number; have: number; line: s
  * The selected company's price, one candle a minute, drawn from the trades the store already
  * holds. Averages and volume are a view of those same candles, shown or hidden on this screen only.
  */
-export function PriceChart({ company, trades, live, halt }: PriceChartProps) {
+export function PriceChart({ company, headingRef, trades, live, halt }: PriceChartProps) {
   const [indicators, setIndicators] = useState(false);
   const candles = useMemo(() => toCandles(trades ?? []), [trades]);
   const plot = useRef<HTMLDivElement>(null);
@@ -51,14 +54,28 @@ export function PriceChart({ company, trades, live, halt }: PriceChartProps) {
   useEffect(() => chart.current!.setLive(live), [live]);
 
   const latest = candles.at(-1);
+  const price = latest?.close ?? (trades ? company.openingPrice : null);
+  // To the hundredth of a percent that is shown, so a shown zero is not colored.
+  const change = price === null ? null : Math.round(changeFrom(price, company.openingPrice) * 10_000) / 10_000;
   const description = latest
     ? `Price of ${company.name}, one candle a minute: ${candles.length} ${candles.length === 1 ? "candle" : "candles"}, the latest closing at ${formatMoney(latest.close)}.`
     : `Price of ${company.name}, one candle a minute: no trades yet.`;
 
   return (
-    <Card title="Price chart">
+    <Card title={company.name} titleRef={headingRef}>
       <div className={styles.bar}>
-        <p className={styles.explain}>One candle a minute. Hollow green closed higher, solid red closed lower.</p>
+        <p className={styles.quote} data-live={live}>
+          {price === null ? (
+            placeholder
+          ) : (
+            <>
+              <span className={styles.price} data-figure>
+                {formatMoney(price)}
+              </span>
+              <span data-trend={trendOf(change!)}>{formatSignedPercent(change!)}</span>
+            </>
+          )}
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -68,6 +85,9 @@ export function PriceChart({ company, trades, live, halt }: PriceChartProps) {
           Averages and volume
         </Button>
       </div>
+      <p className={styles.about}>
+        {company.sector}, {company.risk} risk. {company.profile}
+      </p>
       {indicators && (
         <ul className={styles.key} aria-label="Key">
           <Average period={SHORT_PERIOD} have={candles.length} line={styles.short!} />
@@ -97,6 +117,7 @@ export function PriceChart({ company, trades, live, halt }: PriceChartProps) {
         )}
       </div>
       {!trades && spokenLoading}
+      <p className={styles.explain}>One candle a minute. Hollow green closed higher, solid red closed lower.</p>
     </Card>
   );
 }

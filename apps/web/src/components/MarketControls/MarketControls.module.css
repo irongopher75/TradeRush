@@ -34,6 +34,11 @@
   margin: 0;
 }
 
+/* A button as wide as its words: a full-width bar made every switch look like the main action. */
+.row > button {
+  justify-self: start;
+}
+
 /* The control's name on the left, its state from the snapshot against the right edge. */
 .head {
   display: flex;
@@ -93,4 +98,22 @@
 /* "All companies" is longer than any symbol. */
 .targets > :first-child {
   grid-column: 1 / -1;
+}
+
+/* The switches two to a row where the card is wide, so the console is shorter; halts take a whole row. */
+@container card (min-width: 30rem) {
+  .body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-3);
+    align-content: start;
+  }
+
+  .body > .row:nth-of-type(2) {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .body > .row:last-of-type {
+    grid-column: 1 / -1;
+  }
 }

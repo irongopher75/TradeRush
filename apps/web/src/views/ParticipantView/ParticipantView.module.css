@@ -7,7 +7,13 @@
   margin: 0 auto;
 }
 
+/* Tighter than the other pages: the chart and the ticket have to share one screen. */
+.page {
+  padding: var(--space-2) var(--space-2);
+}
+
 .floor,
+.market,
 .ledger {
   display: flex;
   flex-direction: column;
@@ -29,11 +35,23 @@
   gap: var(--space-1);
 }
 
-/* A grid of one, so each panel fills its column and the three end level. */
-.floor > div {
+/*
+ * A column of panels. The one track is allowed to shrink: without that a chart keeps its widest
+ * size and runs over the next column when the window narrows.
+ */
+.floor > div,
+.ledger {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--space-2);
   min-width: 0;
+}
+
+.offers {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
 }
 
 /* The way back is its own width, not the column's. */
@@ -78,11 +96,6 @@
   .floor {
     display: grid;
     grid-template-columns: var(--columns-floor);
-  }
-
-  /* Where the other columns run longer, the news card takes the extra, not the company list. */
-  .companies {
-    grid-template-rows: auto 1fr;
   }
 
   .back {

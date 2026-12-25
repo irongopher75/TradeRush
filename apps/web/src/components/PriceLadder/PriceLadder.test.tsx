@@ -1,17 +1,8 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { BookSnapshot, Company, PriceLevel } from "@trade-rush/shared";
+import type { BookSnapshot, PriceLevel } from "@trade-rush/shared";
 import { PriceLadder } from "./PriceLadder";
 
-const company: Company = {
-  id: "nexo",
-  symbol: "NEXO",
-  name: "Nexora",
-  sector: "Technology",
-  risk: "high",
-  profile: "Builds cloud software for businesses.",
-  openingPrice: 200,
-};
 const level = (price: number, quantity = 10): PriceLevel => ({ price, quantity });
 /** Levels arrive best first: asks rising, bids falling. */
 const book = (asks: PriceLevel[], bids: PriceLevel[], stockId = "nexo"): BookSnapshot => ({
@@ -30,7 +21,6 @@ describe("PriceLadder", () => {
   it("puts the best offer of each side nearest the last price", () => {
     const { container } = render(
       <PriceLadder
-        company={company}
         book={book([level(100), level(110)], [level(90), level(80)])}
         lastPrice={95}
         live
@@ -49,23 +39,14 @@ describe("PriceLadder", () => {
     ).toBeInTheDocument();
   });
 
-  it("heads the panel with the company, its sector, risk and profile", () => {
-    render(<PriceLadder company={company} book={null} lastPrice={200} live />);
+  it("heads the panel as the order book", () => {
+    render(<PriceLadder book={null} lastPrice={200} live />);
 
-    expect(screen.getByRole("region", { name: "Nexora" })).toHaveTextContent(
-      "Technology, high risk. Builds cloud software for businesses.",
-    );
+    expect(screen.getByRole("region", { name: "Order book" })).toBeInTheDocument();
   });
 
   it("sizes each depth bar against the largest level of either side", () => {
-    render(
-      <PriceLadder
-        company={company}
-        book={book([level(100, 25)], [level(90, 1000)])}
-        lastPrice={95}
-        live
-      />,
-    );
+    render(<PriceLadder book={book([level(100, 25)], [level(90, 1000)])} lastPrice={95} live />);
     const depth = (name: "Sell offers" | "Buy offers") =>
       offers(name)[0]!.style.getPropertyValue("--depth");
 
@@ -74,20 +55,20 @@ describe("PriceLadder", () => {
     expect(offers("Buy offers")[0]).toHaveTextContent("1,000");
   });
 
-  it("keeps the eight best levels of a side", () => {
+  it("keeps the five best levels of a side", () => {
     const asks = Array.from({ length: 10 }, (_, i) => level(101 + i));
     const bids = Array.from({ length: 10 }, (_, i) => level(99 - i));
-    render(<PriceLadder company={company} book={book(asks, bids)} lastPrice={100} live />);
+    render(<PriceLadder book={book(asks, bids)} lastPrice={100} live />);
 
-    expect(prices("Sell offers")).toHaveLength(8);
-    expect(prices("Sell offers")[0]).toBe("₹108.00");
-    expect(prices("Sell offers")[7]).toBe("₹101.00");
-    expect(prices("Buy offers")).toHaveLength(8);
-    expect(prices("Buy offers")[7]).toBe("₹92.00");
+    expect(prices("Sell offers")).toHaveLength(5);
+    expect(prices("Sell offers")[0]).toBe("₹105.00");
+    expect(prices("Sell offers")[4]).toBe("₹101.00");
+    expect(prices("Buy offers")).toHaveLength(5);
+    expect(prices("Buy offers")[4]).toBe("₹95.00");
   });
 
   it("says which sides have no offers", () => {
-    render(<PriceLadder company={company} book={book([], [])} lastPrice={200} live />);
+    render(<PriceLadder book={book([], [])} lastPrice={200} live />);
 
     expect(side("Sell offers")).toHaveTextContent("No sell offers yet.");
     expect(side("Buy offers")).toHaveTextContent("No buy offers yet.");
@@ -95,7 +76,7 @@ describe("PriceLadder", () => {
   });
 
   it("holds its place while the offers load, without claiming there are none", () => {
-    render(<PriceLadder company={company} book={null} lastPrice={200} live />);
+    render(<PriceLadder book={null} lastPrice={200} live />);
 
     expect(screen.getByRole("table")).toHaveAttribute("aria-busy", "true");
     expect(offers("Sell offers")).toHaveLength(3);
@@ -105,26 +86,24 @@ describe("PriceLadder", () => {
   });
 
   it("labels stale figures", () => {
-    const { rerender } = render(
-      <PriceLadder company={company} book={book([], [])} lastPrice={200} live />,
-    );
+    const { rerender } = render(<PriceLadder book={book([], [])} lastPrice={200} live />);
     expect(screen.queryByText("Not live")).not.toBeInTheDocument();
 
-    rerender(<PriceLadder company={company} book={book([], [])} lastPrice={200} live={false} />);
+    rerender(<PriceLadder book={book([], [])} lastPrice={200} live={false} />);
 
     expect(screen.getByText("Not live")).toBeInTheDocument();
     expect(screen.getByRole("table")).toHaveAttribute("data-live", "false");
   });
 
   it("does not call offers stale before there are any to show", () => {
-    render(<PriceLadder company={company} book={null} lastPrice={200} live={false} />);
+    render(<PriceLadder book={null} lastPrice={200} live={false} />);
 
     expect(screen.queryByText("Not live")).not.toBeInTheDocument();
   });
 
   it("holds the place of a last price not yet known, and does not flash it in", () => {
     const ladder = (lastPrice: number | null) => (
-      <PriceLadder company={company} book={book([], [])} lastPrice={lastPrice} live />
+      <PriceLadder book={book([], [])} lastPrice={lastPrice} live />
     );
     const { rerender } = render(ladder(null));
     expect(screen.getByText("Last price").nextElementSibling).toHaveTextContent("Loading");
@@ -136,7 +115,7 @@ describe("PriceLadder", () => {
 
   it("flashes a new last price, but not another company's price", () => {
     const ladder = (stockId: string, lastPrice: number) => (
-      <PriceLadder company={company} book={book([], [], stockId)} lastPrice={lastPrice} live />
+      <PriceLadder book={book([], [], stockId)} lastPrice={lastPrice} live />
     );
     const { rerender } = render(ladder("nexo", 200));
 

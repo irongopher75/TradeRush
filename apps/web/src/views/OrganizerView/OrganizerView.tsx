@@ -51,10 +51,10 @@ export function OrganizerView() {
           <span className={styles.name}>{session?.teamName}</span>
           <Badge tone={CONNECTION[connection].warn ? "warn" : "neutral"}>{CONNECTION[connection].text}</Badge>
           <div className={styles.views} role="group" aria-label="Page">
-            <Button variant={view === "console" ? "primary" : "secondary"} aria-pressed={view === "console"} onClick={() => setView("console")}>
+            <Button variant="secondary" aria-pressed={view === "console"} onClick={() => setView("console")}>
               Console
             </Button>
-            <Button variant={view === "bots" ? "primary" : "secondary"} aria-pressed={view === "bots"} onClick={() => setView("bots")}>
+            <Button variant="secondary" aria-pressed={view === "bots"} onClick={() => setView("bots")}>
               Bots
             </Button>
           </div>

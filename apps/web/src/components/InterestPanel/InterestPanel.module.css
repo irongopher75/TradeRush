@@ -7,6 +7,10 @@
   margin: 0;
 }
 
+.body > button {
+  justify-self: start;
+}
+
 .note {
   color: var(--text-muted);
   font-size: var(--size-caption);

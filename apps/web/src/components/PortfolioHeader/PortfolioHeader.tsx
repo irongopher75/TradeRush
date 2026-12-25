@@ -34,6 +34,8 @@ export function PortfolioHeader({
       <div className={styles.top}>
         <h1 className={styles.name}>{teamName}</h1>
         <Badge tone={connected ? "neutral" : "warn"}>{connected ? "Live" : "Reconnecting"}</Badge>
+      </div>
+      <div className={styles.logout}>
         <Button variant="secondary" onClick={onLogout}>
           Log out
         </Button>

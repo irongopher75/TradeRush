@@ -1,17 +1,38 @@
-/* The explanation on the left, the toggle on the right; the toggle drops under it when narrow. */
+/* The price as it stands on the left, the toggle on the right; it drops under it when narrow. */
 .bar {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  margin-bottom: var(--space-2);
+}
+
+.quote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-2);
+  margin: 0;
+}
+
+.price {
+  font-size: var(--size-display);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+.quote[data-live="false"] * {
+  color: var(--text-muted);
+}
+
+.about {
+  margin: var(--space-1) 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
 }
 
 .explain {
-  flex: 1 1 0;
-  min-width: 0;
-  margin: 0;
+  margin: var(--space-1) 0 0;
   color: var(--text-muted);
   font-size: var(--size-caption);
 }

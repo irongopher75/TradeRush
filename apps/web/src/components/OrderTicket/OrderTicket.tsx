@@ -220,10 +220,14 @@ function Ticket({
                 disabled={value === "market" && Boolean(marketBlock)}
                 onClick={() => setType(value)}
               >
-                <span className={styles.typeName}>{label}</span>
-                <span className={styles.caption}>{explain}</span>
+                {label}
+                <span data-sr-only>{explain}</span>
               </Button>
             ))}
+            {/* The chosen type's words only, to keep the ticket short; each button still reads out its own. */}
+            <p className={styles.note} aria-hidden="true">
+              {TYPES.find(({ value }) => value === type)!.explain}
+            </p>
             {marketNote && (
               <p id={marketId} className={styles.note}>
                 {marketNote}
@@ -238,30 +242,32 @@ function Ticket({
             <span data-figure>{free ?? placeholder}</span>
             {free === null && spokenLoading}
           </p>
-          <TextField
-            id={quantityId}
-            label="Shares"
-            inputMode="numeric"
-            autoComplete="off"
-            value={quantityText}
-            onChange={(event) => setQuantityText(event.target.value)}
-            hint={
-              short?.figures ??
-              (sale && !short ? `You can short about ${formatMoney(sale.allowanceLeft)} more.` : undefined)
-            }
-            error={quantityError}
-          />
-          {type === "limit" && (
+          <div className={styles.entries}>
             <TextField
-              id={priceId}
-              label="Price per share (₹)"
-              inputMode="decimal"
+              id={quantityId}
+              label="Shares"
+              inputMode="numeric"
               autoComplete="off"
-              value={priceText}
-              onChange={(event) => setPriceText(event.target.value)}
-              error={priceError}
+              value={quantityText}
+              onChange={(event) => setQuantityText(event.target.value)}
+              hint={
+                short?.figures ??
+                (sale && !short ? `You can short about ${formatMoney(sale.allowanceLeft)} more.` : undefined)
+              }
+              error={quantityError}
             />
-          )}
+            {type === "limit" && (
+              <TextField
+                id={priceId}
+                label="Price per share (₹)"
+                inputMode="decimal"
+                autoComplete="off"
+                value={priceText}
+                onChange={(event) => setPriceText(event.target.value)}
+                error={priceError}
+              />
+            )}
+          </div>
           <Button
             type="submit"
             variant="primary"

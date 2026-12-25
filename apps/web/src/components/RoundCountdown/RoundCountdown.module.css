@@ -1,9 +1,9 @@
-/* One line under the figures on a narrow screen, its height kept before the round starts. */
+/* Set like the cash: its name above, the time below. Its height is kept before the round starts. */
 .countdown {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: var(--space-2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
   /* Room for the `Paused` badge, so nothing below moves when it shows. */
   min-height: calc(var(--size-caption) * var(--line-body) + 2 * var(--stroke));
 }
@@ -21,19 +21,6 @@
 }
 
 .time {
-  font-size: var(--size-body);
-}
-
-@media (min-width: 900px) {
-  /* Beside the figures, set like the cash: its name above, the time below. */
-  .countdown {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
-  }
-
-  .time {
-    font-size: var(--size-heading);
-    line-height: var(--line-tight);
-  }
+  font-size: var(--size-heading);
+  line-height: var(--line-tight);
 }

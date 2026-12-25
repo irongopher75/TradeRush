@@ -23,13 +23,19 @@ export interface FakeChart {
   options: Record<string, unknown>;
   series: FakeSeries[];
   remove: ReturnType<typeof vi.fn>;
+  setVisibleLogicalRange: ReturnType<typeof vi.fn>;
 }
 
 export const charts: FakeChart[] = [];
 
 export function createChart(_container: HTMLElement, options: Record<string, unknown>) {
   const scale = () => ({ applyOptions: vi.fn() });
-  const chart: FakeChart = { options, series: [], remove: vi.fn() };
+  const chart: FakeChart = {
+    options,
+    series: [],
+    remove: vi.fn(),
+    setVisibleLogicalRange: vi.fn(),
+  };
   charts.push(chart);
   return {
     addSeries(type: string, seriesOptions: Record<string, unknown> = {}) {
@@ -45,7 +51,10 @@ export function createChart(_container: HTMLElement, options: Record<string, unk
       return { ...series, priceScale: () => series.scale };
     },
     priceScale: scale,
-    timeScale: () => ({ applyOptions: vi.fn() }),
+    timeScale: () => ({
+      applyOptions: vi.fn(),
+      setVisibleLogicalRange: chart.setVisibleLogicalRange,
+    }),
     remove: chart.remove,
   };
 }
