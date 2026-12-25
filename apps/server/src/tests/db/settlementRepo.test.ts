@@ -129,6 +129,25 @@ describe("one statement per order", { timeout: NETWORK_TIMEOUT_MS }, () => {
     expect(await prisma.position.count({ where: { stockId, entityId: ids.alice } })).toBe(1);
   });
 
+  it("saves orders and cancels waiting together in one statement, and only once", async () => {
+    const recorded: saveWrite.Write[] = [];
+    const { orders, order, ids, stockId } = await setup(async (write) => void recorded.push(write));
+    const { order: ask } = await orders.submitOrder(order("bob", "sell", 5, 100));
+    const { order: bought } = await orders.submitOrder(order("alice", "buy", 2, 100));
+    await orders.cancelOrder(stockId, ask.id, ids.bob!);
+    await orders.flush();
+
+    expect(await statements(() => saveWrite.batch.write(recorded))).toHaveLength(1);
+    const [savedOrders, trades, , entities] = await rows();
+    expect(savedOrders.find((row) => row.id === ask.id)).toMatchObject({ filledQuantity: 2, status: "cancelled" });
+    expect(trades.map((trade) => trade.buyOrderId)).toEqual([bought.id]);
+    expect(entities.find((row) => row.id === ids.alice)!.cash.toNumber()).toBe(9800);
+
+    const before = await rows();
+    await saveWrite.batch.write(recorded); // As a retry after a lost reply would.
+    expect(await rows()).toEqual(before);
+  });
+
   it("saves a cancel in one statement", async () => {
     const { orders, order, ids, stockId } = await setup();
     const { order: ask } = await orders.submitOrder(order("bob", "sell", 2, 100));

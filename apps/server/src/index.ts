@@ -64,7 +64,7 @@ async function bootstrap(): Promise<void> {
   const entities = new EntityService(gates);
   const market = new MarketService(marketRepo.readTradingOpen, marketRepo.openTrading);
   // One queue for orders, cancels and feed items, so they are saved in the order they happened.
-  const writes = new WriteQueue(saveWrite.save);
+  const writes = new WriteQueue(saveWrite.save, saveWrite.batch);
   const companies = await stockRepo.findAll();
   const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
   const priceOf = (stockId: string) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0;

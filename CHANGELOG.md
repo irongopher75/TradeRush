@@ -108,7 +108,7 @@ login and merges it with the socket's latest 300, so the chart keeps its history
 (`LOAD_TEST=1`, `src/tests/load`) drives 50 teams against the real database. README has a kill switch
 runbook.
 
-## Phase 12 — Organizer controls and bot monitor (in progress)
+## Phase 12 — Organizer controls and bot monitor
 
 The organizer console can suspend and reinstate a team (typed `SUSPEND`): open orders are cancelled, the
 team is disconnected and its login and orders are refused until it is reinstated; holdings stay. The
@@ -122,3 +122,22 @@ The Market card has a registration switch: while the market is closed the organi
 registration (`admin:registration`). Paused, `/api/auth/register` answers 403 "Registration is paused.
 Ask an organizer." and the registration screen shows it. The switch is saved as a `registration_switch`
 row and restored at boot; once the market is opened registration stays closed for good.
+
+## Phase 13 — Write batching and security hardening
+
+Orders and cancels waiting to be saved are now written together, up to 50 in one statement, to stop
+the unsaved backlog seen in the load test. Re-run on a local database with a simulated 60ms round trip
+(60 teams, one order per team per second): before this change, 1062 writes were unsaved when orders
+stopped, taking 69 seconds to catch up; after it, none were. This has not been re-measured on the real
+deployment or against Supabase.
+
+A security review (against an isolated local copy, never the live deployment) found two gaps, now
+fixed: `_prisma_migrations` is now covered by the same row-level-security defense as every other table
+(enabled, no policy, so Supabase's data API would return nothing from it); and `qs`, `body-parser` and
+`ws` are pinned via `pnpm-workspace.yaml` overrides to versions without their known denial-of-service
+advisories.
+
+Two advisories are left open. `path-to-regexp` (under Express 4) needs Express 5 to fix, and this
+app's route patterns are fixed strings, never built from request input. `esbuild` (under `tsx`, which
+runs the server, and under Vite) concerns esbuild's own development server, which neither the server
+nor the build starts.

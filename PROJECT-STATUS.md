@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 14 December 2026. What comes next is in
+Written for anyone joining the project; last updated 23 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -26,8 +26,9 @@ feature count.
 | 8 | Organizer console (no big screen yet) | Audit passed on the first pass, merged |
 | 8A | Participant screen redesign (side branch, not a numbered phase) | In design, unmerged. See "Side branch 8A" below |
 | 9 | Round orchestration | Audit passed on the second pass, merged |
-| 12 | Organizer controls and bot monitor | In progress on `phase-12-organizer-controls-and-bot-monitor`: suspend and reinstate, End session, Hard stop and the Bots page built; audit not started |
+| 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
+| 13 | Write batching and security hardening | Awaiting audit on `phase-13-write-batching-and-security-hardening`: batched order saves, two dependency pins, row-level security on `_prisma_migrations` |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -221,13 +222,14 @@ are not covered by that audit and still need the owner.
   stopped, and catching up took 63 seconds (about 8 orders a second from here). At one order per team
   every half second (100 a second, the limit's ceiling) the backlog grew without end (3000 orders needed
   over 6 minutes). Orders are confirmed from memory first, so teams do not notice, but a crash during
-  a backlog loses the unsaved orders. Re-measure from Render, in Singapore, next to the database; if
-  the backlog is still more than a few seconds, saving must be batched before the event.
+  a backlog loses the unsaved orders. **Saving is now batched (Phase 13)**, and re-run locally with a
+  simulated 60ms round trip, the same 60-team run went from 1062 unsaved writes to 0. Still
+  re-measure from Render, in Singapore, next to the database, before the event.
 - Not done: the deployed dry run on the venue network, a tested restore, and the Render redeploy check.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
 
-### Phase 12: organizer controls and bot monitor (in progress)
+### Phase 12: organizer controls and bot monitor (merged)
 
 - Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;
   login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`) in
@@ -237,6 +239,21 @@ are not covered by that audit and still need the owner.
   the market is open, which closes registration for good).
 - Not built, by decision: the organizer cannot see participants' scripts or their uptime.
 - Not checked: a browser, a local server against the real database, or the deployed server.
+
+### Phase 13: write batching and security hardening (awaiting audit)
+
+- Built: orders and cancels waiting to be saved are written together, up to 50 in one statement
+  (`services/writeQueue.ts`), so a backlog costs one database round trip per batch instead of one per
+  order. A batch saves whole or not at all; a retry repeats the same batch; feed, ledger and group
+  writes stay single and never share a batch.
+- A security review of the code and a local, isolated copy of the app (never the live deployment or
+  the real database) found no exploitable gap in auth, input validation, rate limiting or the order
+  path. It found two real gaps, both fixed: `_prisma_migrations` now has the same row-level-security
+  defense as every other table; `qs`, `body-parser` and `ws` are pinned to versions without their known
+  denial-of-service advisories (`pnpm-workspace.yaml`). `path-to-regexp`'s and `esbuild`'s advisories
+  are left open, with reasons recorded in `CHANGELOG.md`: neither is reachable through this app.
+- `pnpm audit --prod` on this branch reports those two advisories and no others.
+- Not done: re-measuring the load test on Render.
 
 ## Deployment
 
