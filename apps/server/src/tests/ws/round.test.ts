@@ -4,7 +4,9 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
 import {
+  BACK_WORD,
   CLOSE_WORD,
+  RESTART_WORD,
   END_SESSION_WORD,
   HARD_STOP_WORD,
   CLOSED_MESSAGE,
@@ -103,6 +105,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       push: (state) => io!.to(roleRoom("admin")).emit("admin:state", state),
     });
     round = new RoundService({
+      restarts: { capture: () => undefined, restore: () => undefined, forgetAfter: () => undefined },
       config: { sessions: 3, blocks: 3, blockMs: 18 * MIN, breakMs: 3 * MIN, intermissionMs: 12 * MIN },
       now: Date.now,
       groups: { applyBreak: (on) => { breaks.push(on); groups.applyBreak(on); } },
@@ -156,7 +159,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     return { socket, broadcasts, snapshots, count: (name: string) => events.filter(({ event }) => event === name).length };
   }
 
-  type RoundEvent = "round:start" | "round:pause" | "round:resume" | "round:skip" | "round:extend" | "round:override" | "round:close" | "round:endSession" | "admin:hardStop";
+  type RoundEvent = "round:start" | "round:pause" | "round:resume" | "round:skip" | "round:extend" | "round:override" | "round:close" | "round:endSession" | "round:back" | "round:restart" | "admin:hardStop";
   const send = (socket: ClientSocket, event: RoundEvent, payload: object = {}, requestId = randomUUID()): Promise<AdminResult> =>
     socket.timeout(10_000).emitWithAck(event, { requestId, ...payload } as never);
 
@@ -180,6 +183,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       ["round:start", {}], ["round:pause", {}], ["round:resume", {}], ["round:skip", { word: SKIP_WORD }],
       ["round:extend", { minutes: 1 }], ["round:override", { feature: "loans", on: true, word: OVERRIDE_WORD }],
       ["round:close", { word: CLOSE_WORD }], ["round:endSession", { word: END_SESSION_WORD }], ["admin:hardStop", { word: HARD_STOP_WORD }],
+      ["round:back", { word: BACK_WORD }], ["round:restart", { word: RESTART_WORD, session: 0 }],
     ];
     for (const [event, payload] of events) {
       await expect(team.socket.timeout(300).emitWithAck(event, { requestId: randomUUID(), ...payload } as never)).rejects.toThrow();
@@ -354,5 +358,26 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     expect(await send(admin.socket, "admin:break" as never, { on: false })).toEqual({ ok: false, error: CLOSED_MESSAGE });
     expect(groups.onBreak).toBe(true);
     expect(await send(admin.socket, "round:start")).toEqual({ ok: false, error: "The round has ended." });
+  });
+
+  it("goes back and restarts from the console, after the bell too", async () => {
+    const admin = await connect(adminToken());
+    const team = await connect(participantToken(market!.ids.alice!));
+    await pause(100);
+    expect(team.count("market:epoch")).toBe(1);
+
+    expect(await send(admin.socket, "round:back", { word: "back" })).toEqual({ ok: false, error: `Type ${BACK_WORD} to confirm.` });
+    const cut = round.state().stepIndex;
+    expect(await send(admin.socket, "round:back", { word: BACK_WORD })).toMatchObject({ ok: true });
+    expect(round.state()).toMatchObject({ phase: "paused", stepIndex: cut });
+
+    expect(await send(admin.socket, "round:restart", { word: RESTART_WORD, session: 1 })).toEqual({
+      ok: true,
+      done: "Session 1 is restarted and paused. Resume when ready.",
+    });
+    expect(round.state()).toMatchObject({ phase: "paused", stepIndex: 0 });
+    expect(await send(admin.socket, "round:restart", { word: RESTART_WORD, session: 0 })).toMatchObject({ ok: true });
+    await pause(100);
+    expect(team.broadcasts().at(-1)).toMatchObject({ phase: "waiting", session: null });
   });
 });

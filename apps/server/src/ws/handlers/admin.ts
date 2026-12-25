@@ -173,6 +173,8 @@ export function registerAdminHandlers(
     socket.on("round:override", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.override(payload).done })));
     socket.on("round:endSession", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.endSession(payload).done })));
     socket.on("round:close", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.close(payload).done })));
+    socket.on("round:back", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.back(payload).done })));
+    socket.on("round:restart", (payload, ack) => handle(ack, ROUND_FAILED, () => ({ ok: true, done: round.restart(payload).done })));
   }
   // The kill switch: every company halted until resumed and the clock paused, answered once. The
   // halt and the pause share the request id, so a repeat of the whole request changes nothing.

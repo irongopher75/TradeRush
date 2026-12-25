@@ -235,6 +235,12 @@ export class BotService {
   }
 
   /** At boot: the latest saved switch; with none saved, on. */
+  /** A restart: prices and probes from the time undone are no signal. */
+  reset(): void {
+    this.samples.clear();
+    this.lastProbe = {};
+  }
+
   restore(on: boolean): void {
     this.switchOn = on;
   }

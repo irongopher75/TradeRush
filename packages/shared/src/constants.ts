@@ -62,6 +62,8 @@ export const INTEREST_WORD = "INTEREST";
 export const ORGANIZER_STATE_MS = 1000;
 /** The word an organizer types to skip a step, close the market, or override a lock. */
 export const SKIP_WORD = "SKIP";
+export const BACK_WORD = "BACK";
+export const RESTART_WORD = "RESTART";
 /** Typed by the organizer to suspend a team. */
 export const SUSPEND_WORD = "SUSPEND";
 export const SUSPENDED_MESSAGE = "Your team has been suspended by the organizers. Ask them to reinstate it.";

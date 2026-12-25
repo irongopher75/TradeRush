@@ -63,7 +63,7 @@ export class GroupService {
   /** By team code, as login looks them up. */
   private teams = new Map<string, Team>();
   private names = new Map<string, string>();
-  /** Each merge and split row is saved later than the one before, so replay keeps their order. */
+  /** Each row that is replayed at boot is stamped later than the one before, so replay keeps their order. */
   private lastPosted = 0;
 
   constructor(
@@ -157,6 +157,10 @@ export class GroupService {
   /** At boot, before any socket is served: every merge and split row, oldest first. */
   replay(rows: { type: string; payload: unknown }[]): void {
     for (const { type, payload } of rows) {
+      if (type === "restart") {
+        this.restore((payload as { groups: GroupPayload[] }).groups);
+        continue;
+      }
       const { groupId, captain, members } = payload as GroupPayload;
       if (type === "split") {
         this.leave(groupId);
@@ -171,6 +175,19 @@ export class GroupService {
   }
 
   /** The ledger a team trades on: its group's, else its own. */
+  /** Every group, as a restart keeps and puts them back. */
+  snapshot(): GroupPayload[] {
+    return [...this.groups].map(([groupId, { captain, members }]) => ({ groupId, captain, members }));
+  }
+
+  /** A restart: exactly these groups, and no invitation from the time undone. */
+  restore(groups: GroupPayload[]): void {
+    this.groups.clear();
+    this.memberOf.clear();
+    this.invites.clear();
+    for (const { groupId, captain, members } of groups) this.join(groupId, { captain, members });
+  }
+
   ledgerOf(ownId: string): string {
     return this.memberOf.get(ownId) ?? ownId;
   }
@@ -339,9 +356,15 @@ export class GroupService {
   }
 
   private save(type: "merge" | "split", group: Entity, ledgers: Entity[], payload: GroupPayload): void {
-    this.lastPosted = Math.max(this.now(), this.lastPosted + 1);
+    const postedAt = this.stamp();
     const name = this.groupName(payload.captain);
-    this.deps.writes.push({ group: { id: randomUUID(), type, postedAt: this.lastPosted, name, group, ledgers, payload } });
+    this.deps.writes.push({ group: { id: randomUUID(), type, postedAt, name, group, ledgers, payload } });
+  }
+
+  /** The time for the next replayed row: now, and never the same millisecond as the row before. */
+  stamp(): number {
+    this.lastPosted = Math.max(this.now(), this.lastPosted + 1);
+    return this.lastPosted;
   }
 
   private cancelOrders(ledger: string): void {
@@ -420,7 +443,7 @@ export class GroupService {
     return `Group of ${this.nameOf(captain)}`;
   }
 
-  private nameOf(entityId: string): string {
+  nameOf(entityId: string): string {
     return this.names.get(entityId) ?? "A team";
   }
 

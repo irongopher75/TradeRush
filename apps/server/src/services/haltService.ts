@@ -117,6 +117,12 @@ export class HaltService {
     });
   }
 
+  /** A restart: every halt is lifted and each breaker window starts again at the current price. */
+  reset(): void {
+    for (const stockId of [...this.halts.keys()]) this.clear(stockId);
+    for (const stockId of this.companies.keys()) this.windows.set(stockId, openWindow(this.deps.priceOf(stockId)));
+  }
+
   snapshot(): HaltsSnapshot {
     return { halts: [...this.halts.values()].map(({ halt }) => halt), serverNow: this.now() };
   }

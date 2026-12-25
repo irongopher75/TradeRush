@@ -144,6 +144,11 @@ export class OrderService {
     this.trades.set(stockId, await tradeRepo.findRecent(stockId, RECENT_TRADES_LIMIT));
   }
 
+  /** A restart: the stock's recent trades, and so its price, as they stood then. */
+  restoreTrades(stockId: string, trades: Trade[]): void {
+    this.trades.set(stockId, trades);
+  }
+
   /** Resolves once every accepted order and cancel so far is saved. */
   flush(): Promise<void> {
     return this.writes.flush();
@@ -171,6 +176,11 @@ export class OrderService {
   }
 
   /** Throws OrderRejected unless a new order in this stock could be accepted now: open, known, not halted. */
+  /** A restart: nothing is left resting. */
+  cancelAll(): void {
+    for (const { stockId, id, entityId } of this.resting()) this.cancel(stockId, id, entityId);
+  }
+
   assertTradable(stockId: string): void {
     if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
     // Its write could never be saved, and would hold up every write behind it.

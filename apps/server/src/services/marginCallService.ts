@@ -90,6 +90,13 @@ export class MarginCallService {
     };
   }
 
+  /** A restart: no call, notice or reported ratio from the time undone. */
+  reset(): void {
+    this.calling.clear();
+    this.notices.clear();
+    this.reported.clear();
+  }
+
   inCall(entityId: string): boolean {
     return this.calling.has(entityId);
   }

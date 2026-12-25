@@ -25,7 +25,19 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
   const events: SavedRound[] = [];
   const changes = { count: 0 };
   const state = { open };
+  const captured: number[] = [];
+  const restored: number[] = [];
+  const forgotten: number[] = [];
+  const refusal: { message?: string } = {};
   const round = new RoundService({
+    restarts: {
+      forgetAfter: (session) => void forgotten.push(session),
+      capture: (session) => void captured.push(session),
+      restore: (session) => {
+        if (refusal.message) throw new FeedRejected(refusal.message);
+        restored.push(session);
+      },
+    },
     config: CONFIG,
     now: () => Date.now(),
     groups: { applyBreak: (on) => void breaks.push(on) },
@@ -39,7 +51,7 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
     overrideEnabled,
     timeScale,
   });
-  return { round, breaks, margin, bots, announced, events, changes, state };
+  return { round, breaks, margin, bots, announced, events, changes, state, captured, forgotten, restored, refusal };
 }
 
 /** Real time passing: the interval fires every second, as in production. */
@@ -504,6 +516,7 @@ describe("RoundService closing bell and the real break switch", () => {
     const { groups, pushed } = groupsWith(() => held.round?.state().phase === "ended");
     const round = (held.round = new RoundService({
       config: CONFIG, now: () => Date.now(), groups, bank: { setMarginOn: () => undefined }, bots: { setOn: () => undefined },
+      restarts: { capture: () => undefined, restore: () => undefined, forgetAfter: () => undefined },
       isTradingOpen: () => true, ledger: { save: async () => undefined, load: async () => null }, requests: new RequestMemory(),
       announce: () => undefined, onChange: () => undefined, overrideEnabled: false, timeScale: 1,
     }));
@@ -556,5 +569,105 @@ describe("RoundService closing bell and the real break switch", () => {
     const result = round.override(req({ feature: "loans", on: true, word: "OVERRIDE" }));
     expect(result).toMatchObject({ done: "Override: loans opened. Margin trading must also be on." });
     round.stop();
+  });
+});
+
+const backReq = () => req({ word: "BACK" });
+const restartReq = (session: number) => req({ word: "RESTART", session });
+
+describe("RoundService going back", () => {
+  it("returns one step with a full clock and moves no money", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 1, break 1"));
+    expect(ctx.round.back(backReq()).done).toBe("Back to Session 1, block 1.");
+    expect(ctx.round.state()).toMatchObject({ phase: "running", stepIndex: 0, remainingMs: 18 * MIN });
+    expect(ctx.breaks.at(-1)).toBe(false);
+    expect(ctx.restored).toEqual([]);
+    expect(() => ctx.round.back(backReq())).toThrow(new FeedRejected("This is the first step."));
+    ctx.round.stop();
+  });
+
+  it("undoes a bell rung early by returning to the step it cut short, paused and still on break", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 1, block 2"));
+    ctx.round.close(req({ word: "CLOSE" }));
+    ctx.round.back(backReq());
+    expect(ctx.round.state()).toMatchObject({ phase: "paused", stepIndex: indexOf("Session 1, block 2"), session: 1 });
+    expect(ctx.breaks.at(-1)).toBe(true);
+    ctx.round.resume(req());
+    expect(ctx.breaks.at(-1)).toBe(false);
+    ctx.round.stop();
+  });
+
+  it("returns from a bell that rang on time to the last block", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    advance(TOTAL_MS);
+    ctx.round.back(backReq());
+    expect(ctx.round.state()).toMatchObject({ phase: "paused", stepIndex: indexOf("Session 3, block 3") });
+  });
+
+  it("forgets later sessions' starting points only once trading is back in an earlier one", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 2, block 1"));
+    ctx.round.back(backReq());
+    expect(ctx.forgotten).toEqual([]);
+    ctx.round.back(backReq());
+    expect(ctx.forgotten).toEqual([1]);
+    ctx.round.stop();
+  });
+
+  it("needs a started round and the typed word", () => {
+    const { round } = setup();
+    expect(() => round.back(backReq())).toThrow(new FeedRejected("The round has not started."));
+    round.start(req());
+    expect(() => round.back(req({ word: "SKIP" }))).toThrow(new FeedRejected("Type BACK to confirm."));
+    round.stop();
+  });
+});
+
+describe("RoundService restarting", () => {
+  it("notes the opening state at the start and each session as it begins", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 2, block 1"));
+    expect(ctx.captured).toEqual([0, 1, 2]);
+    ctx.round.stop();
+  });
+
+  it("puts a session back to its first step, paused, on break, with its money restored", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 2, block 2"));
+    expect(ctx.round.restart(restartReq(1)).done).toBe("Session 1 is restarted and paused. Resume when ready.");
+    expect(ctx.restored).toEqual([1]);
+    expect(ctx.round.state()).toMatchObject({ phase: "paused", stepIndex: 0, remainingMs: 18 * MIN, session: 1 });
+    expect([ctx.breaks.at(-1), ctx.margin.at(-1)]).toEqual([true, false]);
+    expect(ctx.announced.at(-1)).toBe("Session 1 has been restarted. Money and shares are back to where they stood when it began.");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("puts the whole event back to before the start, with the bots off", () => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 2, block 1"));
+    ctx.round.restart(restartReq(0));
+    expect(ctx.restored).toEqual([0]);
+    expect(ctx.round.state()).toMatchObject({ phase: "waiting", session: null });
+    expect(ctx.bots.at(-1)).toBe(false);
+    ctx.round.start(req());
+    expect(ctx.round.state()).toMatchObject({ phase: "running", stepIndex: 0 });
+    expect(ctx.breaks.at(-1)).toBe(false);
+    ctx.round.stop();
+  });
+
+  it("refuses a later session, a missing word or an impossible restore, and changes nothing", () => {
+    const ctx = setup();
+    expect(() => ctx.round.restart(restartReq(1))).toThrow(new FeedRejected("The round has not started."));
+    runTo(ctx, indexOf("Session 1, block 2"));
+    expect(() => ctx.round.restart(restartReq(2))).toThrow(new FeedRejected("Session 2 has not started yet."));
+    expect(() => ctx.round.restart(req({ word: "SKIP", session: 1 }))).toThrow(new FeedRejected("Type RESTART to confirm."));
+    expect(() => ctx.round.restart(restartReq(7))).toThrow(new FeedRejected("Say which session to restart, or the whole event."));
+    ctx.refusal.message = "Reinstate Bravo first: it was in a group then.";
+    expect(() => ctx.round.restart(restartReq(1))).toThrow(new FeedRejected("Reinstate Bravo first: it was in a group then."));
+    expect(ctx.round.state()).toMatchObject({ phase: "running", stepIndex: indexOf("Session 1, block 2") });
+    ctx.round.stop();
   });
 });

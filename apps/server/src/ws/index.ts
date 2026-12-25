@@ -52,6 +52,8 @@ export interface WsDeps {
   organizer?: Pick<OrganizerStateService, "snapshot" | "markDirty">;
   /** The event clock: its state is sent to every socket on connect; absent where a test does not use it. */
   round?: RoundService;
+  /** Restarts so far, sent to every participant on connect; absent where a test does not use it. */
+  restarts?: { readonly epoch: number };
   corsOrigin: string;
   /** Per team, for `order:submit`; the default allows ORDER_RATE_MAX orders in ORDER_RATE_WINDOW_MS. */
   orderLimiter?: RateLimiter;
@@ -141,6 +143,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     const ledger = deps.groups.ledgerOf(entityId);
     socket.join([roleRoom(role), entityRoom(ledger)]);
     socket.emit("market:status", { tradingOpen: deps.market.isOpen });
+    // A screen that last saw another number has missed a restart and reads everything again.
+    socket.emit("market:epoch", deps.restarts?.epoch ?? 0);
     sendLedger(socket, deps.orders, deps.calls, ledger);
     socket.emit("group:state", deps.groups.state(entityId));
     socket.emit("feed:recent", deps.feed.recent());

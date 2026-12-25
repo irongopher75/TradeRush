@@ -29,6 +29,8 @@ import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
 import { OrganizerStateService } from "./services/organizerStateService.js";
 import { RequestMemory } from "./services/requestMemory.js";
+import { RestartService } from "./services/restartService.js";
+import * as restartRepo from "./db/repositories/restartRepo.js";
 import { roundLedger } from "./services/roundLedger.js";
 import { RoundService, type RoundGates } from "./services/roundService.js";
 import { WriteQueue } from "./services/writeQueue.js";
@@ -220,7 +222,30 @@ async function bootstrap(): Promise<void> {
     corsOrigin: env.corsOrigin,
   };
 
+  // The points a restart returns to. `io` and `round` are built below; no restart is asked for before then.
+  const restarts = new RestartService({
+    entities,
+    orders,
+    groups,
+    writes,
+    stockIds: companies.map((company) => company.id),
+    isSuspended: (id) => suspensions.isSuspended(id),
+    forget: () => {
+      halts.reset();
+      calls.reset();
+      bots.reset();
+    },
+    changed: (epoch) => {
+      broadcastGroups(io, { orders, calls, groups });
+      // Not the organizer: the console follows its own snapshot and should not reload.
+      io.except(roleRoom("admin")).emit("market:epoch", epoch);
+      organizer.markDirty();
+    },
+  });
+  restarts.load(await restartRepo.findHistory());
+
   const round: RoundService = new RoundService({
+    restarts,
     config: { sessions: ROUND_SESSIONS, blocks: ROUND_BLOCKS, blockMs: ROUND_BLOCK_MS, breakMs: ROUND_BREAK_MS, intermissionMs: ROUND_INTERMISSION_MS },
     now: Date.now,
     groups: {
@@ -262,7 +287,7 @@ async function bootstrap(): Promise<void> {
       listTrades: (stockId) => tradeRepo.findRecent(stockId, TRADE_HISTORY_LIMIT),
     }),
   );
-  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, suspensions, registration, market, organizer, round });
+  const io = createSocketServer(httpServer, { ...shared, orders, feed, bank, calls, halts, bots, groups, suspensions, registration, market, organizer, round, restarts });
   // Always paused after a restart, with the elapsed time kept; before anyone can connect.
   await round.hydrate();
 
@@ -275,6 +300,8 @@ async function bootstrap(): Promise<void> {
       .ensureCreated()
       .then((notice) => {
         if (botsStopped) return;
+        // What the market opened with, bots included and before they trade.
+        if (round.state().phase === "waiting") restarts.capture(0);
         if (notice) broadcastFeedItem(io, notice);
         stopBots = bots.start();
       })
