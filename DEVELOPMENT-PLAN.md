@@ -136,7 +136,7 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 
 | Topic | Proposal | Project today |
 | --- | --- | --- |
-| Participants | 20 to 30 | 60, confirmed by the owner on 2026-12-25 |
+| Participants | 20 to 30 | 60, one login each, confirmed by the owner on 2026-12-25 |
 | Starting capital | ₹1,00,000 cash | ₹80,000 cash plus shares, ₹1,00,000 in total |
 | Rumours | Participants' posted rumours are scored | Only organizers post; participants read (owner's decision) |
 | Market makers | Volunteers place orders | Two automatic bots |

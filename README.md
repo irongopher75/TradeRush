@@ -42,7 +42,8 @@ local database, and it can offer to reset the one it is pointed at. Use `db:depl
 
 ## Running the market
 
-Teams register on the web page while the market is closed. Then open it:
+Each student registers their own login (60 expected); the app calls each login a team. Registration is
+on the web page and only while the market is closed. Then open it:
 
 ```bash
 pnpm --filter @trade-rush/server market:open
