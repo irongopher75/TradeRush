@@ -263,7 +263,8 @@ are not covered by that audit and still need the owner.
   the order to take them. `CHANGELOG.md` says what changed.
 - Checked on a local copy: 829 server tests (1 load test skipped) and 646 web tests pass, with typecheck,
   lint and build; screens viewed in a headless browser at 1440, 1024, 900 and 390 pixels.
-- Not checked: the deployed site, real phones, a keyboard-only walk-through, the new workflow's first run.
+- The new workflow passes on GitHub for this branch.
+- Not checked: the deployed site, real phones, a keyboard-only walk-through.
 
 ## Deployment
 

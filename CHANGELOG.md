@@ -166,7 +166,7 @@ same way as the rest of the app. Two unused functions were removed.
 
 **Testing and delivery.** Server tests use a local database and refuse a remote one unless told
 otherwise, and `pnpm test` now passes that setting through. A workflow runs typecheck, lint, tests and
-build on pull requests and pushes; it has not run yet.
+build on pull requests and pushes.
 
 Compressing live socket messages was tried and left out: it delayed delivery enough to fail live-update
 tests, for little saving.

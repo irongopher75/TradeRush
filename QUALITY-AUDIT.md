@@ -207,7 +207,7 @@ site, real phones and the venue network were not checked.
 
 | # | Should not have | Verdict | Note |
 | --- | --- | --- | --- |
-| 142 | No automated checks on changes | FIXED | Workflow added; first run happens on push |
+| 142 | No automated checks on changes | FIXED | Workflow added; it passes on this branch |
 | 143 | A main branch that accepts direct pushes | OPEN | The owner sets this in the repository settings |
 | 144 | Missing or failing tests | PASS | 829 server and 646 web tests pass; the load test is skipped by design |
 | 145 | Tests that depend on delivery timing | OPEN | Some live-update tests |
