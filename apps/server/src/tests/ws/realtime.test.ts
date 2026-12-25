@@ -262,12 +262,14 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     const bob = await join("bob");
     const offer = { stockId, side: "sell", type: "limit", price: 150, quantity: 1 };
     const first = await send(bob.socket, "order:submit", offer);
-    const portfolio = next<PortfolioSnapshot>(bob.socket, "portfolio:update");
+    const offered = () =>
+      market!.orders.openOrders(market!.ids.bob!).reduce((sum, order) => sum + order.quantity - order.filledQuantity, 0);
+    // Wait for the update that reserves both offers: the first one's save can report on its own.
+    const both = offered() + 1;
+    const portfolio = portfolioWhere(bob.socket, (update) => update.holdings[stockId]! - update.availableHoldings[stockId]! === both);
     const second = await send(bob.socket, "order:submit", offer);
     const { holdings, availableHoldings } = await portfolio;
-    const selling = market!.orders
-      .openOrders(market!.ids.bob!)
-      .reduce((sum, order) => sum + order.quantity - order.filledQuantity, 0);
+    const selling = offered();
 
     const alice = await join("alice");
 
