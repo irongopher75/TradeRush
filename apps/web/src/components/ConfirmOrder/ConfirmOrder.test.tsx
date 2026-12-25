@@ -463,11 +463,11 @@ describe("ConfirmOrder in a group and under the float cap", () => {
     expect(confirm()).toBeDisabled();
   });
 
-  it("cannot send for a member, naming the captain", () => {
+  it("can send for a member of a group who is not the captain", () => {
     setup({ draft: limitBuy, group: { ...alone, captain: "Lions", isCaptain: false } });
 
-    expect(screen.getByRole("alert")).toHaveTextContent("Only Lions can trade for this group.");
-    expect(confirm()).toBeDisabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(confirm()).toBeEnabled();
   });
 
   it("cannot send a buy past the float cap", () => {

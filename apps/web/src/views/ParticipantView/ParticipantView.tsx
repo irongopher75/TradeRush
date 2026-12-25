@@ -252,7 +252,6 @@ export function ParticipantView({ session }: { session: Session }) {
             <BankCard
               portfolio={portfolio}
               connected={connected}
-              group={group}
               lockedReason={lockedReason(round, "loans")}
               closed={round?.phase === "ended"}
               onBorrow={borrow}

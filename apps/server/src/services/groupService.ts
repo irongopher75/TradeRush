@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { BREAK_MESSAGE, captainOnlyMessage, CLOSED_MESSAGE, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
+import { BREAK_MESSAGE, captainDecidesMessage, CLOSED_MESSAGE, GROUP_MAX_MEMBERS, type FeedItem, type GroupState } from "@trade-rush/shared";
 import type { GroupPayload, Team } from "../db/repositories/groupRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
@@ -175,25 +175,9 @@ export class GroupService {
     return this.memberOf.get(ownId) ?? ownId;
   }
 
-  /** Only a group's captain trades, borrows and repays for it; a team on its own always may. */
-  canTrade(ownId: string): boolean {
-    return this.captainOf(this.ledgerOf(ownId)) === ownId;
-  }
-
-  /** The ledger a team's order, cancel, loan or repayment acts on, now. Throws OrderRejected for a member who is not the captain. */
-  actingLedger(ownId: string): string {
-    if (!this.canTrade(ownId)) throw new OrderRejected(captainOnlyMessage(this.captainName(ownId)));
-    return this.ledgerOf(ownId);
-  }
-
   /** 1 for a team's own ledger. */
   memberCount(ledgerId: string): number {
     return this.groups.get(ledgerId)?.members.length ?? 1;
-  }
-
-  /** The captain's name for a member who may not trade, as "Only <captain> can trade for this group." needs. */
-  captainName(ownId: string): string {
-    return this.nameOf(this.captainOf(this.ledgerOf(ownId)));
   }
 
   /** For the organizer: every participant team known, and every merged group with its members' own ledger ids. */
@@ -377,7 +361,7 @@ export class GroupService {
   /** Invitations whose sender or receiver is no longer a captain, or that are now inside one group, are gone. */
   private prune(): void {
     for (const invite of this.invites.values()) {
-      if (!this.canTrade(invite.from) || !this.canTrade(invite.to) || this.ledgerOf(invite.from) === this.ledgerOf(invite.to)) {
+      if (!this.isCaptain(invite.from) || !this.isCaptain(invite.to) || this.ledgerOf(invite.from) === this.ledgerOf(invite.to)) {
         this.invites.delete(invite.id);
       }
     }
@@ -414,8 +398,14 @@ export class GroupService {
     if (!this.breakOn) throw new OrderRejected(`Teams can ${action} only during a market break.`);
   }
 
+  /** Every member trades, borrows and repays; only the captain changes who is in the group. */
   private assertCaptain(ownId: string): void {
-    if (!this.canTrade(ownId)) throw new OrderRejected(`Only ${this.captainName(ownId)} can merge or split for this group.`);
+    if (!this.isCaptain(ownId)) throw new OrderRejected(captainDecidesMessage(this.nameOf(this.captainOf(this.ledgerOf(ownId)))));
+  }
+
+  /** A team on its own is its own captain. */
+  private isCaptain(ownId: string): boolean {
+    return this.captainOf(this.ledgerOf(ownId)) === ownId;
   }
 
   private captainOf(ledgerId: string): string {

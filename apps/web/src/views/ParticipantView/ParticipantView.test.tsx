@@ -669,7 +669,7 @@ describe("ParticipantView", () => {
       expect(review()).toBeDisabled();
     });
 
-    it("tells a member that only the captain trades, and holds the Bank", () => {
+    it("lets a member of a group trade and use the Bank", () => {
       setup({
         ...live,
         portfolio: { ...portfolio, debt: 100, risk: { ...portfolio.risk, marginOn: true, borrowable: 500 } },
@@ -678,8 +678,9 @@ describe("ParticipantView", () => {
         applyGroup(group({ captain: "Lions", isCaptain: false, members: [{ name: "Lions", share: 1 }] })),
       );
 
-      expect(screen.getAllByText("Only Lions can trade for this group.").length).toBeGreaterThan(1);
-      expect(screen.getByRole("button", { name: "Repay" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.queryByText(/^Only Lions can/)).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Shares")).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Repay" })).toHaveAccessibleDescription("Enter an amount.");
     });
   });
 

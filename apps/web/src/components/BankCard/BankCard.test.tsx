@@ -185,27 +185,7 @@ describe("BankCard", () => {
   });
 });
 
-describe("BankCard for a group", () => {
-  const member = { onBreak: false, captain: "Lions", isCaptain: false, members: [], invites: [] };
-
-  it("holds Borrow and Repay for a member, with the captain named, even on a break", () => {
-    setup({ portfolio: portfolio(5000), group: { ...member, onBreak: true } });
-
-    for (const control of [borrowButton(), repayButton()]) {
-      expect(control).toHaveAttribute("aria-disabled", "true");
-      expect(control).toHaveAccessibleDescription("Only Lions can trade for this group.");
-    }
-  });
-
-  it("leaves them to the captain", async () => {
-    setup({ portfolio: portfolio(5000), group: { ...member, captain: "Bulls", isCaptain: true, onBreak: true } });
-    await userEvent.type(amount(), "10");
-
-    expect(borrowButton()).not.toHaveAttribute("aria-disabled");
-    expect(repayButton()).not.toHaveAttribute("aria-disabled");
-  });
-
-
+describe("BankCard while loans are locked", () => {
   it("says why loans are locked, in the server's words, in place of the closed note", () => {
     const locked = lockedMessage("loans", 3);
     setup({ portfolio: portfolio(0, { marginOn: false, borrowable: 0 }), lockedReason: locked });

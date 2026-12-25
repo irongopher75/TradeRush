@@ -29,7 +29,8 @@ feature count.
 | 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 | 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
-| 14 | Quality audit and optimisation | On `phase-14-quality-audit-and-optimisation`, not merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
+| 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
+| 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -133,8 +134,8 @@ of a short was covered by tests only, not by that run.
 
 - Organizer breaks (`break:start`, `break:end`): a break refuses every new order, including bots and
   margin-call sales. Cancels, loans, repayments, interest and dividends still work.
-- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads and only
-  the captain trades or borrows. A group is a new ledger; logins keep their own ledger id, and the
+- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads. Every
+  member trades and borrows (changed in Phase 15). A group is a new ledger; logins keep their own ledger id, and the
   server maps members to the group ledger.
 - A split dissolves the whole group in proportion to the value each team brought (`team:split` for
   organizers). Rounding goes to the largest contributor, so nothing is created or lost.
@@ -260,7 +261,7 @@ are not covered by that audit and still need the owner.
 - Not done: re-measuring the load test on Render, applying the new migration to the real database
   (`pnpm --filter @trade-rush/server db:deploy`, which needs `DIRECT_URL`) and deploying the server.
 
-### Phase 14: quality audit and optimisation (not merged)
+### Phase 14: quality audit and optimisation
 
 - [QUALITY-AUDIT.md](QUALITY-AUDIT.md) checks 150 signs of careless software and lists the open items in
   the order to take them. `CHANGELOG.md` says what changed.

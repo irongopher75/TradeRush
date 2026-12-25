@@ -22,7 +22,8 @@ same version.
 Scope:
 
 - Merge with every party's consent, capped at 4 or 5 members (the owner's rules: a 6th is blocked).
-- Cash, holdings, debt and shorts pool into one entity. One captain trades; others view and advise.
+- Cash, holdings, debt and shorts pool into one entity. Every member trades; the captain decides who
+  joins and when to split (changed in Phase 15; before that only the captain traded).
 - Members cannot leave until a market break.
 - Demerge only at a break, split in proportion to each member's contribution and the profit or loss
   since.
@@ -112,10 +113,15 @@ Scope:
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
-## Phase 14: quality audit and optimisation (not merged)
+## Phase 14: quality audit and optimisation
 
 **Status:** built on its own branch. The open items, in order, are at the end of
 [QUALITY-AUDIT.md](QUALITY-AUDIT.md); the first is the deployed dry run, restore test and venue test.
+
+## Phase 15: shared trading in groups, sized for 60 logins
+
+**Status:** built on its own branch. Each student has one login and 60 are expected. Every member of a
+group trades, borrows and repays with the shared money, so nobody waits while a captain plays.
 
 ## In the event proposal but in no phase yet
 

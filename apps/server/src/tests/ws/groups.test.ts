@@ -3,7 +3,7 @@ import type { Server as HttpServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
-import { captainOnlyMessage, type GroupState, type Order, type PortfolioSnapshot } from "@trade-rush/shared";
+import { captainDecidesMessage, type GroupState, type Order, type PortfolioSnapshot } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import type { BankService } from "../../services/bankService.js";
 import { signToken, verifyToken } from "../../services/authService.js";
@@ -175,35 +175,29 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await breakOn(false);
   });
 
-  it("refuses a member who is not the captain: orders, cancels, loans and repayments", async () => {
+  it("lets every member act on the group ledger, and every member hears it", async () => {
     bank.setMarginOn(true);
-    const refused = { ok: false, error: captainOnlyMessage("Alpha") };
-    expect(await send(bravo, "order:submit", order(50))).toEqual(refused);
-    expect(await send(bravo, "order:cancel", { stockId: market!.stockId, orderId: randomUUID() })).toEqual(refused);
-    expect(await send(bravo, "loan:borrow", { requestId: randomUUID(), amount: 100 })).toMatchObject(refused);
-    expect(await send(bravo, "loan:repay", { requestId: randomUUID(), amount: 100 })).toMatchObject(refused);
-    expect(market!.orders.openOrders(groupId)).toEqual([]);
-    expect(market!.entities.get(groupId)).toMatchObject({ cash: 2000, debt: 0 });
-  });
-
-  it("lets the captain act on the group ledger and every member hears it", async () => {
     forget(alpha1, bravo);
-    const placed = (await send(alpha1, "order:submit", order(50))) as { ok: true; order: Order };
-    expect(placed).toMatchObject({ ok: true, order: { entityId: groupId } });
-    await vi.waitFor(() => {
-      for (const client of [alpha1, bravo]) expect(latest<Order[]>(client, "orders:open")?.map(({ id }) => id)).toEqual([placed.order.id]);
-    });
+    const heard = (ids: string[]) =>
+      vi.waitFor(() => {
+        for (const client of [alpha1, bravo]) expect(latest<Order[]>(client, "orders:open")?.map(({ id }) => id)).toEqual(ids);
+      });
 
-    expect(await send(alpha1, "order:cancel", { stockId: market!.stockId, orderId: placed.order.id })).toMatchObject({ ok: true });
-    expect(await send(alpha1, "loan:borrow", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
+    // Each cancels the other's order: the open orders are the group's, not one member's.
+    for (const [places, cancels] of [[bravo, alpha1], [alpha1, bravo]] as const) {
+      const placed = (await send(places, "order:submit", order(50))) as { ok: true; order: Order };
+      expect(placed).toMatchObject({ ok: true, order: { entityId: groupId } });
+      await heard([placed.order.id]);
+      expect(await send(cancels, "order:cancel", { stockId: market!.stockId, orderId: placed.order.id })).toMatchObject({ ok: true });
+      await heard([]);
+    }
+
+    expect(await send(bravo, "loan:borrow", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
     await vi.waitFor(() => {
-      for (const client of [alpha1, bravo]) {
-        expect(latest<Order[]>(client, "orders:open")).toEqual([]);
-        expect(latest<PortfolioSnapshot>(client, "portfolio:update")).toMatchObject({ id: groupId, debt: 100 });
-      }
+      for (const client of [alpha1, bravo]) expect(latest<PortfolioSnapshot>(client, "portfolio:update")).toMatchObject({ id: groupId, debt: 100 });
     });
-    expect(await send(alpha1, "loan:repay", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
-    expect(market!.entities.get(ids().alpha!)).toMatchObject({ cash: 0, debt: 0 });
+    expect(await send(bravo, "loan:repay", { requestId: randomUUID(), amount: 100 })).toEqual({ ok: true, amount: 100 });
+    for (const key of ["alpha", "bravo"] as const) expect(market!.entities.get(ids()[key]!)).toMatchObject({ cash: 0, debt: 0 });
   });
 
   it("puts a member who logs in again after the merge in the group room", async () => {
@@ -215,13 +209,13 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
     const placed = (await send(alpha1, "order:submit", order(40))) as { ok: true; order: Order };
     await vi.waitFor(() => expect(latest<Order[]>(late, "orders:open")?.map(({ id }) => id)).toEqual([placed.order.id]));
-    expect(await send(late, "order:submit", order(40))).toEqual({ ok: false, error: captainOnlyMessage("Alpha") });
+    expect(await send(late, "order:submit", order(40))).toMatchObject({ ok: true, order: { entityId: groupId } });
   });
 
   it("splits: everyone moves back to their own ledger, and a repeated request is answered once", async () => {
     await breakOn(true);
     forget(alpha1, bravo);
-    expect(await send(bravo, "group:split", { requestId: randomUUID() })).toEqual({ ok: false, error: "Only Alpha can merge or split for this group." });
+    expect(await send(bravo, "group:split", { requestId: randomUUID() })).toEqual({ ok: false, error: captainDecidesMessage("Alpha") });
     const request = { requestId: randomUUID() };
     expect(await send(alpha1, "group:split", request)).toEqual({ ok: true, done: "The group has split." });
     expect(await send(alpha1, "group:split", request)).toEqual({ ok: true, done: "The group has split." });

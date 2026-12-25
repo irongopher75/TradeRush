@@ -170,3 +170,10 @@ build on pull requests and pushes.
 
 Compressing live socket messages was tried and left out: it delayed delivery enough to fail live-update
 tests, for little saving.
+
+## Phase 15 — Shared trading in groups, sized for 60 logins
+
+Each student has one login, and 60 are expected. In a merged group every member now places and cancels
+orders, borrows and repays with the shared money; before, only the captain did and the other members
+watched. The captain alone still invites, accepts and splits. Each member keeps their own order rate
+limit. The load test and the broadcast timing test now use 60.

@@ -52,7 +52,7 @@ export const ORDER_RATE_MAX = 5;
 export const ORDER_RATE_WINDOW_MS = 2000;
 export const RATE_LIMITED_MESSAGE = "You are placing orders too fast. Wait a moment and try again.";
 export const BREAK_MESSAGE = "The market is on a break.";
-export const captainOnlyMessage = (captain: string): string => `Only ${captain} can trade for this group.`;
+export const captainDecidesMessage = (captain: string): string => `Only ${captain} can merge or split for this group.`;
 export const floatCapMessage = (quantity: number, room: number): string =>
   `You cannot buy ${quantity} shares: no team may hold more than ${FLOAT_CAP * 100}% of a company. You can buy ${room} more.`;
 /** The word an organizer types to open the market, and to charge interest. */

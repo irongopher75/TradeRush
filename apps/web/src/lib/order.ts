@@ -1,7 +1,6 @@
 /** What the order ticket and its confirm step both need to know about an order. */
 import {
   BREAK_MESSAGE,
-  captainOnlyMessage,
   floatCapMessage,
   selfCrossMessage,
   shortLimitMessage,
@@ -143,10 +142,9 @@ export function selfCross(order: SubmitOrderPayload, ownOrders: Order[]): string
   return selfCrossMessage(order.side === "buy" ? Math.min(...reached) : Math.max(...reached));
 }
 
-/** Why this team may not trade at all just now: a break stops everyone, and only the captain trades for a group. */
+/** Why this team may not trade at all just now: a break stops everyone. */
 export function tradingBlock(group: GroupState): string | undefined {
-  if (group.onBreak) return BREAK_MESSAGE;
-  return group.isCaptain ? undefined : captainOnlyMessage(group.captain);
+  return group.onBreak ? BREAK_MESSAGE : undefined;
 }
 
 /** The server's refusal of a buy past the float cap, if it is one. A stock absent from `buyRoom` has no limit. */

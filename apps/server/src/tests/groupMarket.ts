@@ -165,7 +165,7 @@ export async function market(seeds: Seed[], opening: Record<string, number> = OP
       const members = NAMES.filter((name) => groups.ledgerOf(own(name)) === ledger);
       expect(groups.memberCount(ledger), `${where}: members of ${ledger}`).toBe(members.length);
       expect(members.length, `${where}: group size`).toBeLessThanOrEqual(GROUP_MAX_MEMBERS);
-      expect(members.filter((name) => groups.canTrade(own(name))), `${where}: one captain of ${ledger}`).toHaveLength(1);
+      expect(members.filter((name) => groups.state(own(name)).isCaptain), `${where}: one captain of ${ledger}`).toHaveLength(1);
     }
     for (const e of entities.all()) {
       if (ledgersInUse.has(e.id) || e.id === BOT) continue;

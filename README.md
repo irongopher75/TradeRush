@@ -244,8 +244,10 @@ pnpm --filter @trade-rush/server team:split "Team name"
   The inviting captain leads the group. A group has at most 5 teams (`GROUP_MAX_MEMBERS`).
 - A team in a margin call, or with a net value of zero or less, cannot join. Open orders of both
   sides are cancelled when the merge happens.
-- A group is a new ledger holding the cash, debt and shares of its members. Only the captain
-  trades, borrows and repays; the loan and short limits grow with the number of members.
+- A group is a new ledger holding the cash, debt and shares of its members. Every member trades,
+  cancels, borrows and repays with it, and any member may cancel any of the group's open orders. Each
+  member keeps their own order rate limit. Only the captain invites, accepts and splits. The loan and
+  short limits grow with the number of members.
 - A split, by the captain or `team:split`, runs only during a break and dissolves the whole group.
   Each team gets back its share of the group's net value, in proportion to what it brought. Cash is
   rounded down to the paisa and shares to whole shares; the remainder goes to the largest contributor,

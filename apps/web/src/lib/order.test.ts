@@ -7,7 +7,7 @@ import {
   type RiskSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { BREAK_MESSAGE, captainOnlyMessage, floatCapMessage } from "@trade-rush/shared";
+import { BREAK_MESSAGE, floatCapMessage } from "@trade-rush/shared";
 import { floatCap, shortSale, shortfall, tradingBlock } from "./order";
 import { defaultGroup } from "../store/marketStore";
 
@@ -128,13 +128,12 @@ describe("floatCap", () => {
 describe("tradingBlock", () => {
   const group = defaultGroup("Alpha");
 
-  it("lets a captain trade", () => expect(tradingBlock(group)).toBeUndefined());
-
-  it("blocks a member and names the captain", () => {
-    expect(tradingBlock({ ...group, isCaptain: false, captain: "Beta" })).toBe(captainOnlyMessage("Beta"));
+  it("lets a team on its own and every member of a group trade", () => {
+    expect(tradingBlock(group)).toBeUndefined();
+    expect(tradingBlock({ ...group, isCaptain: false, captain: "Beta" })).toBeUndefined();
   });
 
-  it("blocks everyone during a break, before the captain rule", () => {
+  it("blocks everyone during a break", () => {
     expect(tradingBlock({ ...group, onBreak: true })).toBe(BREAK_MESSAGE);
     expect(tradingBlock({ ...group, onBreak: true, isCaptain: false, captain: "Beta" })).toBe(BREAK_MESSAGE);
   });
