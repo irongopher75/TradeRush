@@ -74,17 +74,19 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
     return new Promise((resolve) => socket.once(event, resolve));
   }
 
-  /** The first `portfolio:update` showing this cash: an earlier one (an order saved) may arrive first. */
-  function portfolioWithCash(socket: ClientSocket, cash: number): Promise<PortfolioSnapshot> {
+  /** The first `portfolio:update` that matches: an earlier one (an order saved) may arrive first. */
+  function portfolioWhere(socket: ClientSocket, matches: (portfolio: PortfolioSnapshot) => boolean): Promise<PortfolioSnapshot> {
     return new Promise((resolve) => {
       const onUpdate = (portfolio: PortfolioSnapshot) => {
-        if (portfolio.cash !== cash) return;
+        if (!matches(portfolio)) return;
         socket.off("portfolio:update", onUpdate);
         resolve(portfolio);
       };
       socket.on("portfolio:update", onUpdate);
     });
   }
+
+  const portfolioWithCash = (socket: ClientSocket, cash: number) => portfolioWhere(socket, (portfolio) => portfolio.cash === cash);
 
   function send(socket: ClientSocket, event: string, payload: unknown): Promise<Ack> {
     return socket.timeout(10000).emitWithAck(event, payload);
@@ -289,7 +291,8 @@ describe("realtime order flow", { timeout: NETWORK_TIMEOUT_MS }, () => {
 
     expect(availableCash).toBe(cash - 20);
 
-    const after = next<PortfolioSnapshot>(alice.socket, "portfolio:update");
+    // The placed order's own save can report after the cancel is sent, still showing the cash held.
+    const after = portfolioWhere(alice.socket, (update) => update.availableCash === cash);
     await send(alice.socket, "order:cancel", { stockId, orderId: bid.order!.id });
     expect((await after).availableCash).toBe(cash);
   });
