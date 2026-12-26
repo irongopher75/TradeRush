@@ -176,12 +176,12 @@ describe("GroupCard", () => {
     expect(button("Split group")).toHaveAccessibleDescription(/when the market is on a break/);
   });
 
-  it("holds everything for a member, naming the captain, but still lists the group", async () => {
+  it("holds merging and splitting for a member, naming the captain, but still lists the group", async () => {
     const { onSplit } = setup({
       group: { ...merged, captain: "Lions", isCaptain: false, invites: [{ id: "i1", from: "Wolves", size: 3 }] },
     });
 
-    expect(screen.getByText("Only Lions can trade for this group.")).toBeInTheDocument();
+    expect(screen.getByText("Only Lions can merge or split for this group.")).toBeInTheDocument();
     for (const name of ["Send invitation", "Split group", "Accept", "Decline"]) expect(held(button(name))).toBe(true);
     await userEvent.click(button("Split group"));
     expect(screen.queryByRole("group", { name: "Confirm split" })).not.toBeInTheDocument();
@@ -204,6 +204,11 @@ describe("GroupCard", () => {
 
 describe("GroupCard round locks", () => {
   const locked = "Mergers are not available until Session 3.";
+
+  it("still shows a refusal when nothing but the lock is left to show", () => {
+    setup({ group: alone, closed: true, error: "That invitation is gone." });
+    expect(screen.getByRole("alert")).toHaveTextContent("That invitation is gone.");
+  });
   const invited = { ...alone, onBreak: true, invites: [{ id: "i1", from: "TEST-bob", size: 2 }] };
 
   it("holds invite and accept while mergers are locked, and says why", () => {

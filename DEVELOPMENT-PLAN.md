@@ -22,7 +22,8 @@ same version.
 Scope:
 
 - Merge with every party's consent, capped at 4 or 5 members (the owner's rules: a 6th is blocked).
-- Cash, holdings, debt and shorts pool into one entity. One captain trades; others view and advise.
+- Cash, holdings, debt and shorts pool into one entity. Every member trades; the captain decides who
+  joins and when to split (changed in Phase 15; before that only the captain traded).
 - Members cannot leave until a market break.
 - Demerge only at a break, split in proportion to each member's contribution and the profit or loss
   since.
@@ -101,7 +102,7 @@ Scope:
 - Paid, always-on server in the same region as the database. The free plan sleeps and can lose
   orders.
 - Test a redeploy: the old and new server must not overlap.
-- Load and speed test with 50 participants. Tool built; first result: saving to the database lags at busy rates (see PROJECT-STATUS). Re-measure from Render.
+- Load and speed test with 60 participants. Tool built; first result: saving to the database lags at busy rates (see PROJECT-STATUS). Re-measure from Render.
 - Real dry run on the venue network, with a backup hotspot.
 - Database backup before the event, and a tested restore.
 - Separate test data from event data. Today one database serves everything.
@@ -112,10 +113,15 @@ Scope:
 
 Verify: a complete mock event on the deployed instance, start to finish.
 
-## Phase 14: quality audit and optimisation (not merged)
+## Phase 14: quality audit and optimisation
 
 **Status:** built on its own branch. The open items, in order, are at the end of
 [QUALITY-AUDIT.md](QUALITY-AUDIT.md); the first is the deployed dry run, restore test and venue test.
+
+## Phase 15: shared trading in groups, sized for 60 logins
+
+**Status:** built on its own branch. Each student has one login and 60 are expected. Every member of a
+group trades, borrows and repays with the shared money, so nobody waits while a captain plays.
 
 ## In the event proposal but in no phase yet
 
@@ -136,7 +142,7 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 
 | Topic | Proposal | Project today |
 | --- | --- | --- |
-| Participants | 20 to 30 | The owner's rules say 30 to 50 |
+| Participants | 20 to 30 | 60, one login each, confirmed by the owner on 2026-12-25 |
 | Starting capital | ₹1,00,000 cash | ₹80,000 cash plus shares, ₹1,00,000 in total |
 | Rumours | Participants' posted rumours are scored | Only organizers post; participants read (owner's decision) |
 | Market makers | Volunteers place orders | Two automatic bots |

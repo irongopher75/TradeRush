@@ -170,3 +170,14 @@ build on pull requests and pushes.
 
 Compressing live socket messages was tried and left out: it delayed delivery enough to fail live-update
 tests, for little saving.
+
+## Phase 15 — Shared trading in groups, sized for 60 logins
+
+Each student has one login, and 60 are expected. In a merged group every member now places and cancels
+orders, borrows and repays with the shared money; before, only the captain did and the other members
+watched. The captain alone still invites, accepts and splits. Each member keeps their own order rate
+limit. The load test and the broadcast timing test now use 60.
+
+Four small points from the last review are also fixed: a locked group panel still shows the answer to
+the last action, bot prices are grouped like other money, the test database check also refuses a
+`hostaddr` setting, and an unused style name is gone.

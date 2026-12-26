@@ -9,7 +9,7 @@ For setup and commands see [README.md](README.md); for status see
 ## The system at a glance
 
 ```
-  Participants (30 to 50)          Organizer (one)
+  Participants (60)                Organizer (one)
         browser                        browser                 terminal scripts
            \                              |                          |
             \    HTTPS (login)            |                          |
@@ -76,7 +76,7 @@ loses the lock to another exits at once.
 ### An order, step by step
 
 1. The socket handler reads the team from the signed token and maps it to its ledger (a group member
-   trades on the group's ledger; only the captain may).
+   trades on the group's ledger, as every member may; the order rate limit stays per login).
 2. `orderService.place` refuses during a break or a halt, then validates the order.
 3. It checks the float cap, funds or shares (or the short limit) and self-crossing.
 4. `domain/engine` matches by price, then time.

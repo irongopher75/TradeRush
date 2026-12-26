@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
-import { CLOSED_MESSAGE, captainOnlyMessage, type GroupState } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, captainDecidesMessage, type GroupState } from "@trade-rush/shared";
 import { Badge, Button, Card, TextField, spokenLoading } from "@trade-rush/ui";
 import { formatPercent } from "../../lib/format";
 import type { GroupResult } from "../../lib/socketClient";
@@ -78,6 +78,20 @@ export function GroupCard({
     );
   }
 
+  const answers = (
+    <>
+      {/* Always here, so what it comes to say is read out. */}
+      <p role="status" className={styles.answer}>
+        {done}
+      </p>
+      {error && (
+        <p role="alert" className={styles.error}>
+          {error}
+        </p>
+      )}
+    </>
+  );
+
   const grouped = group.members.length > 0;
   // Nothing held and nothing possible: say why, without a form that cannot be used.
   const unavailable = closed ? CLOSED_MESSAGE : lockedReason;
@@ -85,6 +99,7 @@ export function GroupCard({
     return (
       <Card title="Your group">
         <p className={styles.note}>{unavailable}</p>
+        {answers}
       </Card>
     );
   }
@@ -95,7 +110,7 @@ export function GroupCard({
     : !group.onBreak
       ? OFF_BREAK
       : !group.isCaptain
-        ? captainOnlyMessage(group.captain)
+        ? captainDecidesMessage(group.captain)
         : undefined;
   // Joining has locks of its own, ahead of the break and the captaincy.
   const joinReason = !connected ? OFFLINE : closed ? CLOSED_MESSAGE : (lockedReason ?? reason);
@@ -134,7 +149,7 @@ export function GroupCard({
         ) : (
           <p className={styles.note}>
             You are trading on your own, as {group.captain}. Invite another team or group to pool
-            your money, and one captain will trade for all of you.
+            your money. Every member can then trade with it.
           </p>
         )}
         {group.invites.length > 0 && (
@@ -237,15 +252,7 @@ export function GroupCard({
             {reason}
           </p>
         )}
-        {/* Always here, so what it comes to say is read out. */}
-        <p role="status" className={styles.answer}>
-          {done}
-        </p>
-        {error && (
-          <p role="alert" className={styles.error}>
-            {error}
-          </p>
-        )}
+        {answers}
       </div>
     </Card>
   );

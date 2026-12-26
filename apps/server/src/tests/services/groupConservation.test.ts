@@ -44,7 +44,7 @@ async function run(seed: number, steps: number) {
       if (roll < 0.36) {
         kind = "order";
         // A team acts on the ledger its socket resolves to now, as the handlers do; a bot on its own.
-        const entityId = rand() < 0.15 ? BOT : m.groups.actingLedger(own(name));
+        const entityId = rand() < 0.15 ? BOT : m.groups.ledgerOf(own(name));
         const stockId = pick(STOCKS);
         const side = rand() < 0.5 ? "buy" : "sell";
         const type = rand() < 0.25 ? "market" : "limit";
@@ -67,7 +67,7 @@ async function run(seed: number, steps: number) {
         m.orders.cancel(target.stockId, target.id, target.entityId);
       } else if (roll < 0.49) {
         kind = rand() < 0.7 ? "loan" : "repay";
-        const ledger = m.groups.actingLedger(own(name));
+        const ledger = m.groups.ledgerOf(own(name));
         const payload = { requestId: rid(kind), amount: int(1, 60_000) + int(0, 99) / 100 };
         if (kind === "loan") m.bank.borrow(ledger, payload);
         else m.bank.repay(ledger, payload);

@@ -48,7 +48,7 @@ export interface OrderTicketProps {
   /** The server's time now, in ms, kept up to date while a halt counts down. */
   now: number;
   connected: boolean;
-  /** Your group: a break stops everyone, and only a captain trades. Absent counts as trading alone. */
+  /** Your group: a break stops everyone. Absent counts as trading alone. */
   group?: GroupState;
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
@@ -215,7 +215,6 @@ function Ticket({
                 key={value}
                 type="button"
                 variant="secondary"
-                className={styles.type}
                 aria-pressed={type === value}
                 disabled={value === "market" && Boolean(marketBlock)}
                 onClick={() => setType(value)}

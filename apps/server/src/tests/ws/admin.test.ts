@@ -19,7 +19,7 @@ import type { MarketServer } from "../../ws/types.js";
 import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
-const PARTICIPANTS = 50;
+const PARTICIPANTS = 60;
 
 const participantToken = (entityId: string) =>
   signToken({ entityId, role: "participant", teamName: "Test team" }, SECRET);
@@ -139,9 +139,9 @@ describe("organizer feed over the live connection", { timeout: NETWORK_TIMEOUT_M
     return result;
   }
 
-  it("reaches 50 participants within a second, answering before the item is saved", async () => {
+  it("reaches 60 participants within a second, answering before the item is saved", async () => {
     const organizer = await connect(adminToken());
-    // One live connection per team, so each of the 50 is its own team (in memory only: nothing here saves them).
+    // One live connection per team, so each of the 60 is its own team (in memory only: nothing here saves them).
     const teams = Array.from({ length: PARTICIPANTS }, (_, n) => `fan-${n}-${randomUUID()}`);
     for (const id of teams) market!.entities.hydrate({ id, cash: 0, debt: 0, holdings: {}, averageCost: {} });
     const participants = await Promise.all(teams.map((id) => connect(participantToken(id))));

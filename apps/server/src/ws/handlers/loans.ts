@@ -24,7 +24,7 @@ export function registerLoanHandlers(
   deps: {
     bank: BankService;
     orders: OrderService;
-    groups: Pick<GroupService, "actingLedger">;
+    groups: Pick<GroupService, "ledgerOf">;
     suspensions?: Pick<SuspensionService, "assertActive">;
   },
 ): void {
@@ -44,7 +44,7 @@ export function registerLoanHandlers(
       if (!isLoanPayload(payload)) throw new OrderRejected("Malformed request.");
       deps.suspensions?.assertActive(owner);
       // Resolved at each request: a merge or split may have moved this team since it connected.
-      const ledger = deps.groups.actingLedger(owner);
+      const ledger = deps.groups.ledgerOf(owner);
       const { amount } = run(ledger, payload);
       reply({ ok: true, amount });
       io.to(entityRoom(ledger)).emit("portfolio:update", deps.orders.portfolio(ledger));

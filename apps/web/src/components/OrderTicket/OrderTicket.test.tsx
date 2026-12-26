@@ -442,11 +442,12 @@ describe("OrderTicket in a group and under the float cap", () => {
     expect(review()).toBeDisabled();
   });
 
-  it("is shut for a member, naming the captain", () => {
+  it("is open to a member of a group who is not the captain", async () => {
     setup({ group: { ...alone, captain: "Lions", isCaptain: false } });
+    await enter(shares(), "1");
+    await enter(price(), "100");
 
-    expect(screen.getByText("Only Lions can trade for this group.")).toBeInTheDocument();
-    expect(review()).toBeDisabled();
+    expect(review()).toBeEnabled();
   });
 
   it("trades for a captain off a break", async () => {

@@ -23,7 +23,7 @@ const seeds = () => teams({
 
 /** The group's captain buys from Golf and sells to Hotel, so the group ledger has traded since it formed. */
 function trade(m: Market, captain: string) {
-  const ledger = m.groups.actingLedger(own(captain));
+  const ledger = m.groups.ledgerOf(own(captain));
   m.orders.place(m.order(own("Golf"), "sell", 3, 101, "s1"));
   expect(m.orders.place(m.order(ledger, "buy", 3, 101, "s1")).trades).toHaveLength(1);
   m.orders.place(m.order(own("Hotel"), "buy", 2, 99.5, "s1"));
@@ -52,7 +52,7 @@ describe("membership and the break after a restart", () => {
     startBreak(m);
     await m.merge("Alpha", "Bravo");
     let restored = await m.expectSameAfterRestart("merged");
-    expect(restored.groups.canTrade(own("Bravo"))).toBe(false);
+    expect(restored.groups.state(own("Bravo"))).toMatchObject({ captain: "Alpha", isCaptain: false });
     expect(restored.groups.memberCount(restored.groups.ledgerOf(own("Alpha")))).toBe(2);
     // The break rows come back too: the restored group may split on this break.
     expect(restored.groups.onBreak).toBe(true);

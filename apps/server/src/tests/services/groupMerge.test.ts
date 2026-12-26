@@ -126,9 +126,6 @@ describe("GroupService merge", () => {
     expect(groupId).not.toBe(id("Alpha"));
     expect(groups.ledgerOf(id("Bravo"))).toBe(groupId);
     expect(groups.ledgerOf(id("Charlie"))).toBe(id("Charlie"));
-    expect(groups.canTrade(id("Alpha"))).toBe(true);
-    expect(groups.canTrade(id("Bravo"))).toBe(false);
-    expect(groups.canTrade(id("Charlie"))).toBe(true);
     expect(groups.memberCount(groupId)).toBe(2);
     expect(groups.memberCount(id("Charlie"))).toBe(1);
 
@@ -337,7 +334,6 @@ describe("GroupService split", () => {
     expect(split.affected.sort()).toEqual([id("Alpha"), id("Bravo")]);
     expect(orders.resting()).toEqual([]);
     expect(groups.ledgerOf(id("Bravo"))).toBe(id("Bravo"));
-    expect(groups.canTrade(id("Bravo"))).toBe(true);
     expect(entities.get(groupId)).toMatchObject({ cash: 0, debt: 0, holdings: { s1: 0 } });
     expect(totals(entities)).toEqual(before);
     // Alpha's share is 31,000.01 / 41,000.01 of 39,000.01 cash and 20 shares; the remainder is Alpha's.

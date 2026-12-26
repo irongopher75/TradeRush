@@ -42,7 +42,7 @@ export function registerOrderHandlers(
   deps: {
     orders: OrderService;
     limiter: RateLimiter;
-    groups: Pick<GroupService, "actingLedger">;
+    groups: Pick<GroupService, "ledgerOf">;
     suspensions?: Pick<SuspensionService, "assertActive">;
   },
 ): void {
@@ -69,7 +69,7 @@ export function registerOrderHandlers(
       if (!isValid(payload)) throw new OrderRejected("Malformed order request.");
       deps.suspensions?.assertActive(owner);
       // Resolved at each request: a merge or split may have moved this team since it connected.
-      await run(payload, deps.groups.actingLedger(owner), reply);
+      await run(payload, deps.groups.ledgerOf(owner), reply);
     } catch (error) {
       if (error instanceof OrderRejected) return reply({ ok: false, error: error.message });
       console.error("Order request failed:", error);

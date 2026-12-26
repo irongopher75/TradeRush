@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { FEED_RECENT_LIMIT, type FeedItem } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
@@ -44,6 +44,8 @@ describe("feed items saved in one statement", { timeout: NETWORK_TIMEOUT_MS }, (
     const queries: string[] = [];
     prisma.$on("query", ({ query }) => queries.push(query));
     await run();
+    // Prisma reports a query after the call that ran it has resolved.
+    await vi.waitFor(() => expect(queries).not.toHaveLength(0));
     return queries;
   }
 

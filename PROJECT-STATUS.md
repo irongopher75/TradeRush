@@ -5,7 +5,7 @@ Written for anyone joining the project; last updated 25 December 2026. What come
 
 ## What this is
 
-A live stock market simulator for a college techfest: 30 to 50 participants trade six fictional
+A live stock market simulator for a college techfest: 60 students, each with their own login, trade six fictional
 companies in three one-hour sessions, about 4 hours in all with intermissions, kickoff and wrap-up
 (to be confirmed against the venue booking). Prices move only from orders: those of
 participants and of two disclosed market bots. It runs once, live, so correctness matters more than
@@ -29,7 +29,8 @@ feature count.
 | 12 | Organizer controls and bot monitor | Merged: suspend and reinstate, End session, Hard stop, the Bots page and the registration switch; not yet checked in a browser or on the deployed server |
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 | 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
-| 14 | Quality audit and optimisation | On `phase-14-quality-audit-and-optimisation`, not merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
+| 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
+| 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -133,8 +134,8 @@ of a short was covered by tests only, not by that run.
 
 - Organizer breaks (`break:start`, `break:end`): a break refuses every new order, including bots and
   margin-call sales. Cancels, loans, repayments, interest and dividends still work.
-- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads and only
-  the captain trades or borrows. A group is a new ledger; logins keep their own ledger id, and the
+- Teams merge during a break by invitation, up to 5 per group. The inviting captain leads. Every
+  member trades and borrows (changed in Phase 15). A group is a new ledger; logins keep their own ledger id, and the
   server maps members to the group ledger.
 - A split dissolves the whole group in proportion to the value each team brought (`team:split` for
   organizers). Rounding goes to the largest contributor, so nothing is created or lost.
@@ -226,6 +227,9 @@ are not covered by that audit and still need the owner.
   a backlog loses the unsaved orders. **Saving is now batched (Phase 13)**, and re-run locally with a
   simulated 60ms round trip, the same 60-team run went from 1062 unsaved writes to 0. Still
   re-measure from Render, in Singapore, next to the database, before the event.
+- With 60 logins (one per student), run on a local database (30 seconds each, no delay added): no writes
+  were left unsaved at 12, 60 or 120 orders a second, and at 12 a second each screen received about
+  5 kB a second. Not measured from Render or on the venue network.
 - Not done: the deployed dry run on the venue network, a tested restore, and the Render redeploy check.
   Cancels are not limited.
 - Not checked: a browser, a local server against the real database, or the deployed server.
@@ -257,7 +261,7 @@ are not covered by that audit and still need the owner.
 - Not done: re-measuring the load test on Render, applying the new migration to the real database
   (`pnpm --filter @trade-rush/server db:deploy`, which needs `DIRECT_URL`) and deploying the server.
 
-### Phase 14: quality audit and optimisation (not merged)
+### Phase 14: quality audit and optimisation
 
 - [QUALITY-AUDIT.md](QUALITY-AUDIT.md) checks 150 signs of careless software and lists the open items in
   the order to take them. `CHANGELOG.md` says what changed.
@@ -300,3 +304,13 @@ Because the database is shared:
 - Loan interest is charged by hand; the round only prompts for it.
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.
+
+### Phase 15: shared trading in groups, sized for 60 logins (not merged)
+
+- Each student has one login; 60 are expected. Every member of a group trades, cancels, borrows and
+  repays; the captain alone invites, accepts and splits.
+- Checked on a local database: 828 server tests (1 load test skipped) and 644 web tests pass, with
+  typecheck, lint and build. One earlier full server run had three timeouts in the organizer feed
+  tests; three runs of that file alone and two later full runs passed, so the cause is not known.
+- Not checked: a browser, or the deployed server.
+

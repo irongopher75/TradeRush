@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { STARTER_SHARES, STARTING_CASH, type BotRow, type Company, type FeedItem, type OrderSide } from "@trade-rush/shared";
+import { money, STARTER_SHARES, STARTING_CASH, type BotRow, type Company, type FeedItem, type OrderSide } from "@trade-rush/shared";
 import { BOT_IDS, BOT_NAMES, BOT_SIGNAL_WINDOW_MS, BOT_TEAMS_PER_START, BOT_TICK_MS } from "../config/constants.js";
 import * as entityRepo from "../db/repositories/entityRepo.js";
 import type { Write } from "../db/repositories/saveWrite.js";
@@ -267,7 +267,7 @@ export class BotService {
           ...this.stats[kind],
           placed: this.stats[kind].placed + 1,
           lastAt: this.now(),
-          last: `${side} ${action.quantity} ${symbol} at ₹${price.toFixed(2)}`,
+          last: `${side} ${action.quantity} ${symbol} at ₹${money(price)}`,
         };
         this.deps.changed?.();
       } catch (error) {

@@ -118,6 +118,8 @@ describe("merges and splits saved and replayed", { timeout: NETWORK_TIMEOUT_MS *
     const queries: string[] = [];
     prisma.$on("query", ({ query }) => queries.push(query));
     await groupRepo.saveGroup(write);
+    // Prisma reports a query after the call that ran it has resolved.
+    await vi.waitFor(() => expect(queries).not.toHaveLength(0));
     expect(queries).toHaveLength(1);
 
     const read = async () => ({
