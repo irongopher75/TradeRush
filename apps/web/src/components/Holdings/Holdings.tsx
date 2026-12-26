@@ -107,6 +107,11 @@ export function Holdings(props: HoldingsProps) {
     <Card title="My shares">
       {!props.rows && !props.failed && spokenLoading}
       <Table {...props} />
+      {Boolean(props.rows?.length) && (
+        <p className={styles.note}>
+          Valued at the average price of the last few minutes, so one trade cannot move it.
+        </p>
+      )}
     </Card>
   );
 }

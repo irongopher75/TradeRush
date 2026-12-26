@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { Server as HttpServer } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { io as ioClient, type Socket as ClientSocket } from "socket.io-client";
-import { ORDER_RATE_MAX, RATE_LIMITED_MESSAGE } from "@trade-rush/shared";
+import { MESSAGE_RATE_MAX, ORDER_RATE_MAX, RATE_LIMITED_MESSAGE } from "@trade-rush/shared";
 import { prisma } from "../../db/client.js";
 import { signToken, verifyToken } from "../../services/authService.js";
 import { FeedService } from "../../services/feedService.js";
@@ -15,7 +15,7 @@ type Ack = { ok: boolean; error?: string; code?: string };
 const SECRET = "test-secret";
 const tokenFor = (entityId: string) => signToken({ entityId, role: "participant", teamName: "Test team" }, SECRET);
 
-describe("order rate limit and one connection per team", { timeout: NETWORK_TIMEOUT_MS }, () => {
+describe("rate limits and one connection per team", { timeout: NETWORK_TIMEOUT_MS }, () => {
   let httpServer: HttpServer | undefined;
   let io: MarketServer | undefined;
   let market: Awaited<ReturnType<typeof createMarket>> | undefined;
@@ -26,6 +26,9 @@ describe("order rate limit and one connection per team", { timeout: NETWORK_TIME
     market = await createMarket([
       { name: "alice", cash: 100_000, shares: 0 },
       { name: "bob", cash: 100_000, shares: 0 },
+      { name: "carol", cash: 100_000, shares: 0 },
+      { name: "dave", cash: 100_000, shares: 0 },
+      { name: "erin", cash: 100_000, shares: 0 },
     ]);
     httpServer = createServer();
     io = createSocketServer(httpServer, {
@@ -76,6 +79,50 @@ describe("order rate limit and one connection per team", { timeout: NETWORK_TIME
     ]);
     await new Promise((resolve) => setTimeout(resolve, 2100));
     expect((await bid(alice)).ok).toBe(true);
+  });
+
+  it("counts loans and group requests with the orders, so none of them can flood the server", async () => {
+    const carol = await join("carol");
+    const ask = (event: string, payload: object): Promise<Ack> => carol.timeout(10000).emitWithAck(event, payload);
+    const answers = [
+      await bid(carol),
+      await ask("loan:borrow", { requestId: "l1", amount: 100 }),
+      await ask("loan:repay", { requestId: "l2", amount: 100 }),
+      await ask("group:invite", { teamName: "nobody" }),
+      await ask("group:split", { requestId: "s1" }),
+    ];
+    expect(answers.some((answer) => answer.code === "rate_limited")).toBe(false);
+
+    for (const event of ["loan:borrow", "loan:repay", "group:invite", "group:respond", "group:split", "order:submit"]) {
+      expect(await ask(event, {})).toEqual({ ok: false, error: RATE_LIMITED_MESSAGE, code: "rate_limited" });
+    }
+    // Taking an order back is never held up by having placed it.
+    expect((await ask("order:cancel", { stockId: market!.stockId, orderId: "none" })).code).toBeUndefined();
+  });
+
+  it("answers only so many messages of any kind, on however many connections, and replays nothing for the rest", async () => {
+    let books = 0;
+    const first = await join("dave");
+    first.on("book:update", () => (books += 1));
+    for (let i = 0; i < MESSAGE_RATE_MAX + 20; i += 1) first.emit("stock:subscribe", market!.stockId);
+    const cancel = { stockId: market!.stockId, orderId: "none" };
+    expect(await first.timeout(10000).emitWithAck("order:cancel", cancel)).toMatchObject({ code: "rate_limited" });
+    expect(books).toBe(MESSAGE_RATE_MAX);
+
+    const second = await join("dave");
+    expect(await second.timeout(10000).emitWithAck("order:cancel", cancel)).toMatchObject({ code: "rate_limited" });
+  });
+
+  it("does not answer a subscription to a company that does not exist", async () => {
+    const erin = await join("erin");
+    const heard: string[] = [];
+    erin.on("book:update", ({ stockId }: { stockId: string }) => heard.push(stockId));
+    erin.emit("stock:subscribe", "no-such-company");
+    erin.emit("stock:subscribe", market!.stockId);
+    await erin.timeout(10000).emitWithAck("order:cancel", {});
+
+    expect(heard).toEqual([market!.stockId]);
+    expect([...io!.sockets.adapter.rooms.keys()].some((room) => room.includes("no-such-company"))).toBe(false);
   });
 
   it("counts per team, so another team is not held back", async () => {

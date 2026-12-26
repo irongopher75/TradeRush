@@ -1,4 +1,4 @@
-import type { FeatureKey } from "./types.js";
+import type { FeatureKey, RoundState } from "./types.js";
 
 export const STARTING_CASH = 80000;
 /** Shares of each company granted at registration. */
@@ -22,11 +22,21 @@ export const NAME_TAKEN = "This name is taken. Enter its PIN to log in, or choos
 export const FEED_HEADLINE_MAX = 140;
 export const FEED_BODY_MAX = 500;
 export const FEED_RECENT_LIMIT = 50;
+/** The latest trades the server keeps in memory for each company, and sends to a screen that connects. */
+export const RECENT_TRADES_LIMIT = 300;
+/** How far back a mark (`markOf`) looks from the last trade: while the market runs, and at the closing bell. */
+export const MARK_WINDOW_MS = 2 * 60_000;
+export const FINAL_MARK_WINDOW_MS = 5 * 60_000;
+/** The fewest shares a mark rests on: a good part of one purse, and a small part of a company. */
+export const MARK_MIN_SHARES = 100;
 export const ORGANIZER_PASSPHRASE_MIN = 12;
 export const ORGANIZER_PASSPHRASE_MAX = 128;
 /** Prefixes an organizer's stored team code. A colon cannot occur in a participant's name. */
 export const ORGANIZER_PREFIX = "organizer:";
 export const LOAN_LIMIT = STARTING_VALUE;
+/** Every loan is a write of its own, so tiny ones cost more than they are worth. */
+export const MIN_LOAN = 100;
+export const minLoanMessage = `The smallest loan is ₹${money(MIN_LOAN)}.`;
 export const INTEREST_RATE = 0.02;
 export const SHORT_LIMIT = 50_000;
 export const MAINTENANCE_RATIO = 1.5;
@@ -47,10 +57,20 @@ export const GROUP_MAX_MEMBERS = 5;
 export const FLOAT_CAP = 0.25;
 /** The cap never drops below this many shares, so small dry runs can still trade. */
 export const FLOAT_CAP_MIN = 40;
-/** A team may place at most this many orders in any window of this length, whoever sends them. */
+/** A team may send at most this many orders, loan and group requests in any window of this length, whoever sends them. */
 export const ORDER_RATE_MAX = 5;
 export const ORDER_RATE_WINDOW_MS = 2000;
-export const RATE_LIMITED_MESSAGE = "You are placing orders too fast. Wait a moment and try again.";
+/** And this many messages of any kind in the same window: far more than the web app ever sends. */
+export const MESSAGE_RATE_MAX = 40;
+/** A move of this fraction within the breaker's window halts a company, and no order may go past it. */
+export const BREAKER_MOVE = 0.1;
+export interface PriceBand {
+  min: number;
+  max: number;
+}
+export const priceBandMessage = ({ min, max }: PriceBand): string =>
+  `Set a price from ₹${money(min)} to ₹${money(max)}. Orders must be within ${BREAKER_MOVE * 100}% of the recent price.`;
+export const RATE_LIMITED_MESSAGE = "You are going too fast. Wait a moment and try again.";
 export const BREAK_MESSAGE = "The market is on a break.";
 export const captainDecidesMessage = (captain: string): string => `Only ${captain} can merge or split for this group.`;
 export const floatCapMessage = (quantity: number, room: number): string =>
@@ -69,9 +89,8 @@ export const SUSPEND_WORD = "SUSPEND";
 export const SUSPENDED_MESSAGE = "Your team has been suspended by the organizers. Ask them to reinstate it.";
 export const CLOSE_WORD = "CLOSE";
 export const OVERRIDE_WORD = "OVERRIDE";
-/** The word an organizer types to end the current session early, and to hard stop the market. */
+/** The word an organizer types to end the current session early. */
 export const END_SESSION_WORD = "END";
-export const HARD_STOP_WORD = "STOP";
 export const ROUND_SESSIONS = 3;
 export const ROUND_BLOCKS = 3;
 export const ROUND_BLOCK_MS = 18 * 60_000;
@@ -79,9 +98,19 @@ export const ROUND_BREAK_MS = 3 * 60_000;
 export const ROUND_INTERMISSION_MS = 12 * 60_000;
 /** The most a step can be lengthened by extending, in total. */
 export const ROUND_EXTEND_MAX_MS = 15 * 60_000;
-/** After the closing bell every order is refused with this. */
+/** Printed on each attendee's card; one code registers one team. */
+export const JOIN_CODE_LENGTH = 8;
+export const JOIN_CODE_REFUSED = "This join code is not valid or has already been used. Check your card, or ask an organizer.";
+/** A code as it is stored, however its reader typed it. */
+export const normalizeJoinCode = (typed: string): string => typed.replace(/[\s-]/g, "").toUpperCase();
 export const REGISTRATION_PAUSED_MESSAGE = "Registration is paused. Ask an organizer.";
+export const ROUND_WAITING_MESSAGE = "Trading opens when the round starts.";
+export const PAUSED_MESSAGE = "Trading is paused by the organizers.";
+/** After the closing bell every order is refused with this. */
 export const CLOSED_MESSAGE = "The market has closed.";
+/** Why every order is refused in this phase of the round: they are taken only while it runs. */
+export const roundRefusal = (phase: RoundState["phase"]): string | undefined =>
+  ({ waiting: ROUND_WAITING_MESSAGE, running: undefined, paused: PAUSED_MESSAGE, ended: CLOSED_MESSAGE })[phase];
 /** The session each gated feature opens in. Plain news is always open and is not listed. */
 export const FEATURE_OPENS_IN: Record<FeatureKey, 2 | 3> = {
   rumours: 2,

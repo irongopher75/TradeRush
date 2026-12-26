@@ -32,6 +32,7 @@ feature count.
 | 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
 | 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
 | 16 | Organizer back and restart controls | On `phase-16-organizer-back-and-restart-controls`, not merged |
+| 17 | Fair market and safe stop | On `phase-17-fair-market-and-safe-stop`, not audited or merged. **Adds a database migration** |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -238,7 +239,8 @@ are not covered by that audit and still need the owner.
 ### Phase 12: organizer controls and bot monitor (merged)
 
 - Built: suspend and reinstate a team (typed `SUSPEND`; saved as event-log rows, so no migration;
-  login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`) in
+  login answers 403 only after the right PIN); **End session** (`END`) and **Hard stop** (`STOP`; replaced
+  by **Stop trading** in Phase 17) in
   the round card's "Event controls" block; a **Bots** page with the two market bots' holdings, orders
   placed, failed ticks and last order, pushed in the organizer snapshot; **pause and resume registration**
   (`admin:registration`, saved as a `registration_switch` event-log row and restored at boot; refused once
@@ -295,7 +297,8 @@ Because the database is shared:
 - A server whose database stays unreachable for about 30 seconds at start exits with an error; Render then restarts it. Only the first contact is retried.
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
-- Halts are held in memory, so a restart resumes trading.
+- Halts are held in memory, so a restart lifts them. The round comes back paused, so nothing trades until it is resumed.
+- In a group, a five-figure "Value now" can wrap onto two lines in the My shares table on a laptop.
 - Orders carry no request id, so an order sent twice is placed twice. The web app does not resend; a
   participant's own script could.
 - There are no error alerts: someone has to watch the server log on the day.
@@ -327,3 +330,22 @@ Because the database is shared:
   of the console.
 - Not checked: the deployed server, a student's screen reloading in a real browser, or a restart with
   60 students trading. Try one in the dry run.
+
+### Phase 17: fair market and safe stop (not audited, not merged)
+
+A review of the whole app, attacking a real server on a throwaway database, found that two students
+could set everyone's wealth with one share, that merging put weak teams first, that one person could
+hold any number of accounts, and that a stop was lost on a restart. This phase fixes the eight most
+urgent points; `CHANGELOG.md` lists them and `README.md` has the new rules.
+
+- **Before this version is deployed:** apply the migration with `db:deploy` (one new table, `JoinCode`),
+  then make the join codes with `join:codes`. Without codes nobody can register. The migration has only
+  been applied to a throwaway local database.
+- **Rules assumed, for the owner to confirm:** students are ranked by their share of a group's value,
+  with groups listed for a separate prize; one join code per person; a price band of 10%; a stop also
+  stops trading; a suspended team stays in the ranking, marked.
+- Checked on a local database: 895 server tests (1 load test skipped) and 686 web tests pass, with
+  typecheck, lint and build. The attacks were run again on a real local server and all failed. The new
+  screens were looked at in a browser at laptop and phone widths.
+- Not checked: the deployed server, a hall of 60 real browsers, or how the averages feel in a real game.
+  Try them in the dry run, with a few people told to cheat.

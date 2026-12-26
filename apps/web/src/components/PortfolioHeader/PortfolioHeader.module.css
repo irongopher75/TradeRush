@@ -101,7 +101,8 @@
     column-gap: var(--space-2);
   }
 
-  .figures > div:first-child > :first-child {
+  .figures > div:first-child > :first-child,
+  .whole {
     grid-column: 1 / -1;
   }
 }

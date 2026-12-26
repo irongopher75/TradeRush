@@ -7,12 +7,12 @@ import type { Company, Order, OrderSide, Portfolio, PriceLevel } from "@trade-ru
 export const toPaise = (amount: number): number => Math.round(amount * 100) / 100 || 0;
 
 /**
- * Cash plus every share at its current price, less the debt: a short (a negative holding) counts
- * as owed. `prices` must cover every company held.
+ * Cash plus every share at its mark, less the debt: a short (a negative holding) counts as owed.
+ * `marks` must cover every company held.
  */
-export function portfolioValue(portfolio: Portfolio, prices: Record<string, number>): number {
+export function portfolioValue(portfolio: Portfolio, marks: Record<string, number>): number {
   const value = Object.entries(portfolio.holdings).reduce(
-    (total, [stockId, quantity]) => total + quantity * (prices[stockId] ?? 0),
+    (total, [stockId, quantity]) => total + quantity * (marks[stockId] ?? 0),
     portfolio.cash - portfolio.debt,
   );
   return toPaise(value);
@@ -27,17 +27,17 @@ export interface HoldingRow {
   gain: number;
 }
 
-/** What is held, in the companies' order. `prices` must cover every company. */
+/** What is held, in the companies' order. `marks` must cover every company. */
 export function holdingRows(
   portfolio: Portfolio,
   companies: Company[],
-  prices: Record<string, number>,
+  marks: Record<string, number>,
 ): HoldingRow[] {
   return companies.flatMap(({ id, name }) => {
     const quantity = portfolio.holdings[id] ?? 0;
     if (!quantity) return [];
     const averageCost = portfolio.averageCost[id] ?? 0;
-    const value = toPaise(quantity * prices[id]!);
+    const value = toPaise(quantity * marks[id]!);
     const gain = toPaise(value - quantity * averageCost);
     return [{ stockId: id, name, quantity, averageCost, value, gain }];
   });

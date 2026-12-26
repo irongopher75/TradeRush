@@ -25,6 +25,7 @@ import { FeedService, REMEMBERED_REQUESTS } from "./services/feedService.js";
 import { GroupService } from "./services/groupService.js";
 import { HaltService } from "./services/haltService.js";
 import { MarginCallService } from "./services/marginCallService.js";
+import { createMarks } from "./services/marks.js";
 import { MarketService } from "./services/marketService.js";
 import { OrderService } from "./services/orderService.js";
 import { OrganizerStateService } from "./services/organizerStateService.js";
@@ -69,12 +70,18 @@ async function bootstrap(): Promise<void> {
   const writes = new WriteQueue(saveWrite.save, saveWrite.batch);
   const companies = await stockRepo.findAll();
   const openingPrice = new Map(companies.map((company) => [company.id, company.openingPrice]));
+  // The last trade, for the ticker, the breaker and the bots. Wealth and risk read the mark: one trade cannot set it.
   const priceOf = (stockId: string) => orders.recentTrades(stockId).at(-1)?.price ?? openingPrice.get(stockId) ?? 0;
+  const markOf = createMarks({
+    openingPrice: (stockId) => openingPrice.get(stockId) ?? 0,
+    recentTrades: (stockId) => orders.recentTrades(stockId),
+    isClosed: () => round.state().phase === "ended",
+  });
   // The bank reads prices, resting orders, calls and bots from `orders`, `calls` and `bots` only once all are built.
   const bank: BankService = new BankService({
     entities,
     writes,
-    priceOf,
+    priceOf: markOf,
     resting: () => orders.resting(),
     isBot: (entityId) => bots.isBot(entityId),
     inCall: (entityId) => calls.inCall(entityId),
@@ -86,17 +93,19 @@ async function bootstrap(): Promise<void> {
   });
   // `halts` and `groups` are built once the books and the feed are loaded; no order is taken before then.
   const orders: OrderService = new OrderService(entities, () => market.isOpen, writes, {
-    // A break refuses every new order first, then a halt refuses its stock.
+    // A round that is not running refuses every new order first, then a break, then a halt its stock.
     assertTradable: (stockId) => {
+      round.assertTradable();
       groups.assertTradable();
       halts.assertTradable(stockId);
     },
     shortPolicy: (entityId) => bank.shortPolicy(entityId),
     risk: (entity, resting) => bank.risk(entity, resting),
+    priceBand: (stockId) => halts.priceBand(stockId),
     buyRoom: (entityId, stockId, resting) => buyRoom(entities.get(entityId), entities.all(), stockId, resting),
   });
   unsaved = () => writes.size;
-  const calls = new MarginCallService({ orders, entities, writes, priceOf });
+  const calls = new MarginCallService({ orders, entities, writes, priceOf: markOf });
   // Only a trade moves a price, so only a trade can start a call. An order that traded nothing must
   // not: a forced order that finds no one would otherwise schedule the next check forever.
   orders.onExecuted(({ trades }) => {
@@ -142,7 +151,7 @@ async function bootstrap(): Promise<void> {
     isTradingOpen: () => market.isOpen,
     entities,
     orders,
-    priceOf,
+    priceOf: markOf,
     inCall: (entityId) => calls.inCall(entityId),
     findTeam: groupRepo.findTeam,
     isClosed: () => round.state().phase === "ended",
@@ -208,11 +217,12 @@ async function bootstrap(): Promise<void> {
     registrationOpen: () => registration.isOpen,
     unsaved: () => writes.size,
     round: () => round.state(),
+    result: () => round.result,
     halts: () => halts.snapshot(),
     roster: () => groups.roster(),
     // A ledger this server does not hold is skipped, not an error.
     ledger: (id) => entities.all().find((entity) => entity.id === id),
-    priceOf,
+    priceOf: markOf,
     inCall: (id) => calls.inCall(id),
     suspended: (id) => suspensions.isSuspended(id),
     push: (state) => io.to(roleRoom("admin")).emit("admin:state", state),
@@ -269,6 +279,7 @@ async function bootstrap(): Promise<void> {
     ledger: roundLedger(writes),
     requests: new RequestMemory(),
     announce: (text) => broadcastFeedItem(io, feed.announce(text)),
+    standings: () => organizer.snapshot().teams,
     onChange: () => {
       broadcastRound(io, round.state());
       organizer.markDirty();

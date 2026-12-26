@@ -330,7 +330,7 @@ export async function roundControl(action: "start" | "pause" | "resume", args: s
   const { url, token } = await authenticate();
   const shown = {
     start: "Start the round: Session 1, block 1 begins and the market bots come on. The market must be open.",
-    pause: "Pause the round: the clock stops with its time kept. The market stays as it is.",
+    pause: "Pause the round: the clock and all trading stop until you resume it.",
     resume: "Resume the round: the clock continues from the time left.",
   }[action];
   await confirmAndSend(url, token, `round:${action}`, { requestId: randomUUID() }, shown);

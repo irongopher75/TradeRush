@@ -1,7 +1,7 @@
-import { ORGANIZER_STATE_MS, type BotRow, type HaltsSnapshot, type OrganizerState, type RoundState } from "@trade-rush/shared";
+import { ORGANIZER_STATE_MS, type BotRow, type FinalStandings, type HaltsSnapshot, type OrganizerState, type RoundState } from "@trade-rush/shared";
 import type { PriceOf } from "../domain/bank/margin.js";
 import type { Entity } from "../domain/entities/entity.js";
-import { teamRows, type GroupInfo, type Participant } from "../domain/regulator/teamRows.js";
+import { standings, type GroupInfo, type Participant } from "../domain/regulator/standings.js";
 
 /**
  * What the organizer console shows: the market switches, the halts and one row per team. It reads
@@ -26,6 +26,7 @@ export class OrganizerStateService {
       /** Writes accepted but not yet saved. */
       unsaved: () => number;
       round: () => RoundState;
+      result: () => FinalStandings | null;
       halts: () => HaltsSnapshot;
       roster: () => { teams: Participant[]; groups: GroupInfo[] };
       /** By ledger id: a team's own, or its group's. */
@@ -52,11 +53,12 @@ export class OrganizerStateService {
       registrationOpen: this.deps.registrationOpen(),
       unsaved: this.deps.unsaved(),
       round: this.deps.round(),
+      result: this.deps.result(),
       halts: this.deps.halts(),
-      teams: teamRows(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall, this.deps.suspended),
+      teams: standings(teams, this.deps.ledger, this.deps.priceOf, groups, this.deps.inCall, this.deps.suspended),
       groups: groups.map(({ captain, members }) => ({
         captain: name.get(captain) ?? "A team",
-        members: members.map((id) => name.get(id) ?? "A team"),
+        members: members.map(({ entityId }) => name.get(entityId) ?? "A team"),
       })),
     };
   }

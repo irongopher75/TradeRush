@@ -3,6 +3,8 @@ import { promisify } from "node:util";
 import jwt from "jsonwebtoken";
 import {
   BOT_NAME_PREFIX,
+  JOIN_CODE_LENGTH,
+  JOIN_CODE_REFUSED,
   NAME_TAKEN,
   ORGANIZER_PASSPHRASE_MAX,
   ORGANIZER_PASSPHRASE_MIN,
@@ -14,13 +16,16 @@ import {
   SUSPENDED_MESSAGE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
+  normalizeJoinCode,
   type AuthRequest,
   type Company,
   type NameStatus,
   type OrganizerRequest,
+  type RegisterRequest,
   type Session,
   type TokenClaims,
 } from "@trade-rush/shared";
+import * as joinCodeRepo from "../db/repositories/joinCodeRepo.js";
 import * as userRepo from "../db/repositories/userRepo.js";
 import type { EntityService } from "./entityService.js";
 
@@ -100,9 +105,9 @@ export function parseName(
 }
 
 /** A body that is missing or not an object has no name and no PIN, so it is refused like a bad one. */
-function parseRequest(request: unknown): { teamName: unknown; pin: unknown } {
+function parseRequest(request: unknown): { teamName: unknown; pin: unknown; joinCode?: unknown } {
   if (typeof request !== "object" || request === null) throw new AuthError(400, BAD_SHAPE);
-  return request as { teamName: unknown; pin: unknown };
+  return request as { teamName: unknown; pin: unknown; joinCode?: unknown };
 }
 
 function parsePin(pin: unknown): string {
@@ -143,19 +148,24 @@ export class AuthService {
     },
   ) {}
 
-  async register(request: AuthRequest): Promise<Session> {
-    const { teamName, pin } = parseRequest(request);
+  async register(request: RegisterRequest): Promise<Session> {
+    const { teamName, pin, joinCode } = parseRequest(request);
     const { name, teamCode } = parseName(teamName);
     // The market bots' names, so no team can pass for one.
     if (teamCode.startsWith(BOT_NAME_PREFIX.toLowerCase())) throw new AuthError(400, BOT_NAME_RESERVED);
-    const pinHash = await hashPin(parsePin(pin));
+    const goodPin = parsePin(pin);
+    // Ahead of the hash, which is slow on purpose, so nobody without a card can make the server do it.
+    await this.assertRegistering();
+    const code = typeof joinCode === "string" ? normalizeJoinCode(joinCode) : "";
+    if (code.length !== JOIN_CODE_LENGTH || !(await joinCodeRepo.isUnused(code))) throw new AuthError(403, JOIN_CODE_REFUSED);
+    const pinHash = await hashPin(goodPin);
     const companies = await this.deps.listCompanies();
-    // Read last, to keep the gap between this check and the write small.
-    if (!(await this.deps.isRegistrationOpen())) throw new AuthError(403, "Registration is closed.");
-    if (this.deps.isRegistrationPaused?.()) throw new AuthError(403, REGISTRATION_PAUSED_MESSAGE);
+    // And again last, to keep the gap between this check and the write small.
+    await this.assertRegistering();
     if (companies.length === 0) throw new AuthError(503, "The market is not set up yet.");
 
     const entity = await userRepo.createParticipant({
+      joinCode: code,
       teamCode,
       pinHash,
       name,
@@ -166,11 +176,17 @@ export class AuthService {
         averageCost: company.openingPrice,
       })),
     });
-    if (!entity) throw new AuthError(409, NAME_TAKEN);
+    if (entity === "name_taken") throw new AuthError(409, NAME_TAKEN);
+    if (entity === "code_used") throw new AuthError(403, JOIN_CODE_REFUSED);
 
     this.deps.entities.hydrate(entity);
     this.deps.onRegistered?.({ entityId: entity.id, name, teamCode });
     return this.session({ entityId: entity.id, role: "participant", teamName: name });
+  }
+
+  private async assertRegistering(): Promise<void> {
+    if (!(await this.deps.isRegistrationOpen())) throw new AuthError(403, "Registration is closed.");
+    if (this.deps.isRegistrationPaused?.()) throw new AuthError(403, REGISTRATION_PAUSED_MESSAGE);
   }
 
   async login(request: AuthRequest): Promise<Session> {

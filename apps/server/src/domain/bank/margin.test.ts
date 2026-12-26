@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BORROW_CLOSED, SHORT_LIMIT, shortLimitMessage } from "@trade-rush/shared";
+import { BORROW_CLOSED, MIN_LOAN, SHORT_LIMIT, shortLimitMessage } from "@trade-rush/shared";
 import { OrderRejected } from "../engine/rejection.js";
 import type { Order } from "../engine/types.js";
 import { availableTo, type Entity } from "../entities/entity.js";
@@ -145,6 +145,11 @@ describe("parseBorrow", () => {
   it("allows debt up to the limit and no further", () => {
     expect(parseBorrow(10_000, 90_000, true)).toBe(10_000);
     expect(() => parseBorrow(10_000.01, 90_000, true)).toThrow("You can borrow up to ₹10,000.00 more.");
+  });
+
+  it("refuses a loan under the smallest one", () => {
+    expect(parseBorrow(MIN_LOAN, 0, true)).toBe(MIN_LOAN);
+    expect(() => parseBorrow(MIN_LOAN - 0.01, 0, true)).toThrow(new OrderRejected("The smallest loan is ₹100.00."));
   });
 
   it("says nothing more can be borrowed when debt is already past the limit", () => {

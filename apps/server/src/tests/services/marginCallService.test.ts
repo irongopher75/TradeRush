@@ -8,6 +8,7 @@ import { OrderRejected } from "../../domain/engine/rejection.js";
 import { availableTo, type Entity } from "../../domain/entities/entity.js";
 import { EntityService } from "../../services/entityService.js";
 import { MarginCallService } from "../../services/marginCallService.js";
+import { createMarks } from "../../services/marks.js";
 import { NO_MARGIN_RISK, OrderService, type OrderRules } from "../../services/orderService.js";
 import { WriteQueue } from "../../services/writeQueue.js";
 import { createMarket, NETWORK_TIMEOUT_MS } from "../fixtures.js";
@@ -135,6 +136,32 @@ describe("MarginCallService", { timeout: NETWORK_TIMEOUT_MS }, () => {
     await m.orders.flush();
     const row = await prisma.entity.findUniqueOrThrow({ where: { id: m.ids.team! } });
     expect([row.cash.toNumber(), row.debt.toNumber()]).toEqual([26.66, 2666.66]);
+  });
+
+  it("at the averaged price, one share cannot call a team, real selling does, and a sale below the average still ends it", async () => {
+    const m = await setup({ cash: 0, shares: 100, debt: 6000 });
+    const markOf = createMarks({ openingPrice: () => 100, recentTrades: (stockId) => m.orders.recentTrades(stockId), isClosed: () => false });
+    const calls = new MarginCallService({ orders: m.orders, entities: m.entities, writes: m.writes, priceOf: markOf });
+    const ratioNow = () => marginRatio(m.entities.get(m.ids.team!), markOf)!;
+    const trade = (quantity: number, price: number) => {
+      m.orders.place(m.order("y", "sell", quantity, price));
+      m.orders.place(m.order("x", "buy", quantity, price));
+    };
+    trade(60, 100);
+    trade(1, 80);
+    // At the last price the team would be at 1.33. The average is 99.80.
+    expect(markOf(m.stockId)).toBe(99.8);
+    expect(calls.check()).toEqual([]);
+
+    trade(100, 80);
+    m.orders.place(m.order("x", "buy", 100, 80));
+    expect(markOf(m.stockId)).toBe(87.45);
+    const before = totals();
+    const [notice] = calls.check();
+    // It sells at 80 what is counted at more, so it takes more than one step, all in the one check.
+    expect(notice).toMatchObject({ finished: true });
+    expect(ratioNow()).toBeGreaterThanOrEqual(CALL_TARGET_RATIO);
+    expectSound(before);
   });
 
   it("does not call a team at exactly 1.5", async () => {

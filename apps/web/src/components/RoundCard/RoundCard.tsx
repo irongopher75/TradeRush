@@ -4,7 +4,6 @@ import {
   CLOSED_MESSAGE,
   CLOSE_WORD,
   END_SESSION_WORD,
-  HARD_STOP_WORD,
   OVERRIDE_WORD,
   RESTART_WORD,
   ROUND_EXTEND_MAX_MS,
@@ -36,7 +35,7 @@ export interface RoundCardProps {
 
 /** The question open on screen, with what it was asked about. */
 type Asking =
-  | { kind: "start" | "pause" | "resume" | "skip" | "close" | "endSession" | "hardStop" | "back" }
+  | { kind: "start" | "resume" | "skip" | "close" | "endSession" | "back" }
   /** Session 0 is the whole event. */
   | { kind: "restart"; session: number }
   | { kind: "extend"; minutes: number; step: string }
@@ -158,12 +157,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           "Start the event clock and switch the market bots on. Restart event, on this card, undoes a start.",
           () => send("round:start", {}),
         );
-      case "pause":
-        return confirm("Confirm pause", "Pause round", "Stop the clock. Trading carries on as it is now.", () =>
-          send("round:pause", {}),
-        );
       case "resume":
-        return confirm("Confirm resume", "Resume round", "Start the clock again from the time shown.", () =>
+        return confirm("Confirm resume", "Resume round", "Start the clock and trading again, from the time shown.", () =>
           send("round:resume", {}),
         );
       case "extend":
@@ -197,13 +192,6 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           "End session",
           `End ${round.session ? `session ${round.session}` : "the session"} now. The clock moves to its intermission, or to the closing bell after the last session; the blocks and breaks left in it will not run.`,
           () => send("round:endSession", { word: END_SESSION_WORD }),
-        );
-      case "hardStop":
-        return typed(
-          HARD_STOP_WORD,
-          "Hard stop",
-          "Halt every company until resumed, and pause the round clock, now. Resume trading and the round separately.",
-          () => send("admin:hardStop", { word: HARD_STOP_WORD }),
         );
       case "back":
         return typed(
@@ -251,9 +239,8 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
       {active && (
         <>
           <div className={styles.buttons}>
-            {round.phase === "running"
-              ? action("Pause round", { kind: "pause" })
-              : action("Resume round", { kind: "resume" })}
+            {/* Stopping is one press in the bar at the top of the console. */}
+            {round.phase === "paused" && action("Resume round", { kind: "resume" })}
             {action("Skip step", { kind: "skip" })}
             {/* An intermission already follows its session. */}
             {round.step?.kind !== "intermission" && action("End session", { kind: "endSession" })}
@@ -310,20 +297,6 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
             ))}
             {action("Restart event", { kind: "restart", session: 0 })}
           </div>
-        </div>
-      )}
-      {round.phase !== "ended" && (
-        <div className={styles.hardStop}>
-          <Button
-            variant="secondary"
-            className={styles.stop}
-            aria-disabled={held}
-            aria-describedby={offline ? reasonId : undefined}
-            onClick={() => setAsking({ kind: "hardStop" })}
-          >
-            Hard stop
-          </Button>
-          <p className={styles.note}>Halts every company and pauses the clock at once.</p>
         </div>
       )}
       {offline && (

@@ -10,7 +10,7 @@ const companies = [
   { id: "b", openingPrice: 50 },
 ] as Company[];
 const portfolio = { id: "p", cash: 10, debt: 0, holdings: { a: 2, b: 1 } } as unknown as PortfolioSnapshot;
-const trade = { id: "t1", stockId: "a", price: 120 } as never;
+const trade = { id: "t1", stockId: "a", price: 120, quantity: 200, executedAt: 0 } as never;
 
 beforeEach(resetMarket);
 
@@ -47,6 +47,7 @@ describe("usePortfolio", () => {
     expect(result.current).toEqual({
       portfolio: null,
       openOrders: null,
+      marks: {},
       priced: false,
       value: null,
     });

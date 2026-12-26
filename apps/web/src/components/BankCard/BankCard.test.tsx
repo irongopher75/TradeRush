@@ -150,10 +150,10 @@ describe("BankCard", () => {
   });
 
   it("clears an old answer once a new amount is typed", async () => {
-    setup({ onBorrow: () => Promise.resolve({ ok: true, amount: 5 }) });
-    await userEvent.type(amount(), "5");
+    setup({ onBorrow: () => Promise.resolve({ ok: true, amount: 500 }) });
+    await userEvent.type(amount(), "500");
     await userEvent.click(borrowButton());
-    expect(status()).toHaveTextContent("Borrowed ₹5.00.");
+    expect(status()).toHaveTextContent("Borrowed ₹500.00.");
     await userEvent.type(amount(), "1");
     expect(status()).toHaveTextContent("");
   });
@@ -174,6 +174,23 @@ describe("BankCard", () => {
     expect(repayButton()).toHaveAccessibleDescription(
       "You are offline. Borrowing and repaying are paused until you reconnect.",
     );
+  });
+
+  it("says so before sending a loan under the smallest one", async () => {
+    setup();
+    await userEvent.type(amount(), "99.99");
+    expect(borrowButton()).toHaveAttribute("aria-disabled", "true");
+    expect(borrowButton()).toHaveAccessibleDescription("The smallest loan is ₹100.00.");
+    await userEvent.clear(amount());
+    await userEvent.type(amount(), "100");
+    expect(borrowButton()).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("counts less than the smallest loan left as the limit reached", async () => {
+    setup({ portfolio: portfolio(99_950, { ratio: 1.9 }) });
+    await userEvent.type(amount(), "50");
+    expect(borrowButton()).toHaveAccessibleDescription("You have borrowed up to your limit.");
+    expect(repayButton()).not.toHaveAttribute("aria-disabled");
   });
 
   it("says when the limit is reached", async () => {

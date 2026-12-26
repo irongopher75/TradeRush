@@ -3,6 +3,7 @@ import { ORGANIZER_STATE_MS, type OrganizerState, type RoundState } from "@trade
 import { OrganizerStateService } from "../../services/organizerStateService.js";
 
 const ROUND: RoundState = { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false };
+const RESULT = { at: 1, teams: [] };
 const ledger = (id: string, cash: number) => ({ id, cash, debt: 0, holdings: {}, averageCost: {} });
 
 function setup(unsaved: () => number = () => 0) {
@@ -18,10 +19,11 @@ function setup(unsaved: () => number = () => 0) {
     registrationOpen: () => true,
     unsaved,
     round: () => ROUND,
+    result: () => RESULT,
     halts: () => ({ halts: [], serverNow: Date.now() }),
     roster: () => ({
       teams: [{ id: "a", name: "Ant" }, { id: "b", name: "Bee" }, { id: "c", name: "Cat" }],
-      groups: [{ ledger: "g1", name: "Group of Bee", captain: "b", members: ["b", "c"] }],
+      groups: [{ ledger: "g1", name: "Group of Bee", captain: "b", members: [{ entityId: "b", share: 0.6 }, { entityId: "c", share: 0.4 }] }],
     }),
     ledger: (id) => ledgers.get(id),
     priceOf: () => 10,
@@ -38,11 +40,11 @@ describe("OrganizerStateService", () => {
   it("snapshots the switches, the teams and the groups by name", () => {
     const { service } = setup();
     const state = service.snapshot();
-    expect(state).toMatchObject({ tradingOpen: true, onBreak: false, marginOn: true, botsOn: false, round: ROUND });
+    expect(state).toMatchObject({ tradingOpen: true, onBreak: false, marginOn: true, botsOn: false, round: ROUND, result: RESULT });
     expect(state.teams.map((team) => [team.name, team.netValue, team.inCall, team.captain])).toEqual([
-      ["Bee", 900, true, true],
-      ["Cat", 900, true, false],
+      ["Bee", 540, true, true],
       ["Ant", 500, false, false],
+      ["Cat", 360, true, false],
     ]);
     expect(state.groups).toEqual([{ captain: "Bee", members: ["Bee", "Cat"] }]);
   });
@@ -51,8 +53,8 @@ describe("OrganizerStateService", () => {
     const { service } = setup();
     expect(service.snapshot().teams.map((team) => [team.name, team.suspended])).toEqual([
       ["Bee", false],
-      ["Cat", false],
       ["Ant", true],
+      ["Cat", false],
     ]);
   });
 

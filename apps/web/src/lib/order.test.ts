@@ -7,7 +7,7 @@ import {
   type RiskSnapshot,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
-import { BREAK_MESSAGE, floatCapMessage } from "@trade-rush/shared";
+import { BREAK_MESSAGE, CLOSED_MESSAGE, PAUSED_MESSAGE, ROUND_WAITING_MESSAGE, floatCapMessage } from "@trade-rush/shared";
 import { floatCap, shortSale, shortfall, tradingBlock } from "./order";
 import { defaultGroup } from "../store/marketStore";
 
@@ -136,5 +136,15 @@ describe("tradingBlock", () => {
   it("blocks everyone during a break", () => {
     expect(tradingBlock({ ...group, onBreak: true })).toBe(BREAK_MESSAGE);
     expect(tradingBlock({ ...group, onBreak: true, isCaptain: false, captain: "Beta" })).toBe(BREAK_MESSAGE);
+  });
+
+  it("blocks everyone, break or not, unless the round is running, in the server's words", () => {
+    expect(tradingBlock(group, "running")).toBeUndefined();
+    expect(tradingBlock({ ...group, onBreak: true }, "running")).toBe(BREAK_MESSAGE);
+    for (const onBreak of [false, true]) {
+      expect(tradingBlock({ ...group, onBreak }, "waiting")).toBe(ROUND_WAITING_MESSAGE);
+      expect(tradingBlock({ ...group, onBreak }, "paused")).toBe(PAUSED_MESSAGE);
+      expect(tradingBlock({ ...group, onBreak }, "ended")).toBe(CLOSED_MESSAGE);
+    }
   });
 });

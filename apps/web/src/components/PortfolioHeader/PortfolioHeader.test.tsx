@@ -35,6 +35,19 @@ describe("PortfolioHeader", () => {
     expect(screen.getByText(change)).toHaveAttribute("data-trend", trend);
   });
 
+  it("in a group, shows your own share and the change in it, beside the group's total", () => {
+    header({ value: 100140, cashFree: 400000, group: { share: 0.2, value: 500700 } });
+
+    expect(screen.getByText("Your share of the group")).toBeInTheDocument();
+    expect(screen.queryByText("Portfolio value")).not.toBeInTheDocument();
+    expect(screen.getByText("₹1,00,140.00")).toBeInTheDocument();
+    expect(screen.getByText("+₹140.00 (+0.14%)")).toBeInTheDocument();
+    expect(screen.getByText("20.00% of the group's ₹5,00,700.00")).toBeInTheDocument();
+    // The cash is spent for the whole group, so it is the group's.
+    expect(screen.getByText("Group's cash free")).toBeInTheDocument();
+    expect(screen.getByText("₹4,00,000.00")).toBeInTheDocument();
+  });
+
   it("holds its place while the figures load", () => {
     header({ value: null, cashFree: null, connected: false });
 

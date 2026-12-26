@@ -79,7 +79,7 @@ function setup(props: Partial<ConfirmOrderProps> = {}, wait = 500) {
     draft: marketBuy,
     company,
     book: offers(100),
-    lastPrice: 100,
+    mark: 100,
     ownOrders: [],
     portfolio,
     connected: true,
@@ -460,6 +460,13 @@ describe("ConfirmOrder in a group and under the float cap", () => {
     setup({ draft: limitBuy, group: { ...alone, onBreak: true } });
 
     expect(screen.getByRole("alert")).toHaveTextContent("The market is on a break.");
+    expect(confirm()).toBeDisabled();
+  });
+
+  it("cannot send while the round is paused, and says why", () => {
+    setup({ draft: limitBuy, roundPhase: "paused" });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Trading is paused by the organizers.");
     expect(confirm()).toBeDisabled();
   });
 

@@ -3,13 +3,15 @@ import { STARTING_VALUE } from "@trade-rush/shared";
 import { Badge, Button, placeholder, spokenLoading } from "@trade-rush/ui";
 import { useCountUp } from "../../hooks/useCountUp";
 import { changeFrom, toPaise, trendOf } from "../../lib/calc";
-import { formatMoney, formatSignedMoney, formatSignedPercent } from "../../lib/format";
+import { formatMoney, formatPercent, formatSignedMoney, formatSignedPercent } from "../../lib/format";
 import styles from "./PortfolioHeader.module.css";
 
 export interface PortfolioHeaderProps {
   teamName: string;
-  /** Null until it can be worked out, as is `cashFree`. */
+  /** What the team owns: in a group, its share of the group's. Null until it can be worked out, as is `cashFree`. */
   value: number | null;
+  /** In a group: the team's fraction of it, and the whole group's value. */
+  group?: { share: number; value: number | null };
   cashFree: number | null;
   connected: boolean;
   onLogout: () => void;
@@ -20,6 +22,7 @@ export interface PortfolioHeaderProps {
 export function PortfolioHeader({
   teamName,
   value,
+  group,
   cashFree,
   connected,
   onLogout,
@@ -44,7 +47,7 @@ export function PortfolioHeader({
         {(value === null || cashFree === null) && spokenLoading}
         <div>
           <p className={styles.label}>
-            Portfolio value
+            {group ? "Your share of the group" : "Portfolio value"}
             {!connected && value !== null && <Badge tone="warn">Not live</Badge>}
           </p>
           <p className={styles.value}>
@@ -63,9 +66,14 @@ export function PortfolioHeader({
               </>
             )}
           </p>
+          {group && (
+            <p className={`${styles.change} ${styles.whole}`}>
+              {formatPercent(group.share)} of the group's {group.value === null ? placeholder : formatMoney(group.value)}
+            </p>
+          )}
         </div>
         <div className={styles.cash}>
-          <p className={styles.label}>Cash free</p>
+          <p className={styles.label}>{group ? "Group's cash free" : "Cash free"}</p>
           <p className={styles.cashValue}>
             {cashFree === null ? placeholder : <span data-figure>{formatMoney(cashFree)}</span>}
           </p>

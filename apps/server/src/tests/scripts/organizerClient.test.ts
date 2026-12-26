@@ -124,6 +124,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
       ledger: { save: async () => undefined, load: async () => null },
       requests: new RequestMemory(),
       announce: () => undefined,
+      standings: () => [],
       onChange: () => undefined,
       overrideEnabled: true,
       timeScale: 1,

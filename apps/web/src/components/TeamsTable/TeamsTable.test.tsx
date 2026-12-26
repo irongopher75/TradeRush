@@ -6,6 +6,7 @@ import type { TeamRow } from "@trade-rush/shared";
 import { TeamsTable } from "./TeamsTable";
 
 const team = (name: string, extra: Partial<TeamRow> = {}): TeamRow => ({
+  rank: 1,
   entityId: name.toLowerCase(),
   name,
   netValue: 100000,
@@ -14,6 +15,7 @@ const team = (name: string, extra: Partial<TeamRow> = {}): TeamRow => ({
   ratio: null,
   inCall: false,
   group: null,
+  groupValue: null,
   captain: false,
   suspended: false,
   ...extra,
@@ -21,14 +23,14 @@ const team = (name: string, extra: Partial<TeamRow> = {}): TeamRow => ({
 
 const teams: TeamRow[] = [
   team("Bulls", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4, group: "Bulls and Lions", captain: true }),
-  team("Lions", { netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4, group: "Bulls and Lions" }),
-  team("Bears", { netValue: 81250.75, cash: 1200, debt: 60000, ratio: 1.32, inCall: true }),
+  team("Lions", { rank: 1, netValue: 152340.5, cash: 40210, debt: 25000, ratio: 2.4, group: "Bulls and Lions" }),
+  team("Bears", { rank: 3, netValue: 81250.75, cash: 1200, debt: 60000, ratio: 1.32, inCall: true }),
 ];
 // From the rank, so "Lions" does not also find the row of the group "Bulls and Lions".
 const row = (name: string) => screen.getByRole("row", { name: new RegExp(`^\\d+\\s?${name}\\b`) });
 
 describe("TeamsTable", () => {
-  it("lists every team in the order given, ranked, with right-aligned figures", () => {
+  it("lists every team in the order given, equal values sharing a rank, with right-aligned figures", () => {
     render(<TeamsTable teams={teams} live />);
 
     expect(screen.getByRole("region", { name: "Teams" })).toBeInTheDocument();
@@ -42,7 +44,7 @@ describe("TeamsTable", () => {
     ]);
     expect(screen.getAllByRole("rowheader").map((cell) => cell.textContent)).toEqual([
       "1Bulls",
-      "2Lions",
+      "1Lions",
       "3BearsMargin call",
     ]);
     expect(
@@ -70,6 +72,14 @@ describe("TeamsTable", () => {
     expect(within(row("Hawks")).queryByText("Captain")).not.toBeInTheDocument();
   });
 
+  it("says a group member is shown with its own share, only while there is a group", () => {
+    const note = "A team in a group is shown with its own share of the group's money.";
+    const { rerender } = render(<TeamsTable teams={teams} live />);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    rerender(<TeamsTable teams={[team("Hawks")]} live />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("holds the places of the rows and says Loading once before the first snapshot", () => {
     render(<TeamsTable teams={null} live />);
 
@@ -93,7 +103,7 @@ describe("TeamsTable", () => {
   });
 
   it("shows fifty teams, one row each", () => {
-    const many = Array.from({ length: 50 }, (_, index) => team(`Team ${index + 1}`, { netValue: 100000 - index }));
+    const many = Array.from({ length: 50 }, (_, index) => team(`Team ${index + 1}`, { rank: index + 1, netValue: 100000 - index }));
     render(<TeamsTable teams={many} live />);
 
     expect(screen.getAllByRole("rowheader")).toHaveLength(50);

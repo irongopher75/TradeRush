@@ -1,9 +1,18 @@
-import { BORROW_CLOSED, LOAN_LIMIT, MAINTENANCE_RATIO, SHORT_LIMIT, money, shortLimitMessage } from "@trade-rush/shared";
+import {
+  BORROW_CLOSED,
+  LOAN_LIMIT,
+  MAINTENANCE_RATIO,
+  MIN_LOAN,
+  SHORT_LIMIT,
+  minLoanMessage,
+  money,
+  shortLimitMessage,
+} from "@trade-rush/shared";
 import { OrderRejected } from "../engine/rejection.js";
 import type { Order } from "../engine/types.js";
 import { roundMoney, type Entity } from "../entities/entity.js";
 
-/** A stock's last trade price, else its opening price. */
+/** What one share of a stock counts for: its mark for wealth and risk, its last trade for the bots and the breaker. */
 export type PriceOf = (stockId: string) => number;
 
 /** In paise: assets = cash + long value; liabilities = debt + short value. */
@@ -98,6 +107,7 @@ export function parseBorrow(amount: unknown, debt: number, marginOn: boolean, li
   if (toPaise(debt) + toPaise(value) > toPaise(limit)) {
     throw new OrderRejected(`You can borrow up to ₹${money(Math.max(0, roundMoney(limit - debt)))} more.`);
   }
+  if (value < MIN_LOAN) throw new OrderRejected(minLoanMessage);
   return value;
 }
 

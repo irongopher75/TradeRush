@@ -36,7 +36,7 @@ interface Actions {
 const FIGURES = ["Group", "Net value", "Cash", "Loan", "Margin ratio"];
 const WAITING_ROWS = 5;
 
-function Row({ team, rank, actions }: { team: TeamRow; rank: number; actions?: Actions }) {
+function Row({ team, actions }: { team: TeamRow; actions?: Actions }) {
   // A team moving to another rank is not a move in its value.
   const flash = useFlash(team.netValue, team.entityId);
   const reasonId = useId();
@@ -47,7 +47,7 @@ function Row({ team, rank, actions }: { team: TeamRow; rank: number; actions?: A
       <th role="rowheader" scope="row">
         <span className={styles.team}>
           <span className={styles.rank} data-figure>
-            {rank}
+            {team.rank}
           </span>
           <span className={styles.name}>{team.name}</span>
           {team.inCall && <Badge tone="warn">Margin call</Badge>}
@@ -153,7 +153,7 @@ function Table({ teams, actions }: { teams: TeamRow[] | null; actions?: Actions 
       </thead>
       <tbody role="rowgroup">
         {teams
-          ? teams.map((team, index) => <Row key={team.entityId} team={team} rank={index + 1} actions={actions} />)
+          ? teams.map((team) => <Row key={team.entityId} team={team} actions={actions} />)
           : Array.from({ length: WAITING_ROWS }, (_, index) => (
               <tr key={index} role="row">
                 <th role="rowheader" scope="row">
@@ -171,7 +171,7 @@ function Table({ teams, actions }: { teams: TeamRow[] | null; actions?: Actions 
   );
 }
 
-/** Every participant team, live from the organizer's snapshot. */
+/** Every participant team by what it owns, live from the organizer's snapshot. */
 export function TeamsTable({ teams, live, send }: TeamsTableProps) {
   const [asking, setAsking] = useState<string | null>(null);
   const [calling, setCalling] = useState<string | null>(null);
@@ -201,6 +201,9 @@ export function TeamsTable({ teams, live, send }: TeamsTableProps) {
       <div className={styles.body} data-live={live}>
         {!live && teams && (
           <p className={styles.stale}>Offline. These are the last figures received; they will update when you reconnect.</p>
+        )}
+        {teams?.some(({ group }) => group !== null) && (
+          <p className={styles.note}>A team in a group is shown with its own share of the group's money.</p>
         )}
         <Table teams={teams} actions={actions} />
         {/* Always here, so what it comes to say is read out. */}

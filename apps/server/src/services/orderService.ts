@@ -1,9 +1,18 @@
-import { floatCapMessage, type BookSnapshot, type PortfolioSnapshot, type RiskSnapshot } from "@trade-rush/shared";
+import {
+  floatCapMessage,
+  priceBandMessage,
+  type BookSnapshot,
+  type OrderSide,
+  type PortfolioSnapshot,
+  type PriceBand,
+  type RiskSnapshot,
+} from "@trade-rush/shared";
 import { createOrderBook, insertResting, priceLevels } from "../domain/engine/orderBook.js";
 import {
   assertNoSelfCross,
   assertValidOrder,
   cancelOrder as cancelOrderDomain,
+  crosses,
   matchIncomingOrder,
 } from "../domain/engine/matcher.js";
 import type { Order, OrderBook, Trade } from "../domain/engine/types.js";
@@ -37,6 +46,8 @@ export interface OrderRules {
   risk(entity: Entity, resting: Order[]): RiskSnapshot;
   /** How many more shares of the stock this ledger may ask to buy under the float cap; null for no cap. */
   buyRoom(entityId: string, stockId: string, resting: Order[]): number | null;
+  /** The prices an order in the stock may name or trade at now; absent for no limit. */
+  priceBand?(stockId: string): PriceBand;
 }
 
 /** Never halted, no short sales, no margin: Phase 5 behaviour. */
@@ -87,6 +98,10 @@ export class OrderService {
 
   getBook(stockId: string): OrderBook {
     return this.books.get(stockId) ?? createOrderBook(stockId);
+  }
+
+  hasStock(stockId: string): boolean {
+    return this.books.has(stockId);
   }
 
   /** The book as participants may see it. */
@@ -184,8 +199,20 @@ export class OrderService {
   assertTradable(stockId: string): void {
     if (!this.isTradingOpen()) throw new OrderRejected("Trading has not started yet.");
     // Its write could never be saved, and would hold up every write behind it.
-    if (!this.books.has(stockId)) throw new OrderRejected("No such company.");
+    if (!this.hasStock(stockId)) throw new OrderRejected("No such company.");
     this.rules.assertTradable(stockId);
+  }
+
+  /** The resting orders a market order on `side` could trade with now, best first: those inside the price band. */
+  reachable(stockId: string, side: OrderSide): Order[] {
+    const { asks, bids } = this.getBook(stockId);
+    const worst = this.worstPrice(stockId, side);
+    return (side === "buy" ? asks : bids).filter((order) => crosses({ side, type: "market" }, order, worst));
+  }
+
+  private worstPrice(stockId: string, side: OrderSide): number | undefined {
+    const band = this.rules.priceBand?.(stockId);
+    return side === "buy" ? band?.max : band?.min;
   }
 
   /** Every resting order in every book. */
@@ -203,6 +230,10 @@ export class OrderService {
     this.assertTradable(order.stockId);
     // Ahead of the funds check, so bad input is reported as bad input.
     assertValidOrder(order);
+    const band = this.rules.priceBand?.(order.stockId);
+    if (band && order.type === "limit" && (order.price! < band.min || order.price! > band.max)) {
+      throw new OrderRejected(priceBandMessage(band));
+    }
     const resting = this.resting();
     if (order.side === "buy") {
       const room = this.rules.buyRoom(order.entityId, order.stockId, resting);
@@ -212,7 +243,12 @@ export class OrderService {
     // After the funds check: cancelling the named order frees nothing this one needs.
     assertNoSelfCross(this.getBook(order.stockId), order);
 
-    const result = matchIncomingOrder(this.getBook(order.stockId), order, Date.now());
+    const result = matchIncomingOrder(
+      this.getBook(order.stockId),
+      order,
+      Date.now(),
+      this.worstPrice(order.stockId, order.side),
+    );
     if (order.side === "buy") {
       const spent = result.trades.reduce((sum, trade) => sum + trade.price * trade.quantity, 0);
       this.entities.assertCanSpend(order.entityId, spent, resting);

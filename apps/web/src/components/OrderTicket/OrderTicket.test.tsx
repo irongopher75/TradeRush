@@ -59,7 +59,7 @@ function setup(props: Partial<OrderTicketProps> = {}) {
   const all: OrderTicketProps = {
     company,
     book,
-    lastPrice: 100,
+    mark: 100,
     halt: null,
     now: 0,
     ownOrders: [],
@@ -438,6 +438,22 @@ describe("OrderTicket in a group and under the float cap", () => {
     setup({ group: { ...alone, onBreak: true } });
 
     expect(screen.getByText("The market is on a break.")).toBeInTheDocument();
+    expect(shares()).toBeDisabled();
+    expect(review()).toBeDisabled();
+  });
+
+  it("says how far from the recent price a limit order may be", async () => {
+    setup();
+    expect(price()).toHaveAccessibleDescription("Within 10% of the recent price.");
+
+    await userEvent.click(screen.getByRole("button", { name: /^Market/ }));
+    expect(screen.queryByText("Within 10% of the recent price.")).not.toBeInTheDocument();
+  });
+
+  it("is shut while the round is paused, saying so, with the fields held", () => {
+    setup({ roundPhase: "paused" });
+
+    expect(screen.getByText("Trading is paused by the organizers.")).toBeInTheDocument();
     expect(shares()).toBeDisabled();
     expect(review()).toBeDisabled();
   });

@@ -7,21 +7,9 @@
   margin: 0 auto;
 }
 
-/* As the participant header: ruled off from the zones below, its words inset like theirs. */
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--stroke) solid var(--border-subtle);
-}
-
-.top,
-.status {
-  padding: 0 var(--space-2);
-}
-
+/* Its words are inset like those of the zones below. */
 .top {
+  padding: 0 var(--space-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -42,9 +30,37 @@
   font-size: var(--size-caption);
 }
 
-/* The market at a glance. Room for its badges, so nothing moves when one shows. */
+/* The market at a glance and the stop, held at the top of the screen and ruled off from what passes under it. */
+.bar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: calc(var(--size-control) + 2 * var(--space-1));
+  padding: var(--space-1) var(--space-2);
+  border-bottom: var(--stroke) solid var(--border-subtle);
+  background: var(--bg-base);
+}
+
+/* Anything reached with the keyboard comes to rest below the bar, not under it. */
+.page :focus-visible {
+  scroll-margin-top: calc(2 * var(--size-control));
+}
+
+/* The warning colour, never the loss red. */
+.stop {
+  margin-left: auto;
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* Room for its badges, so nothing moves when one shows. */
 .status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
   min-height: calc(var(--size-body) * var(--line-body) + 2 * var(--stroke));

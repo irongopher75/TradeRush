@@ -98,7 +98,7 @@ Scope:
 - Login rate limiting (HTTP). This is required, not optional. Built.
 - Per-team order rate limit and one connection per team. Built (see the changelog); tune after the load test.
 - Server retries the database at start. Built for the first contact only.
-- Kill switch that pauses the whole market at once. Runbook written (halt all, pause round); no new code.
+- Kill switch that pauses the whole market at once. Built in Phase 17: **Stop trading** on the console.
 - Paid, always-on server in the same region as the database. The free plan sleeps and can lose
   orders.
 - Test a redeploy: the old and new server must not overlap.
@@ -128,6 +128,16 @@ group trades, borrows and repays with the shared money, so nobody waits while a 
 **Status:** built on its own branch. The organizer can move the clock back a step (clock only), and
 restart a session or the whole event (money, shares and prices too). Use a restart once in the dry run.
 
+## Phase 17: fair market and safe stop
+
+**Status:** built on its own branch, waiting for audit. No order may be more than 10% from the recent
+price, wealth is counted at an average price, members of a group are ranked by their own share, the final
+standings are saved at the bell, each login needs a single-use join code, and one press stops trading.
+
+Verify: in the dry run, tell ten people to cheat and see that nobody gains by it.
+
+Next, in order: the audits of phases 15, 16 and 17; the migration; the join codes; the dry run.
+
 ## In the event proposal but in no phase yet
 
 The proposal promises these. The owner needs to place each in a phase or drop it.
@@ -139,7 +149,8 @@ The proposal promises these. The owner needs to place each in a phase or drop it
 | Tutorial mode with practice money | Not built in 9 |
 | Sound cues and full-screen alerts on large moves | 8 |
 | 60 second final-bell countdown | Not built in 9 (the step countdown is) |
-| Final ranking and prize for best risk-adjusted return | 8 or 9 |
+| Final ranking | Built in 17, by net value |
+| Prize for best risk-adjusted return | Not built |
 | Prize for most accurate rumours | See below |
 | Spectator prediction poll by QR code | Optional, 8 |
 

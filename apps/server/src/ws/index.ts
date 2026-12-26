@@ -1,6 +1,12 @@
 import type { Server as HttpServer } from "node:http";
 import { Server } from "socket.io";
-import { ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS, type TokenClaims } from "@trade-rush/shared";
+import {
+  MESSAGE_RATE_MAX,
+  ORDER_RATE_MAX,
+  ORDER_RATE_WINDOW_MS,
+  RATE_LIMITED_MESSAGE,
+  type TokenClaims,
+} from "@trade-rush/shared";
 import { SOCKET_PING_INTERVAL_MS, SOCKET_PING_TIMEOUT_MS } from "../config/constants.js";
 import type { BankService } from "../services/bankService.js";
 import type { BotService } from "../services/botService.js";
@@ -55,9 +61,19 @@ export interface WsDeps {
   /** Restarts so far, sent to every participant on connect; absent where a test does not use it. */
   restarts?: { readonly epoch: number };
   corsOrigin: string;
-  /** Per team, for `order:submit`; the default allows ORDER_RATE_MAX orders in ORDER_RATE_WINDOW_MS. */
+  /** Per team, for LIMITED_REQUESTS; the default allows ORDER_RATE_MAX of them in ORDER_RATE_WINDOW_MS. */
   orderLimiter?: RateLimiter;
 }
+
+/** What changes the market's books or saves a write. Not a cancel: it can only follow an order. */
+const LIMITED_REQUESTS: ReadonlySet<string> = new Set([
+  "order:submit",
+  "loan:borrow",
+  "loan:repay",
+  "group:invite",
+  "group:respond",
+  "group:split",
+]);
 
 export function createSocketServer(httpServer: HttpServer, deps: WsDeps): MarketServer {
   const io: MarketServer = new Server(httpServer, {
@@ -85,7 +101,8 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     }
   });
 
-  const limiter = deps.orderLimiter ?? new RateLimiter(ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS);
+  const requests = deps.orderLimiter ?? new RateLimiter(ORDER_RATE_MAX, ORDER_RATE_WINDOW_MS);
+  const messages = new RateLimiter(MESSAGE_RATE_MAX, ORDER_RATE_WINDOW_MS);
   const changed = () => deps.organizer?.markDirty();
   // Every order and cancel, whoever made it (a team, a margin call, a bot), reaches every screen from here.
   deps.orders.onExecuted((result) => {
@@ -132,6 +149,13 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       return;
     }
     if (!entityId) return;
+    // Ahead of every handler, and counted valid or not, so a script cannot probe faster than it may act.
+    socket.use(([event, ...args], next) => {
+      const now = Date.now();
+      if (messages.tryTake(entityId, now) && (!LIMITED_REQUESTS.has(event) || requests.tryTake(entityId, now))) return next();
+      const ack: unknown = args.at(-1);
+      if (typeof ack === "function") ack({ ok: false, error: RATE_LIMITED_MESSAGE, code: "rate_limited" });
+    });
     // One live connection per team: a new login takes over, so two sessions never trade as one team.
     for (const other of io.sockets.sockets.values()) {
       if (other.id === socket.id || other.data.role === "admin" || other.data.entityId !== entityId) continue;
@@ -153,7 +177,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
     // Rooms don't survive a disconnect: a reconnecting client re-subscribes,
     // and these snapshots cover whatever it missed.
     socket.on("stock:subscribe", (stockId) => {
-      if (typeof stockId !== "string") return;
+      if (typeof stockId !== "string" || !deps.orders.hasStock(stockId)) return;
       socket.join(stockRoom(stockId));
       socket.emit("book:update", deps.orders.snapshot(stockId));
       socket.emit("trades:recent", { stockId, trades: deps.orders.recentTrades(stockId) });
@@ -164,7 +188,7 @@ export function createSocketServer(httpServer: HttpServer, deps: WsDeps): Market
       socket.leave(stockRoom(stockId));
     });
 
-    registerOrderHandlers(socket, { orders: deps.orders, groups: deps.groups, suspensions: deps.suspensions, limiter });
+    registerOrderHandlers(socket, { orders: deps.orders, groups: deps.groups, suspensions: deps.suspensions });
     registerLoanHandlers(io, socket, deps);
     registerGroupHandlers(io, socket, deps);
   });

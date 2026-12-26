@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
-import type { Company, FeedItem, Halt, HaltsSnapshot, HaltUpdate } from "@trade-rush/shared";
+import type { Company, FeedItem, Halt, HaltsSnapshot, HaltUpdate, PriceBand } from "@trade-rush/shared";
 import { BREAKER_MOVE, BREAKER_WINDOW_MS, HALT_MS, MANUAL_HALT_MAX_MINUTES } from "../config/constants.js";
 import type { Write } from "../db/repositories/saveWrite.js";
 import type { PriceOf } from "../domain/bank/margin.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import type { Trade } from "../domain/engine/types.js";
-import { openWindow, recordTrades, type BreakerWindow } from "../domain/regulator/circuitBreaker.js";
+import { openWindow, priceBand, recordTrades, type BreakerWindow } from "../domain/regulator/circuitBreaker.js";
 import { FeedRejected } from "../domain/market/news.js";
 import type { FeedService } from "./feedService.js";
 import type { SubmitOrderResult } from "./orderService.js";
@@ -64,13 +64,21 @@ export class HaltService {
     throw new OrderRejected(`Trading in ${name} is halted. It resumes in ${plural(seconds, "second")}.`);
   }
 
+  /** The prices an order in the stock may name now, from the reference its breaker measures against. */
+  priceBand(stockId: string): PriceBand {
+    return priceBand(this.window(stockId), this.now());
+  }
+
+  private window(stockId: string): BreakerWindow {
+    return this.windows.get(stockId) ?? openWindow(this.deps.priceOf(stockId));
+  }
+
   /** The `onExecuted` listener: a breach halts the stock now, after the order that made it. */
   recordTrades({ order, trades }: SubmitOrderResult): void {
     if (trades.length === 0) return;
     const { stockId } = order;
     const now = this.now();
-    const window = this.windows.get(stockId) ?? openWindow(this.deps.priceOf(stockId));
-    const recorded = recordTrades(window, trades.map(({ trade }) => ({ price: trade.price, at: now })), now);
+    const recorded = recordTrades(this.window(stockId), trades.map(({ trade }) => ({ price: trade.price, at: now })), now);
     this.windows.set(stockId, recorded.window);
     // Never over an organizer's halt; an automatic one cannot trade into another.
     if (!recorded.breached || this.halts.has(stockId)) return;

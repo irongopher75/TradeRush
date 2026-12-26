@@ -8,7 +8,6 @@ import {
   CLOSE_WORD,
   RESTART_WORD,
   END_SESSION_WORD,
-  HARD_STOP_WORD,
   CLOSED_MESSAGE,
   ORGANIZER_STATE_MS,
   OVERRIDE_WORD,
@@ -97,6 +96,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       registrationOpen: () => true,
       unsaved: () => 0,
       round: () => round.state(),
+      result: () => round.result,
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),
       ledger: (id) => entities.all().find((entity) => entity.id === id),
@@ -115,6 +115,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       ledger: { save: async (event) => void saved.push(event), load: async () => saved.at(-1) ?? null },
       requests: new RequestMemory(),
       announce: (text) => void announced.push(text),
+      standings: () => organizer.snapshot().teams,
       onChange: () => {
         broadcastRound(io!, round.state());
         organizer.markDirty();
@@ -159,7 +160,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     return { socket, broadcasts, snapshots, count: (name: string) => events.filter(({ event }) => event === name).length };
   }
 
-  type RoundEvent = "round:start" | "round:pause" | "round:resume" | "round:skip" | "round:extend" | "round:override" | "round:close" | "round:endSession" | "round:back" | "round:restart" | "admin:hardStop";
+  type RoundEvent = "round:start" | "round:pause" | "round:resume" | "round:skip" | "round:extend" | "round:override" | "round:close" | "round:endSession" | "round:back" | "round:restart";
   const send = (socket: ClientSocket, event: RoundEvent, payload: object = {}, requestId = randomUUID()): Promise<AdminResult> =>
     socket.timeout(10_000).emitWithAck(event, { requestId, ...payload } as never);
 
@@ -182,7 +183,7 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
     const events: [RoundEvent, object][] = [
       ["round:start", {}], ["round:pause", {}], ["round:resume", {}], ["round:skip", { word: SKIP_WORD }],
       ["round:extend", { minutes: 1 }], ["round:override", { feature: "loans", on: true, word: OVERRIDE_WORD }],
-      ["round:close", { word: CLOSE_WORD }], ["round:endSession", { word: END_SESSION_WORD }], ["admin:hardStop", { word: HARD_STOP_WORD }],
+      ["round:close", { word: CLOSE_WORD }], ["round:endSession", { word: END_SESSION_WORD }],
       ["round:back", { word: BACK_WORD }], ["round:restart", { word: RESTART_WORD, session: 0 }],
     ];
     for (const [event, payload] of events) {
@@ -303,47 +304,6 @@ describe("round controls over the live connection", { timeout: NETWORK_TIMEOUT_M
       ok: false,
       error: "The session has already ended; this is its intermission.",
     });
-  });
-
-  it("hard stop halts every company and pauses the clock in one answered request, and a repeat changes nothing", async () => {
-    const admin = await connect(adminToken());
-    const team = await connect(participantToken(market!.ids.alice!));
-    expect(round.state().phase).toBe("running");
-
-    expect(await send(admin.socket, "admin:hardStop", { word: "stop" })).toEqual({ ok: false, error: `Type ${HARD_STOP_WORD} to confirm.` });
-    expect(round.state().phase).toBe("running");
-    expect(halts.snapshot().halts).toEqual([]);
-
-    const requestId = randomUUID();
-    const answer = await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId);
-    expect(answer).toEqual({
-      ok: true,
-      done: "Halted all companies until resumed. The round clock is paused. Resume trading and the round separately.",
-    });
-    expect(round.state().phase).toBe("paused");
-    expect(halts.snapshot().halts).toHaveLength(1);
-    expect(halts.snapshot().halts[0]).toMatchObject({ stockId: market!.stockId, reason: "manual", until: null });
-    await pause(100);
-    expect(team.broadcasts().at(-1)!.phase).toBe("paused");
-
-    expect(await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId)).toEqual(answer);
-    expect(halts.snapshot().halts).toHaveLength(1);
-    // Resuming is deliberate and separate: the clock and the halts each have their own control.
-    expect(await send(admin.socket, "round:resume")).toEqual({ ok: true, done: "The round has resumed." });
-    expect(halts.snapshot().halts).toHaveLength(1);
-  });
-
-  it("hard stop on a stopped clock still halts, and says nothing about the clock", async () => {
-    const admin = await connect(adminToken());
-    await send(admin.socket, "round:pause");
-    const requestId = randomUUID();
-    const answer = await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId);
-    expect(answer).toEqual({ ok: true, done: "Halted all companies until resumed. Resume trading and the round separately." });
-    expect(round.state().phase).toBe("paused");
-    await send(admin.socket, "round:resume");
-    // A late retry of that request must not pause the clock started since.
-    expect(await send(admin.socket, "admin:hardStop", { word: HARD_STOP_WORD }, requestId)).toEqual(answer);
-    expect(round.state().phase).toBe("running");
   });
 
   it("rings the closing bell, after which the break cannot be ended, end to end", async () => {

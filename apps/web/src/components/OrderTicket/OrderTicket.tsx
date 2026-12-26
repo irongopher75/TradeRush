@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type Ref } from "react";
 import {
+  BREAKER_MOVE,
   MAX_ORDER_PRICE,
   MAX_ORDER_QUANTITY,
   type BookSnapshot,
@@ -10,6 +11,7 @@ import {
   type OrderSide,
   type OrderType,
   type PortfolioSnapshot,
+  type RoundBroadcast,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { Badge, Button, Card, TextField, placeholder, spokenLoading } from "@trade-rush/ui";
@@ -35,8 +37,8 @@ export interface OrderTicketProps {
   headingRef?: Ref<HTMLHeadingElement>;
   /** Null while loading. */
   book: BookSnapshot | null;
-  /** The company's last price, as the server values a short sale. Null while loading. */
-  lastPrice: number | null;
+  /** What a share counts for (`useMarks`), as the server values a short sale. Null while loading. */
+  mark: number | null;
   /** May span every company. */
   ownOrders: Order[];
   /** Null while loading. */
@@ -50,6 +52,8 @@ export interface OrderTicketProps {
   connected: boolean;
   /** Your group: a break stops everyone. Absent counts as trading alone. */
   group?: GroupState;
+  /** The round's phase: orders are taken only while it runs. Undefined until the server has said. */
+  roundPhase?: RoundBroadcast["phase"];
   /** Seconds until your last order in this company is saved, from `useSaving`. */
   saving?: number;
   /** An order or cancel of yours in this company still awaits the server's answer. */
@@ -93,7 +97,7 @@ function Ticket({
   company,
   headingRef,
   book,
-  lastPrice,
+  mark,
   ownOrders,
   portfolio,
   tradingOpen,
@@ -101,6 +105,7 @@ function Ticket({
   now,
   connected,
   group,
+  roundPhase,
   saving,
   sending,
   shortLocked,
@@ -131,22 +136,22 @@ function Ticket({
   const marketNote = tradingOpen ? marketBlock : undefined;
   const short =
     draft && portfolio
-      ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, lastPrice, shortLocked)
+      ? shortfall(draft, quoteOrder(draft, offers).total, portfolio, mark, shortLocked)
       : undefined;
   const sale =
-    draft && !shortLocked && portfolio?.risk.marginOn && lastPrice !== null
-      ? shortSale(draft, portfolio, lastPrice)
+    draft && !shortLocked && portfolio?.risk.marginOn && mark !== null
+      ? shortSale(draft, portfolio, mark)
       : undefined;
 
-  const groupBlock = group && tradingBlock(group);
+  const marketStop = tradingBlock(group, roundPhase);
   const reason = !connected
     ? OFFLINE
     : tradingOpen === false
       ? "Trading has not started yet."
       : tradingOpen === null
         ? "Checking whether trading is open."
-        : groupBlock
-          ? groupBlock
+        : marketStop
+          ? marketStop
           : halt
           ? haltText(company.name, halt, now)
           : !portfolio
@@ -195,7 +200,7 @@ function Ticket({
   return (
     <Card title={`Trade ${company.name}`} titleRef={headingRef}>
       <form onSubmit={submit} noValidate>
-        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null || Boolean(groupBlock)}>
+        <fieldset className={styles.fields} disabled={tradingOpen !== true || halt !== null || Boolean(marketStop)}>
           <div role="group" aria-label="Buy or sell" className={styles.sides}>
             {SIDES.map(({ value, label }) => (
               <Button
@@ -263,6 +268,7 @@ function Ticket({
                 autoComplete="off"
                 value={priceText}
                 onChange={(event) => setPriceText(event.target.value)}
+                hint={`Within ${BREAKER_MOVE * 100}% of the recent price.`}
                 error={priceError}
               />
             )}

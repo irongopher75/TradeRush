@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CLOSED_MESSAGE, type Company, type OrganizerState } from "@trade-rush/shared";
 import { useOrganizer } from "../../hooks/useOrganizer";
 import { ApiError, apiClient } from "../../lib/apiClient";
+import { ADMIN_LOST } from "../../lib/socketClient";
 import { sessionStore } from "../../store/sessionStore";
 import { OrganizerView } from "./OrganizerView";
 
@@ -23,9 +24,10 @@ const state: OrganizerState = {
   round: { phase: "waiting", stepIndex: 0, step: null, next: null, remainingMs: 0, session: null, unlocked: [], interestDue: false, overrideAllowed: false },
   halts: { halts: [], serverNow: 0 },
   teams: [
-    { entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, captain: true, suspended: false },
+    { rank: 1, entityId: "e1", name: "Bulls", netValue: 1, cash: 1, debt: 0, ratio: null, inCall: false, group: null, groupValue: null, captain: true, suspended: false },
   ],
   groups: [],
+  result: null,
 };
 const send = vi.fn();
 
@@ -40,6 +42,15 @@ beforeEach(() => {
 });
 
 describe("OrganizerView", () => {
+  it("offers the final standings once the closing bell has saved them", () => {
+    const { unmount } = show();
+    expect(screen.queryByRole("region", { name: "Final standings" })).not.toBeInTheDocument();
+    unmount();
+
+    show({ state: { ...state, result: { at: 0, teams: state.teams } } });
+    expect(within(screen.getByRole("region", { name: "Final standings" })).getByRole("button", { name: "Download as CSV" })).toBeEnabled();
+  });
+
   it("shows the console with the market and feed side by side, and the teams slot below", async () => {
     show();
 
@@ -103,13 +114,13 @@ describe("OrganizerView", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Cannot reach the server. Reconnecting.");
   });
 
-  it("shows the break banner and the halts in the header", () => {
+  it("shows the break banner, and the halts in the bar that stays on screen", () => {
     show({
       state: { ...state, onBreak: true, halts: { halts: [{ stockId: "s1", until: null, reason: "manual" }], serverNow: 0 } },
     });
 
     expect(screen.getByText("The market is on a break.", { selector: "strong" })).toBeInTheDocument();
-    expect(within(screen.getByRole("banner")).getByText("1 halted")).toBeInTheDocument();
+    expect(within(screen.getByRole("group", { name: "Market state" })).getByText("1 halted")).toBeInTheDocument();
   });
 
   it("says when no team has registered yet", () => {
@@ -176,5 +187,60 @@ describe("OrganizerView round", () => {
 
     expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
     expect(screen.getByText(CLOSED_MESSAGE, { selector: "strong" })).toBeInTheDocument();
+  });
+});
+
+describe("OrganizerView stopping the market", () => {
+  const running: OrganizerState = {
+    ...state,
+    round: { ...state.round, phase: "running", session: 1, remainingMs: 60_000 },
+  };
+  const inPhase = (phase: OrganizerState["round"]["phase"]): OrganizerState => ({ ...running, round: { ...running.round, phase } });
+  const stop = () => screen.getByRole("button", { name: "Stop trading" });
+
+  beforeEach(() => void send.mockReset().mockResolvedValue({ ok: true, done: "The round is paused." }));
+
+  it("stops all trading in one press, from the bots page too", async () => {
+    show({ state: running });
+    await userEvent.click(stop());
+    expect(send.mock.calls).toEqual([["round:pause", {}]]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Bots" }));
+    await userEvent.click(stop());
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it("says trading is stopped once it is, and holds the button without losing the focus", async () => {
+    const view = show({ state: running });
+    await userEvent.click(stop());
+    vi.mocked(useOrganizer).mockReturnValue({ state: inPhase("paused"), connection: "connected", pending: false, send });
+    view.rerender(<OrganizerView />);
+
+    expect(screen.getByText("Trading stopped")).toBeInTheDocument();
+    expect(stop()).toHaveAttribute("aria-disabled", "true");
+    expect(stop()).toHaveFocus();
+  });
+
+  it.each(["waiting", "ended"] as const)("has nothing to stop while the round is %s", (phase) => {
+    show({ state: inPhase(phase) });
+    expect(screen.queryByRole("button", { name: "Stop trading" })).not.toBeInTheDocument();
+  });
+
+  it("is held while offline", () => {
+    show({ state: running, connection: "offline" });
+    expect(stop()).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("says when a stop was refused or could not be confirmed, until the next press", async () => {
+    send.mockResolvedValueOnce({ ok: false, error: ADMIN_LOST }).mockResolvedValueOnce({ ok: false, error: "The round is not running." });
+    show({ state: running });
+    const bar = screen.getByRole("group", { name: "Market state" });
+
+    await userEvent.click(stop());
+    expect(bar).toHaveTextContent("Not confirmed.");
+    await userEvent.click(stop());
+    expect(bar).toHaveTextContent("Refused. The round is not running.");
+    await userEvent.click(stop());
+    expect(bar).not.toHaveTextContent("Refused.");
   });
 });
