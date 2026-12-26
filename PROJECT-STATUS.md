@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 25 December 2026. What comes next is in
+Written for anyone joining the project; last updated 26 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -33,6 +33,7 @@ feature count.
 | 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
 | 16 | Organizer back and restart controls | On `phase-16-organizer-back-and-restart-controls`, not merged |
 | 17 | Fair market and safe stop | On `phase-17-fair-market-and-safe-stop`, not audited or merged. **Adds a database migration** |
+| 18 | New visual theme | On `phase-18-new-visual-theme`, not audited or merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -349,3 +350,31 @@ urgent points; `CHANGELOG.md` lists them and `README.md` has the new rules.
   screens were looked at in a browser at laptop and phone widths.
 - Not checked: the deployed server, a hall of 60 real browsers, or how the averages feel in a real game.
   Try them in the dry run, with a few people told to cheat.
+
+### Phase 18: new visual theme (not audited, not merged)
+
+The owner chose to replace the dark look in the whole app, and then to match a separate page design. That
+design covers the front page only; the other screens take its colours, type and blocks. No rule or message
+changed. On the server only the place of the company list did (now `packages/shared/src/companies.ts`).
+
+- Light grey page, near-black header, yellow for what is the student's own and for the main action. Green
+  and red still mean gains and losses only. Alerts are solid near-black. The font is Archivo.
+- The order book is drawn as blocks: black for buyers, white for sellers, yellow for your own shares.
+- Companies are tabs along the top. On a laptop of 1366 by 768 the chart, the order book and the order
+  ticket are on screen together.
+- The front page follows the design section by section. Where the design's text did not match the real rules
+  the text was changed: the join code, every member of a group trading, cash repaid first in a margin call,
+  the 10% price limit, and net value at the average price. It also has the way in for existing teams and
+  organizers, which the design left out. `/#register` opens the page on the form.
+- The front page says that students may trade with their own script. The manual for it is not written yet
+  (Phase 11).
+- The practice order book is drawn on a canvas. Its buttons, figures and messages are ordinary text, and
+  everything but picking an exact price also works from the keyboard. White and yellow blocks have a low
+  contrast against the grey (1.5 and 1.1 to 1), as in the design; on the trading screen every price also has
+  its count of shares in text.
+- Checked: 745 web tests, 895 server tests, typecheck, lint and build. A team was registered, logged out
+  and logged in through the page. Every screen was looked at in one desktop browser against a local server,
+  at widths from 360 to 1920, with halts, a break, a stop, a margin call, a group, the final standings and a
+  lost connection. The contrast of text and control edges was calculated.
+- Not checked: a real phone, a projector or a dim hall, a screen reader, or any other browser. The person
+  who built the screens also checked them, so the audit is their first independent look.

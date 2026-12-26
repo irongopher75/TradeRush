@@ -9,7 +9,7 @@
   display: flex;
   position: absolute;
   top: var(--space-2);
-  right: var(--space-2);
+  right: 0;
   gap: var(--space-1);
 }
 
@@ -69,6 +69,7 @@
 /* Close to the call line: the warning colour, never the loss red. Muted like any figure once not live. */
 [data-live="true"] [data-tone="warn"] {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 .form {
@@ -95,6 +96,7 @@
 
 .answer[data-ok="false"] {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 @container card (min-width: 34rem) {

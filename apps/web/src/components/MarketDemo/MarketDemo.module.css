@@ -1,0 +1,144 @@
+/* The companies, the moving book, and under it what you can do and what came of it. */
+.companies {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  border-top: var(--stroke) solid var(--border-control);
+}
+
+.companies .company {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px;
+  border-color: transparent;
+  border-radius: 0 0 var(--radius-control) var(--radius-control);
+  text-align: left;
+}
+
+.quote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: var(--space-1);
+  font-size: var(--size-lead);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+.about {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  line-height: var(--line-tight);
+}
+
+.stage {
+  position: relative;
+  margin-top: var(--space-2);
+}
+
+.book {
+  display: block;
+  width: 100%;
+  height: var(--height-demo);
+  cursor: pointer;
+}
+
+/* Placed over the gap in the book by bookView.ts. */
+.price {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: var(--size-price);
+  font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.desk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-5);
+  padding-top: var(--space-2);
+}
+
+.actions {
+  --size-control: var(--size-control-large);
+  --size-body: var(--size-lead);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.actions > button {
+  min-width: 112px;
+  padding-inline: var(--space-3);
+  transition: transform var(--time-press);
+}
+
+.actions > button:hover {
+  transform: translateY(-3px);
+}
+
+.actions > button:active {
+  transform: translateY(1px);
+}
+
+.solid {
+  composes: solid from "../../styles/ground.module.css";
+}
+
+.actions > .limit {
+  border: var(--stroke-strong) solid var(--text-high);
+  font-size: var(--size-body-front);
+}
+
+/* Three lines at most, so nothing under it moves. */
+.log {
+  flex: 1 1 var(--width-aside);
+  min-width: 0;
+  min-height: calc(3 * var(--size-body-front) * var(--line-body));
+  color: var(--text-muted);
+}
+
+.log > p {
+  margin: 0;
+}
+
+.log > p:first-child {
+  color: var(--text-high);
+  font-weight: var(--weight-strong);
+}
+
+.account {
+  display: flex;
+  gap: var(--space-3);
+  margin: 0;
+}
+
+.account dt {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.account dd {
+  margin: 0;
+  font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
+}
+
+/* Too narrow for a name beside its price six times over. */
+@media (max-width: 1099.98px) {
+  .companies {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .actions > button {
+    transition: none;
+  }
+}

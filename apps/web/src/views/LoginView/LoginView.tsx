@@ -5,16 +5,19 @@ import {
   NAME_TAKEN,
   PIN_LENGTH,
   REGISTRATION_PAUSED_MESSAGE,
-  STARTING_VALUE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
   normalizeJoinCode,
 } from "@trade-rush/shared";
-import { Button, Card, TextField } from "@trade-rush/ui";
+import { Button, TextField } from "@trade-rush/ui";
+import { BorrowingGuide } from "../../components/BorrowingGuide/BorrowingGuide";
+import { EventDay } from "../../components/EventDay/EventDay";
+import { GameRules } from "../../components/GameRules/GameRules";
+import { MarketDemo } from "../../components/MarketDemo/MarketDemo";
+import { OpeningAccount } from "../../components/OpeningAccount/OpeningAccount";
 import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { useNameStatus } from "../../hooks/useNameStatus";
 import { apiClient, type ApiError } from "../../lib/apiClient";
-import { formatMoney } from "../../lib/format";
 import { useStore } from "../../store/createStore";
 import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import styles from "./LoginView.module.css";
@@ -34,6 +37,7 @@ interface Errors {
 
 const digits = (value: string) => value.replace(/\D/g, "");
 
+/** The front page: what the game is, then the form that registers a team or logs one in. */
 export function LoginView() {
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
@@ -48,6 +52,7 @@ export function LoginView() {
   const [unsureName, setUnsureName] = useState<string | null>(null);
   const teamName = name.trim();
   const lookup = useNameStatus(teamName);
+  const entry = useRef<HTMLElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const pinField = useRef<HTMLInputElement>(null);
   const joinCodeField = useRef<HTMLInputElement | null>(null);
@@ -62,6 +67,13 @@ export function LoginView() {
     [rescueJoinCode],
   );
   const retryRef = useFocusRescue(() => nameField.current);
+
+  // The form is at the end of a long page: a link to it, and why a session ended, open on it.
+  useEffect(() => {
+    if (window.location.hash === "#register" || logoutNotice.get()) {
+      entry.current?.scrollIntoView({ behavior: "instant" });
+    }
+  }, []);
 
   // Back to team login: the focus goes to where the person came from.
   useEffect(() => {
@@ -141,132 +153,165 @@ export function LoginView() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.column}>
-        <div>
-          <h1>Trade Rush</h1>
-          <p className={styles.intro}>
-            {organizer
-              ? "Organizers log in with a name and passphrase."
-              : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
+      <div className={styles.top}>
+        <header className={styles.header}>
+          <span className={styles.wordmark}>Trade Rush</span>
+          <nav className={styles.nav} aria-label="On this page">
+            <a href="#day">The day</a>
+            <a href="#borrowing">Borrowing</a>
+            <a href="#rules">Rules</a>
+            <a href="#register" className={styles.toForm}>
+              Register or log in
+            </a>
+          </nav>
+        </header>
+        <div className={styles.hero}>
+          <h1>
+            Nothing moves until <br />
+            someone trades.
+          </h1>
+          <p className={styles.lead}>
+            Trade Rush is a stock market game for techfest, with six invented companies and no real
+            market data. Black blocks are buyers, white blocks are sellers, and the row underneath
+            is yours. Trade a few and watch the price go.
           </p>
-          {/* Most teams have never traded. */}
-          {!organizer && (
-            <ul className={styles.how} aria-label="How it works">
-              <li>Prices move only when someone buys or sells.</li>
-              <li>A market order trades now. A limit order waits for your price.</li>
-              <li>Watch the news. It can change what others will pay.</li>
-            </ul>
-          )}
         </div>
-        <Card>
-          {organizer ? (
-            <OrganizerForm
-              onBack={() => {
-                leftOrganizer.current = true;
-                setOrganizer(false);
-              }}
-            />
-          ) : (
-            <>
-              {/* Always here, so that what it comes to say is read out. */}
-              <p role="status" data-sr-only>
-                {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
-              </p>
-              {endedBecause && (
-                <p className={styles.notice} role="alert">
-                  {endedBecause}
+        <MarketDemo />
+      </div>
+      <EventDay />
+      <BorrowingGuide />
+      <GameRules />
+      <section ref={entry} id="register" className={styles.entry}>
+        <div className={styles.columns}>
+          <div className={styles.ways}>
+            <h2 className={styles.heading}>{organizer ? "Organizer login" : "Register a team"}</h2>
+            <p className={styles.lead}>
+              {organizer
+                ? "Organizers log in with a name and passphrase."
+                : `Pick a name and a ${PIN_LENGTH}-digit PIN, and enter the join code from your card. Registration closes when the market opens. If you already have a team, its name and PIN log you in.`}
+            </p>
+            {organizer ? (
+              <OrganizerForm
+                onBack={() => {
+                  leftOrganizer.current = true;
+                  setOrganizer(false);
+                }}
+              />
+            ) : (
+              <>
+                {/* Always here, so that what it comes to say is read out. */}
+                <p role="status" data-sr-only>
+                  {showTaken && "That name is taken, so this form now logs in. Enter its PIN."}
                 </p>
-              )}
-              <form className={styles.form} onSubmit={submit} noValidate>
-                <TextField
-                  ref={nameField}
-                  label="Team name"
-                  value={name}
-                  onChange={(event) => edit(setName)(event.target.value)}
-                  hint={showTaken ? NAME_TAKEN : NAME_RULES}
-                  error={errors.name ?? refusedName}
-                  maxLength={TEAM_NAME_MAX}
-                  readOnly={sending}
-                  autoComplete="username"
-                  spellCheck={false}
-                />
-                <TextField
-                  ref={pinField}
-                  label="PIN"
-                  type="password"
-                  inputMode="numeric"
-                  value={pin}
-                  onChange={(event) => edit(setPin)(digits(event.target.value))}
-                  hint={
-                    taken ? `${PIN_LENGTH} digits.` : `${PIN_LENGTH} digits. You log in with it.`
-                  }
-                  error={errors.pin}
-                  maxLength={PIN_LENGTH}
-                  readOnly={sending}
-                  autoComplete={taken ? "current-password" : "new-password"}
-                />
-                {!taken && (
-                  <TextField
-                    ref={pinAgainRef}
-                    label="PIN again"
-                    type="password"
-                    inputMode="numeric"
-                    value={pinAgain}
-                    onChange={(event) => edit(setPinAgain)(digits(event.target.value))}
-                    error={errors.pinAgain}
-                    maxLength={PIN_LENGTH}
-                    readOnly={sending}
-                    autoComplete="new-password"
-                  />
-                )}
-                {!taken && (
-                  <TextField
-                    ref={joinCodeRef}
-                    label="Join code"
-                    value={joinCode}
-                    onChange={(event) => edit(setJoinCode)(event.target.value)}
-                    hint="From the card you were given. It works once."
-                    error={errors.joinCode}
-                    // Room for the dash and a stray space.
-                    maxLength={JOIN_CODE_LENGTH + 4}
-                    readOnly={sending}
-                    autoCapitalize="characters"
-                    autoComplete="off"
-                    spellCheck={false}
-                  />
-                )}
-                {notice && (
+                {endedBecause && (
                   <p className={styles.notice} role="alert">
-                    {notice}
+                    {endedBecause}
                   </p>
                 )}
-                {failedCheck && (
-                  <Button ref={retryRef} variant="secondary" type="button" onClick={lookup.recheck}>
-                    Try again
+                <form className={styles.form} onSubmit={submit} noValidate>
+                  <TextField
+                    ref={nameField}
+                    label="Team name"
+                    value={name}
+                    onChange={(event) => edit(setName)(event.target.value)}
+                    hint={showTaken ? NAME_TAKEN : NAME_RULES}
+                    error={errors.name ?? refusedName}
+                    maxLength={TEAM_NAME_MAX}
+                    readOnly={sending}
+                    autoComplete="username"
+                    spellCheck={false}
+                  />
+                  <TextField
+                    ref={pinField}
+                    label="PIN"
+                    type="password"
+                    inputMode="numeric"
+                    value={pin}
+                    onChange={(event) => edit(setPin)(digits(event.target.value))}
+                    hint={
+                      taken ? `${PIN_LENGTH} digits.` : `${PIN_LENGTH} digits. You log in with it.`
+                    }
+                    error={errors.pin}
+                    maxLength={PIN_LENGTH}
+                    readOnly={sending}
+                    autoComplete={taken ? "current-password" : "new-password"}
+                  />
+                  {!taken && (
+                    <TextField
+                      ref={pinAgainRef}
+                      label="PIN again"
+                      type="password"
+                      inputMode="numeric"
+                      value={pinAgain}
+                      onChange={(event) => edit(setPinAgain)(digits(event.target.value))}
+                      error={errors.pinAgain}
+                      maxLength={PIN_LENGTH}
+                      readOnly={sending}
+                      autoComplete="new-password"
+                    />
+                  )}
+                  {!taken && (
+                    <TextField
+                      ref={joinCodeRef}
+                      label="Join code"
+                      value={joinCode}
+                      onChange={(event) => edit(setJoinCode)(event.target.value)}
+                      hint="From the card you were given. It works once."
+                      error={errors.joinCode}
+                      // Room for the dash and a stray space.
+                      maxLength={JOIN_CODE_LENGTH + 4}
+                      readOnly={sending}
+                      autoCapitalize="characters"
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                  )}
+                  {notice && (
+                    <p className={styles.notice} role="alert">
+                      {notice}
+                    </p>
+                  )}
+                  {failedCheck && (
+                    <Button
+                      ref={retryRef}
+                      variant="secondary"
+                      type="button"
+                      onClick={lookup.recheck}
+                    >
+                      Try again
+                    </Button>
+                  )}
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    pending={sending || lookup.checking}
+                    disabled={closed || Boolean(lookup.error)}
+                  >
+                    {lookup.checking ? "Checking name" : taken ? "Log in" : "Create team"}
                   </Button>
-                )}
+                </form>
                 <Button
-                  variant="primary"
-                  type="submit"
-                  pending={sending || lookup.checking}
-                  disabled={closed || Boolean(lookup.error)}
+                  ref={organizerEntry}
+                  className={styles.organizer}
+                  variant="secondary"
+                  type="button"
+                  onClick={() => setOrganizer(true)}
                 >
-                  {lookup.checking ? "Checking name" : taken ? "Log in" : "Create team"}
+                  Organizer login
                 </Button>
-              </form>
-              <Button
-                ref={organizerEntry}
-                className={styles.entry}
-                variant="secondary"
-                type="button"
-                onClick={() => setOrganizer(true)}
-              >
-                Organizer login
-              </Button>
-            </>
+              </>
+            )}
+          </div>
+          {!organizer && (
+            <div className={styles.opening}>
+              <OpeningAccount owner={taken ? "A new team" : teamName || "Your team"} />
+            </div>
           )}
-        </Card>
-      </div>
+        </div>
+        <p className={styles.invented}>
+          Every company in Trade Rush is invented and every rupee is virtual.
+        </p>
+      </section>
     </main>
   );
 }

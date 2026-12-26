@@ -9,7 +9,7 @@
   display: flex;
   position: absolute;
   top: var(--space-2);
-  right: var(--space-2);
+  right: 0;
   gap: var(--space-1);
 }
 
@@ -26,7 +26,7 @@
 
 /* Focusable, so a keyboard can scroll it where the browser does not offer that itself. */
 .list:focus-visible {
-  outline: var(--stroke-strong) solid var(--accent);
+  outline: var(--stroke-focus) solid var(--focus);
   outline-offset: var(--stroke-strong);
 }
 

@@ -203,15 +203,6 @@ export function ParticipantView({ session }: { session: Session }) {
             onSelect={select}
             onRetry={reloadCompanies}
           />
-          <NewsFeed
-            items={feed.items}
-            companies={companies}
-            receipts={feed.receipts}
-            unread={feed.unread}
-            connected={connected}
-            onSeen={markSeen}
-            headingRef={newsHeading}
-          />
         </div>
         <div className={styles.market}>
           <div className={styles.offers}>
@@ -232,6 +223,19 @@ export function ParticipantView({ session }: { session: Session }) {
             ) : (
               <Card title="Price chart">
                 <p className={styles.waiting}>The chart appears once the companies load.</p>
+              </Card>
+            )}
+            {selected ? (
+              <PriceLadder
+                key={selected.id}
+                book={book}
+                ownOrders={openOrders ?? []}
+                lastPrice={lastPrice}
+                live={connected}
+              />
+            ) : (
+              <Card title="Order book">
+                <p className={styles.waiting}>Offers appear once the companies load.</p>
               </Card>
             )}
           </div>
@@ -273,39 +277,45 @@ export function ParticipantView({ session }: { session: Session }) {
             />
           </div>
         </div>
-        {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}
-        <div className={styles.ticket} onFocus={keep}>
-          {selected ? (
-            <OrderTicket
-              company={selected}
-              headingRef={ticketHeading}
-              book={book}
-              mark={marks[selected.id] ?? null}
-              ownOrders={openOrders ?? []}
-              portfolio={portfolio}
-              tradingOpen={tradingOpen}
-              halt={halts[selected.id] ?? null}
-              now={now}
+        <div className={styles.aside}>
+          {/* Once it is in use, turning to a narrow screen must not swap it for the list. */}
+          <div className={styles.ticket} onFocus={keep}>
+            {selected ? (
+              <OrderTicket
+                company={selected}
+                headingRef={ticketHeading}
+                book={book}
+                mark={marks[selected.id] ?? null}
+                ownOrders={openOrders ?? []}
+                portfolio={portfolio}
+                tradingOpen={tradingOpen}
+                halt={halts[selected.id] ?? null}
+                now={now}
+                connected={connected}
+                group={group}
+                roundPhase={round?.phase}
+                saving={saving[selected.id]}
+                sending={Boolean(sending[selected.id])}
+                shortLocked={shortLocked}
+                onReview={setDraft}
+              />
+            ) : (
+              <Card title="Trade">
+                <p className={styles.waiting}>The order ticket appears once the companies load.</p>
+              </Card>
+            )}
+          </div>
+          <div className={styles.news}>
+            <NewsFeed
+              items={feed.items}
+              companies={companies}
+              receipts={feed.receipts}
+              unread={feed.unread}
               connected={connected}
-              group={group}
-              roundPhase={round?.phase}
-              saving={saving[selected.id]}
-              sending={Boolean(sending[selected.id])}
-              shortLocked={shortLocked}
-              onReview={setDraft}
+              onSeen={markSeen}
+              headingRef={newsHeading}
             />
-          ) : (
-            <Card title="Trade">
-              <p className={styles.waiting}>The order ticket appears once the companies load.</p>
-            </Card>
-          )}
-          {selected ? (
-            <PriceLadder key={selected.id} book={book} lastPrice={lastPrice} live={connected} />
-          ) : (
-            <Card title="Order book">
-              <p className={styles.waiting}>Offers appear once the companies load.</p>
-            </Card>
-          )}
+          </div>
         </div>
       </div>
       {/* Always here, so that what it comes to say is read out. */}

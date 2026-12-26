@@ -136,7 +136,15 @@ standings are saved at the bell, each login needs a single-use join code, and on
 
 Verify: in the dry run, tell ten people to cheat and see that nobody gains by it.
 
-Next, in order: the audits of phases 15, 16 and 17; the migration; the join codes; the dry run.
+## Phase 18: new visual theme
+
+**Status:** built on its own branch. The dark look is replaced in the whole app, the order book is drawn as
+blocks, and the login page is a full front page that explains the game. No rule changed.
+
+Verify: in the dry run, ask a few students who have never traded what the black, white and yellow blocks
+mean, and look at the screens on real phones and in the hall's light.
+
+Next, in order: the audits of phases 15, 16, 17 and 18; the migration; the join codes; the dry run.
 
 ## In the event proposal but in no phase yet
 

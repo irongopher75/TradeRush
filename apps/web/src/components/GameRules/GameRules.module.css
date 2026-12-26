@@ -1,0 +1,35 @@
+.section {
+  composes: section from "../../styles/front.module.css";
+  background: var(--bg-raised);
+}
+
+.intro {
+  composes: intro from "../../styles/front.module.css";
+}
+
+.heading {
+  composes: heading from "../../styles/front.module.css";
+}
+
+.lead {
+  composes: lead from "../../styles/front.module.css";
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+}
+
+.rules dt {
+  font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
+}
+
+.rules dd {
+  max-width: 36ch;
+  margin: 0;
+  color: var(--text-muted);
+  text-wrap: pretty;
+}

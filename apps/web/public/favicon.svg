@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- A rising price, in the accent color of styles/tokens.css (a favicon cannot read the token). -->
-  <path d="M4 24 12 15l6 5 10-13" fill="none" stroke="#8fb4ff" stroke-width="4"
-    stroke-linecap="round" stroke-linejoin="round" />
+  <!-- The order book: a buyers' and a sellers' stack on the board, and a yellow block that is yours.
+       The colors are those of styles/tokens.css, which a favicon cannot read. -->
+  <rect width="32" height="32" rx="3" fill="#8a918e" />
+  <path d="M4 21h7v6H4zM4 13h7v6H4z" fill="#15181a" />
+  <path d="M4 5h7v6H4z" fill="#f4c22b" />
+  <path d="M21 21h7v6h-7zM21 13h7v6h-7z" fill="#fbfcfb" />
 </svg>

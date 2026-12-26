@@ -1,6 +1,6 @@
-/* A grid of one, so the panel fills its column. */
+/* A list on a phone; on a wider screen a row of tabs, the chosen one opening into what is under it. */
 .panel {
-  display: grid;
+  --card-rule: 0;
   position: relative;
 }
 
@@ -8,7 +8,7 @@
   display: flex;
   position: absolute;
   top: var(--space-2);
-  right: var(--space-2);
+  right: 0;
 }
 
 .list {
@@ -27,17 +27,17 @@
   gap: var(--space-2);
 }
 
-/* Padding, corners, hover, focus and the selected look come from the shared button. */
+/* Padding, hover, focus and the selected look come from the shared button. */
 .row {
   width: 100%;
+  border-color: transparent;
   text-align: left;
 }
 
 /* The same box as a row, so nothing moves when the companies arrive. */
 .waiting {
   padding: var(--space-1) var(--space-2);
-  border: var(--stroke) solid var(--border-subtle);
-  border-radius: var(--radius-control);
+  border: var(--stroke) solid transparent;
 }
 
 .company,
@@ -73,6 +73,11 @@
   color: var(--text-muted);
 }
 
+/* "Halted until 11:25" has to fit on one line beside the change. */
+.sector > * {
+  font-stretch: var(--width-figures);
+}
+
 .empty,
 .error {
   margin: 0;
@@ -86,4 +91,53 @@
 .error {
   margin-bottom: var(--space-2);
   color: var(--warn);
+  font-weight: var(--weight-strong);
+}
+
+@media (min-width: 900px) {
+  .panel > section {
+    padding: 0;
+  }
+
+  /* The row of names needs no heading on screen, and the header already says when it is not live. */
+  .panel h2 {
+    position: absolute;
+    width: var(--stroke);
+    height: var(--stroke);
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .stale {
+    display: none;
+  }
+
+  .list {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0;
+  }
+
+  .row {
+    height: 100%;
+    border-radius: var(--radius-control) var(--radius-control) 0 0;
+    gap: var(--space-1);
+  }
+}
+
+/* Six tabs too narrow for the name beside the price: the price goes under it. */
+@media (min-width: 900px) and (max-width: 1199.98px) {
+  .row,
+  .waiting {
+    flex-direction: column;
+    justify-content: start;
+    gap: 0;
+  }
+
+  .quote {
+    flex-flow: row wrap;
+    align-items: baseline;
+    column-gap: var(--space-1);
+  }
 }

@@ -1,0 +1,149 @@
+.section {
+  composes: section from "../../styles/front.module.css";
+}
+
+/* Always the height of two lines, so the bar stays put as the amount grows. */
+.heading {
+  composes: heading from "../../styles/front.module.css";
+  max-width: var(--width-page);
+  min-height: 2em;
+}
+
+.bar {
+  position: relative;
+  margin-top: clamp(40px, 5vw, 64px);
+  padding-top: var(--space-5);
+}
+
+.strip {
+  composes: strip from "../../styles/front.module.css";
+}
+
+.strip > * {
+  background: var(--surface-hover);
+  transition: background var(--time-press);
+}
+
+.strip > [data-kind="own"] {
+  background: var(--accent);
+}
+
+.strip > [data-kind="borrowed"] {
+  background: var(--text-high);
+}
+
+/* The line at which the call comes, and its words, which stay inside the bar at both ends. */
+.call {
+  margin: 0;
+  font-weight: var(--weight-strong);
+}
+
+.call::before {
+  content: "";
+  position: absolute;
+  top: var(--space-4);
+  bottom: calc(-1 * var(--space-1));
+  left: var(--call);
+  width: var(--stroke-focus);
+  margin-left: calc(-1 * var(--stroke-focus));
+  background: var(--text-high);
+  box-shadow: 0 0 0 var(--stroke-strong) var(--bg-base);
+  transition: left var(--time-press) ease-out;
+}
+
+.call > span {
+  position: absolute;
+  top: 0;
+  left: var(--call);
+  transform: translateX(calc(-1 * var(--call)));
+  white-space: nowrap;
+  transition:
+    left var(--time-press) ease-out,
+    transform var(--time-press) ease-out;
+}
+
+.figures {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.figures > p {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  margin: 0;
+}
+
+.label {
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
+.amount {
+  font-size: var(--size-subtitle);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+}
+
+/* Under the borrowed half of the bar. */
+.slider {
+  display: block;
+  width: 50%;
+  height: var(--space-5);
+  margin: 0 0 0 50%;
+  appearance: none;
+  background: linear-gradient(var(--text-high), var(--text-high)) center / 100% var(--stroke-focus)
+    no-repeat;
+  cursor: grab;
+}
+
+.slider:active {
+  cursor: grabbing;
+}
+
+.slider:focus-visible {
+  outline: var(--stroke-focus) solid var(--focus);
+  outline-offset: var(--stroke-focus);
+}
+
+.slider::-webkit-slider-thumb {
+  width: var(--space-4);
+  height: var(--size-control);
+  border: 0;
+  border-radius: var(--radius-control);
+  appearance: none;
+  background: var(--text-high);
+}
+
+.slider::-moz-range-thumb {
+  width: var(--space-4);
+  height: var(--size-control);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--text-high);
+}
+
+.note {
+  composes: lead from "../../styles/front.module.css";
+  max-width: var(--width-prose);
+}
+
+.slider + .note {
+  margin-top: var(--space-3);
+}
+
+@media (max-width: 760px) {
+  .slider {
+    width: 100%;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip > *,
+  .call::before,
+  .call > span {
+    transition: none;
+  }
+}

@@ -1,14 +1,13 @@
-/* On the same footing as the page's connection banner: the warning edge, never the loss red. */
+/* On the same footing as the page's connection banner: an ink slab, never the loss red. */
 .notice {
+  composes: ink from "../../styles/ground.module.css";
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: var(--space-1) var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border: var(--stroke) solid var(--warn);
   border-radius: var(--radius-control);
-  background: var(--bg-raised);
 }
 
 .notice p {

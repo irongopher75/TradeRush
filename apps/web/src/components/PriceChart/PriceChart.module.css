@@ -1,10 +1,11 @@
-/* The price as it stands on the left, the toggle on the right; it drops under it when narrow. */
+/* The price as it stands, what the company is, and the toggle; under one another when narrow. */
 .bar {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: var(--space-1) var(--space-2);
+  gap: var(--space-1) var(--space-3);
+  margin-bottom: var(--space-1);
 }
 
 .quote {
@@ -18,15 +19,20 @@
 .price {
   font-size: var(--size-display);
   font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
   line-height: var(--line-tight);
+  letter-spacing: var(--tracking-display);
 }
 
 .quote[data-live="false"] * {
   color: var(--text-muted);
 }
 
+/* On a line of its own, under the price and the toggle, unless there is room between them. */
 .about {
-  margin: var(--space-1) 0 var(--space-2);
+  flex: 1 0 100%;
+  order: 1;
+  margin: 0;
   color: var(--text-muted);
   font-size: var(--size-caption);
 }
@@ -107,17 +113,31 @@
   inset: 0;
 }
 
-/* Centred in the empty plot, where the first candle will be drawn. */
+/* Centred in the empty plot, clear of the price scale on its right. */
 .empty {
   display: grid;
   position: absolute;
   inset: 0;
   place-items: center;
   margin: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) calc(var(--space-4) + var(--space-5)) var(--space-2) var(--space-2);
   color: var(--text-muted);
   font-size: var(--size-caption);
   text-align: center;
+}
+
+@container card (min-width: 44rem) {
+  .about {
+    flex: 1 1 16rem;
+    order: 0;
+  }
+}
+
+/* Beside the order book, and as tall as it. */
+@media (min-width: 1200px) {
+  .plot {
+    height: var(--height-chart-beside);
+  }
 }
 
 @media (max-width: 899.98px) {

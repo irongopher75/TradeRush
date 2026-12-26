@@ -138,14 +138,14 @@ describe("ParticipantView", () => {
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Companies",
-      "News",
       "Nexora",
+      "Order book",
       "My shares",
       "Open orders",
       "Bank",
       "Your group",
       "Trade Nexora",
-      "Order book",
+      "News",
     ]);
   });
 
@@ -449,14 +449,14 @@ describe("ParticipantView", () => {
 
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
       "Companies",
-      "News",
       "Price chart",
+      "Order book",
       "My shares",
       "Open orders",
       "Bank",
       "Your group",
       "Trade",
-      "Order book",
+      "News",
     ]);
     expect(screen.queryByRole("button", { name: "Review order" })).not.toBeInTheDocument();
   });
@@ -735,17 +735,15 @@ describe("ParticipantView", () => {
   });
 
   describe("news", () => {
-    it("puts the strip between the header and the floor, and the card under the companies", () => {
+    it("puts the strip between the header and the floor, and the card under the ticket", () => {
       setup();
       act(() => setRecent([flash]));
 
       const header = screen.getByRole("banner");
       // The header shares a holder with the margin call notices that hang from it.
       expect(header.parentElement!.nextElementSibling).toContainElement(strip());
-      const companiesCard = screen.getByRole("region", { name: "Companies" });
-      const news = screen.getByRole("region", { name: "News" });
-      expect(companiesCard.compareDocumentPosition(news)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
-      expect(news.compareDocumentPosition(screen.getByRole("region", { name: "My shares" }))).toBe(
+      const ticket = screen.getByRole("region", { name: "Trade Nexora" });
+      expect(ticket.compareDocumentPosition(screen.getByRole("region", { name: "News" }))).toBe(
         Node.DOCUMENT_POSITION_FOLLOWING,
       );
     });

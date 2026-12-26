@@ -7,6 +7,7 @@
 .stale {
   margin: 0;
   color: var(--warn);
+  font-weight: var(--weight-strong);
   font-size: var(--size-caption);
 }
 
@@ -52,6 +53,7 @@
 /* In a margin call: the warning colour, never the loss red. Muted like any figure once not live. */
 [data-live="true"] .row[data-call] :is(.name, [data-figure]) {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 @media (max-width: 899.98px) {
@@ -81,5 +83,6 @@
 .error {
   margin: 0;
   color: var(--warn);
+  font-weight: var(--weight-strong);
   font-size: var(--size-caption);
 }

@@ -1,7 +1,7 @@
+import { COMPANIES } from "@trade-rush/shared";
 import { MARKET_POLL_MS, MARKET_READ_TIMEOUT_MS } from "../config/constants.js";
 import * as stockRepo from "../db/repositories/stockRepo.js";
 import { parseRequestId } from "../domain/market/news.js";
-import { COMPANIES } from "../domain/market/stocks.js";
 import { RequestMemory } from "./requestMemory.js";
 
 const OPENED = "Market open. Registration closed.";

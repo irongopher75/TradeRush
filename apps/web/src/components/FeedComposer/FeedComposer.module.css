@@ -17,6 +17,7 @@
 .error,
 .warning {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 .error {
@@ -40,7 +41,7 @@
 .preview {
   padding: var(--space-1) var(--space-2);
   gap: var(--space-1);
-  border: var(--stroke) solid var(--warn);
+  border: var(--stroke-strong) solid var(--warn);
   border-radius: var(--radius-control);
 }
 

@@ -8,6 +8,7 @@
   flex-basis: 100%;
   margin: var(--space-1) 0 0;
   color: var(--warn);
+  font-weight: var(--weight-strong);
   font-size: var(--size-caption);
   text-align: right;
 }
@@ -21,9 +22,10 @@
   gap: var(--space-1) var(--space-2);
   margin-bottom: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  border: var(--stroke) solid var(--warn);
+  border: var(--stroke-strong) solid var(--warn);
   border-radius: var(--radius-control);
   color: var(--warn);
+  font-weight: var(--weight-strong);
   font-size: var(--size-caption);
 }
 

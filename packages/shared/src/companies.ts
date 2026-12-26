@@ -1,4 +1,4 @@
-import type { Company } from "@trade-rush/shared";
+import type { Company } from "./types.js";
 
 /** The six listed companies, as seeded before the event. */
 export const COMPANIES: Omit<Company, "id">[] = [

@@ -1,19 +1,20 @@
 .card {
   /* What is inside lays itself out by the card's width, not the window's. */
   container: card / inline-size;
-  padding: var(--space-2);
-  border-radius: var(--radius-panel);
-  background: var(--bg-raised);
+  padding: var(--space-2) 0;
+  /* Set on the page and ruled off from what is above it; a view may lay it on paper instead. */
+  border-top: var(--card-rule, var(--stroke-strong) solid var(--text-high));
 }
 
 .title {
   margin: 0 0 var(--space-2);
   font-size: var(--size-heading);
   font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
   line-height: var(--line-tight);
 }
 
 .title:focus-visible {
-  outline: var(--stroke-strong) solid var(--accent);
+  outline: var(--stroke-focus) solid var(--focus);
   outline-offset: var(--stroke-strong);
 }

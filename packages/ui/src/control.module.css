@@ -22,11 +22,11 @@
 }
 
 .control:active:not(:disabled, [aria-disabled="true"]) {
-  background: var(--control-bg-active, var(--bg-base));
+  background: var(--control-bg-active, var(--surface-fill));
 }
 
 .control:focus-visible {
-  outline: var(--stroke-strong) solid var(--accent);
+  outline: var(--stroke-focus) solid var(--focus);
   outline-offset: var(--stroke-strong);
 }
 

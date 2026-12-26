@@ -1,10 +1,9 @@
-/* The warning edge shared with the halt and connection notices, never the loss red. */
+/* An alert: ink, as the halt and connection notices are, never the loss red. */
 .banner {
+  composes: ink from "../../styles/ground.module.css";
   margin: 0;
   padding: var(--space-1) var(--space-2);
-  border: var(--stroke) solid var(--warn);
   border-radius: var(--radius-control);
-  background: var(--bg-raised);
 }
 
 .banner strong {

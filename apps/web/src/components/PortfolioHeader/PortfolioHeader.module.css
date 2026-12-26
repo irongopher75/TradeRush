@@ -1,5 +1,6 @@
 /* On a phone the name and Log out share the first line, with the figures under them. */
 .header {
+  composes: band from "../../styles/ground.module.css";
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas:
@@ -7,8 +8,7 @@
     "figures figures";
   align-items: center;
   gap: var(--space-2);
-  padding-bottom: var(--space-2);
-  border-bottom: var(--stroke) solid var(--border-subtle);
+  padding: var(--space-1) 0;
 }
 
 .top {
@@ -40,10 +40,8 @@
   gap: var(--space-2) 0;
 }
 
-/* Inset like what is inside the panels below, so their words line up. */
-.top,
 .figures > div {
-  padding: 0 var(--space-2);
+  padding-right: var(--space-3);
 }
 
 /* Spaced so that the loading bars do not run together. */
@@ -67,10 +65,14 @@
   font-size: var(--size-caption);
 }
 
+/* Yellow, as everything of yours. */
 .value {
+  color: var(--accent);
   font-size: var(--size-display);
   font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
   line-height: var(--line-tight);
+  letter-spacing: var(--tracking-display);
 }
 
 .change {
@@ -80,6 +82,7 @@
 
 .cashValue {
   font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
   line-height: var(--line-tight);
 }
 
