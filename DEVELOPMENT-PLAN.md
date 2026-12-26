@@ -132,7 +132,7 @@ restart a session or the whole event (money, shares and prices too). Use a resta
 
 **Status:** built on its own branch, waiting for audit. No order may be more than 10% from the recent
 price, wealth is counted at an average price, members of a group are ranked by their own share, the final
-standings are saved at the bell, each login needs a single-use join code, and one press stops trading.
+standings are saved at the bell, and one press stops trading.
 
 Verify: in the dry run, tell ten people to cheat and see that nobody gains by it.
 
@@ -144,7 +144,18 @@ blocks, and the login page is a full front page that explains the game. No rule 
 Verify: in the dry run, ask a few students who have never traded what the black, white and yellow blocks
 mean, and look at the screens on real phones and in the hall's light.
 
-Next, in order: the audits of phases 15, 16, 17 and 18; the migration; the join codes; the dry run.
+## Phase 19: open registration
+
+**Status:** built on its own branch. The owner dropped the join codes of phase 17: a team name and a PIN are
+enough to register.
+
+Verify: in the dry run, register everyone, compare the teams table with the people in the room, and suspend
+one extra team.
+
+Still open, to settle before the event: one person can register any number of teams. The organizer can only
+catch it by hand for now.
+
+Next, in order: the audit and merge of phase 19; deploying the server; the open issue above; the dry run.
 
 ## In the event proposal but in no phase yet
 

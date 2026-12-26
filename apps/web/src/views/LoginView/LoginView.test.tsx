@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { JOIN_CODE_REFUSED, REGISTRATION_PAUSED_MESSAGE, SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
+import { REGISTRATION_PAUSED_MESSAGE, SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
 import { ApiError, apiClient } from "../../lib/apiClient";
 import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import { LoginView } from "./LoginView";
@@ -52,7 +52,6 @@ async function fillNewTeam(name = "Bulls", pin = "123456", again = pin) {
   await checkedName(name);
   await enter("PIN", pin);
   await enter("PIN again", again);
-  await enter("Join code", "k7mp-4qtx");
 }
 
 describe("LoginView", () => {
@@ -211,38 +210,16 @@ describe("LoginView", () => {
     await fillNewTeam(" Bulls ");
     await press("Create team");
 
-    expect(register).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456", joinCode: "K7MP4QTX" });
+    expect(register).toHaveBeenCalledWith({ teamName: "Bulls", pin: "123456" });
     expect(sessionStore.get()).toEqual(session);
   });
 
-  it("asks a new team for its join code, and a team logging in for none", async () => {
-    nameStatus.mockImplementation(async (name) => (name === "Bears" ? TAKEN : FREE));
+  it("asks a new team for a name and a PIN only", async () => {
     render(<LoginView />);
     await checkedName("Bulls");
-    expect(field("Join code")).toHaveAccessibleDescription("From the card you were given. It works once.");
-    await enter("PIN", "123456");
-    await enter("PIN again", "123456");
-    await enter("Join code", "K7MP");
-    await press("Create team");
 
-    expect(field("Join code")).toHaveAccessibleDescription(/Enter the 8 letters and numbers on your card\./);
-    expect(register).not.toHaveBeenCalled();
-
-    await userEvent.clear(field("Team name"));
-    await checkedName("Bears");
-    expect(screen.queryByLabelText("Join code")).not.toBeInTheDocument();
-  });
-
-  it("puts the server's refusal of a join code on its field, keeping the form open", async () => {
-    register.mockRejectedValue(new ApiError(403, JOIN_CODE_REFUSED));
-    await fillNewTeam();
-    await press("Create team");
-
-    expect(field("Join code")).toHaveAttribute("aria-invalid", "true");
-    expect(field("Join code")).toHaveAccessibleDescription(new RegExp(JOIN_CODE_REFUSED));
-    expect(field("Join code")).toHaveFocus();
-    expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(button("Create team")).toBeEnabled();
+    const form = field("Team name").closest("form")!;
+    expect([...form.querySelectorAll("label")].map((label) => label.textContent)).toEqual(["Team name", "PIN", "PIN again"]);
   });
 
   it("logs in and stores the session", async () => {
@@ -359,7 +336,6 @@ describe("LoginView", () => {
   it.each([
     ["the name is taken", new ApiError(409, NAME_TAKEN)],
     ["registration is closed", new ApiError(403, "Registration is closed.")],
-    ["the join code is used", new ApiError(403, JOIN_CODE_REFUSED)],
   ])("leads to log in when a retry after no answer says %s", async (_, refusal) => {
     register.mockRejectedValueOnce(new ApiError(0, UNREACHABLE)).mockRejectedValueOnce(refusal);
     await fillNewTeam();

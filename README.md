@@ -42,17 +42,9 @@ local database, and it can offer to reset the one it is pointed at. Use `db:depl
 
 ## Running the market
 
-Each student registers their own login (60 expected); the app calls each login a team. Every new login
-needs a **join code**, which works once, so one person cannot hold several accounts. Make the codes
-before the event, a few more than the students you expect, and hand out one printed code each:
-
-```bash
-pnpm --silent --filter @trade-rush/server join:codes 80 > codes.txt
-```
-
-Run it again for more codes; without a number it only says how many exist and how many are used. Keep
-`codes.txt` out of git and off shared screens. Codes are needed in local development too. An unused
-code lost by a student can be replaced by a new one, but a used code cannot be used again.
+Each student registers their own login (60 expected) with a team name and a PIN; the app calls each login a
+team. Nothing stops one person from registering several, so before opening the market compare the teams table
+in the console with the people in the room, and suspend any team that is not real.
 
 Registration is on the web page and only while the market is closed. Then open it:
 
@@ -379,7 +371,7 @@ database or is not empty. Supabase's own daily backups are a second copy, not a 
   sized from the number of teams registered then. With no teams they are not created. A restart
   keeps them as they are and never creates them again. If creating them fails, the server logs it
   and tries again every 5 seconds.
-- Make and print the join codes, and check that `join:codes` reports none used.
+- Once everyone is in, compare the teams table with the people in the room and suspend any extra team.
 - Halts are memory only: a restart lifts them. The round comes back paused, so nothing trades until
   you resume it. Halt a company again first if it must stay halted.
 - Unset `ROUND_OVERRIDE_ENABLED` and `ROUND_TIME_SCALE` on the server, restart it, and check that the

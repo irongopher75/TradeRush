@@ -14,14 +14,14 @@ describe("apiClient", () => {
   it("posts credentials as JSON and returns the session", async () => {
     const fetch = answer(201, '{"token":"t1","teamName":"Bulls","role":"participant"}');
     vi.stubGlobal("fetch", fetch);
-    const session = await apiClient.register({ teamName: "Bulls", pin: "123456", joinCode: "K7MP4QTX" });
+    const session = await apiClient.register({ teamName: "Bulls", pin: "123456" });
     expect(session.token).toBe("t1");
     const [url, init] = fetch.mock.calls[0]!;
     expect(url).toMatch(/\/api\/auth\/register$/);
     expect(init).toMatchObject({
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: '{"teamName":"Bulls","pin":"123456","joinCode":"K7MP4QTX"}',
+      body: '{"teamName":"Bulls","pin":"123456"}',
     });
   });
 

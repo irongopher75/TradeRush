@@ -1,4 +1,4 @@
-import type { AuthRequest, Company, NameStatus, RegisterRequest, Session, Trade } from "@trade-rush/shared";
+import type { AuthRequest, Company, NameStatus, Session, Trade } from "@trade-rush/shared";
 import { SERVER_URL } from "./serverUrl";
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -38,7 +38,7 @@ const post = <T>(path: string, body: unknown) =>
   });
 
 export const apiClient = {
-  register: (credentials: RegisterRequest) => post<Session>("/api/auth/register", credentials),
+  register: (credentials: AuthRequest) => post<Session>("/api/auth/register", credentials),
   login: (credentials: AuthRequest) => post<Session>("/api/auth/login", credentials),
   organizerLogin: (name: string, passphrase: string) =>
     post<Session>("/api/auth/organizer", { name, passphrase }),
