@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BREAK_MESSAGE, type Company, type FeedItem } from "@trade-rush/shared";
+import { BREAK_MESSAGE, lockedMessage, type Company, type FeedItem } from "@trade-rush/shared";
 import { BOT_TICK_MS } from "../../config/constants.js";
 import type { Write } from "../../db/repositories/saveWrite.js";
 import { OrderRejected } from "../../domain/engine/rejection.js";
@@ -14,6 +14,7 @@ import { HaltService } from "../../services/haltService.js";
 import { MarginCallService } from "../../services/marginCallService.js";
 import { NO_MARGIN_RISK, OrderService } from "../../services/orderService.js";
 import { RequestMemory } from "../../services/requestMemory.js";
+import type { RoundGates } from "../../services/roundService.js";
 import { WriteQueue } from "../../services/writeQueue.js";
 
 // A live OrderService with empty books and no database behind it.
@@ -27,7 +28,7 @@ const order = (entityId: string, side: Order["side"], price: number, quantity = 
   id: `o${(sequence += 1)}`, entityId, stockId: "s1", side, type: "limit", price, quantity, filledQuantity: 0, status: "open", createdAt: 0,
 });
 
-function setup({ open = true } = {}) {
+function setup({ open = true, gates = undefined as RoundGates | undefined } = {}) {
   vi.useFakeTimers({ now: 1_700_000_000_000 });
   const state = { open };
   const pushed: Write[] = [];
@@ -57,7 +58,7 @@ function setup({ open = true } = {}) {
     buyRoom: () => null,
   });
   const groups = new GroupService({
-    feed, writes, requests: new RequestMemory(), isTradingOpen: () => state.open, entities, orders, priceOf, inCall: () => false,
+    feed, writes, requests: new RequestMemory(), isTradingOpen: () => state.open, entities, orders, priceOf, inCall: () => false, gates,
   });
   const halts = new HaltService({ companies: [COMPANY], priceOf, feed, writes, requests: new RequestMemory() });
   const bank = new BankService({ entities, writes, priceOf, resting: () => orders.resting(), isBot: () => false, requests: new RequestMemory() });
@@ -91,6 +92,22 @@ describe("GroupService break", () => {
     expect(pushed.at(-1)).toMatchObject({ feed: { item: { type: "break", details: { on: false } } } });
     expect(announced).toHaveLength(2);
     groups.assertTradable();
+  });
+
+  it("speaks of merging in the break's announcement only while merging is open", () => {
+    const open = setup();
+    open.groups.setBreak(on("a"));
+    expect(open.announced[0]!.headline).toBe("The market is on a break. New orders are refused until it ends; teams may merge.");
+
+    const locked = setup({
+      gates: {
+        check: (feature) => {
+          throw new OrderRejected(lockedMessage(feature, 3));
+        },
+      },
+    });
+    locked.groups.setBreak(on("a"));
+    expect(locked.announced[0]!.headline).toBe("The market is on a break. New orders are refused until it ends.");
   });
 
   it("answers a repeated request id with the first answer, saving and announcing nothing more", () => {

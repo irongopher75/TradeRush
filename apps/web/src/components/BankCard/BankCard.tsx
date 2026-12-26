@@ -3,7 +3,9 @@ import {
   BORROW_CLOSED,
   CLOSED_MESSAGE,
   MAINTENANCE_RATIO,
+  MIN_LOAN,
   RISK_WARN_RATIO,
+  minLoanMessage,
   type BankResult,
   type PortfolioSnapshot,
 } from "@trade-rush/shared";
@@ -111,8 +113,10 @@ function LoanForm({ portfolio, connected, lockedReason, closed, onBorrow, onRepa
       ? CLOSED_MESSAGE
       : lockedReason
       ? lockedReason
-      : borrowable < 0.01
+      : borrowable < MIN_LOAN
       ? "You have borrowed up to your limit."
+      : amount < MIN_LOAN
+      ? minLoanMessage
       : amountReason;
   const repayReason = !connected
     ? OFFLINE

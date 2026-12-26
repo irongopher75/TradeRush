@@ -7,7 +7,7 @@ import { OrderRejected } from "../domain/engine/rejection.js";
 import { splitLedger } from "../domain/entities/demerge.js";
 import type { Entity } from "../domain/entities/entity.js";
 import { mergeLedgers, mergeShares, netValue, type Share } from "../domain/entities/merge.js";
-import type { GroupInfo, Participant } from "../domain/regulator/teamRows.js";
+import type { GroupInfo, Participant } from "../domain/regulator/standings.js";
 import { FeedRejected, isRecord, parseRequestId } from "../domain/market/news.js";
 import { AuthError, parseName } from "./authService.js";
 import type { EntityService } from "./entityService.js";
@@ -126,6 +126,16 @@ export class GroupService {
     if (on !== this.breakOn) return this.commitBreak(on);
   }
 
+  /** Whether the round lets teams merge now, the break aside. */
+  private mergersOpen(): boolean {
+    try {
+      this.deps.gates?.check("mergers");
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private commitBreak(on: boolean, requestId?: string): FeedItem {
     this.breakOn = on;
     if (!on) this.invites.clear();
@@ -133,7 +143,7 @@ export class GroupService {
     const item = { id: randomUUID(), type: "break" as const, postedAt, details: { on } };
     this.deps.writes.push({ feed: { item, credits: [], ...(requestId === undefined ? {} : { answer: { requestId } }) } });
     return this.deps.feed.announce(
-      on ? "The market is on a break. New orders are refused until it ends; teams may merge." : "The break is over. Trading resumes.",
+      on ? `The market is on a break. New orders are refused until it ends${this.mergersOpen() ? "; teams may merge" : ""}.` : "The break is over. Trading resumes.",
     );
   }
 
@@ -197,7 +207,7 @@ export class GroupService {
     return this.groups.get(ledgerId)?.members.length ?? 1;
   }
 
-  /** For the organizer: every participant team known, and every merged group with its members' own ledger ids. */
+  /** For the organizer: every participant team known, and every merged group with its members' shares. */
   roster(): { teams: Participant[]; groups: GroupInfo[] } {
     return {
       teams: [...this.names].map(([id, name]) => ({ id, name })),
@@ -205,7 +215,7 @@ export class GroupService {
         ledger,
         name: this.groupName(captain),
         captain,
-        members: members.map(({ entityId }) => entityId),
+        members,
       })),
     };
   }

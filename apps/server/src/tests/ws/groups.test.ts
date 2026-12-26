@@ -11,7 +11,7 @@ import { FeedService } from "../../services/feedService.js";
 import type { GroupService } from "../../services/groupService.js";
 import { createSocketServer } from "../../ws/index.js";
 import type { MarketServer } from "../../ws/types.js";
-import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS } from "../fixtures.js";
+import { bankFor, callsFor, createMarket, groupsFor, haltsFor, NETWORK_TIMEOUT_MS, noOrderLimit } from "../fixtures.js";
 
 const SECRET = "test-secret";
 const TEAMS = { alpha: "Alpha", bravo: "Bravo", charlie: "Charlie" } as const;
@@ -74,7 +74,7 @@ describe("groups over the socket", { timeout: NETWORK_TIMEOUT_MS }, () => {
       entityId: market!.ids[key]!, name: TEAMS[key], teamCode: TEAMS[key].toLowerCase(),
     })));
     httpServer = createServer();
-    io = createSocketServer(httpServer, {
+    io = createSocketServer(httpServer, { orderLimiter: noOrderLimit(),
       orders: market.orders,
       feed,
       bank,

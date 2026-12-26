@@ -30,6 +30,7 @@ const snapshot: OrganizerState = {
   halts: { halts: [], serverNow: 1 },
   teams: [],
   groups: [],
+  result: null,
 };
 
 beforeEach(() => {

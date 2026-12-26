@@ -187,7 +187,7 @@ export class MarginCallService {
         continue;
       }
       if (step.kind === "cover") {
-        const asks = orders.getBook(step.stockId).asks.filter((ask) => ask.entityId !== entityId);
+        const asks = orders.reachable(step.stockId, "buy").filter((ask) => ask.entityId !== entityId);
         // Whole shares: if the need is under one share's price, one share, while free cash allows.
         const quantity =
           affordableQuantity(asks, step.budget, step.maxQuantity) || affordableQuantity(asks, freeCash, 1);
@@ -216,7 +216,7 @@ export class MarginCallService {
   /**
    * Frees the team's shares in the stock by cancelling its own orders there, then sells at market.
    * Nothing is cancelled when the sale cannot happen now: the stock is halted or the market closed,
-   * or nobody else bids.
+   * or nobody else bids within the price band.
    */
   private sell(entityId: string, stockId: string, quantity: number): ForcedFill | null {
     const { orders } = this.deps;
@@ -226,7 +226,7 @@ export class MarginCallService {
       if (error instanceof OrderRejected) return null;
       throw error;
     }
-    if (!orders.getBook(stockId).bids.some((bid) => bid.entityId !== entityId)) return null;
+    if (!orders.reachable(stockId, "sell").some((bid) => bid.entityId !== entityId)) return null;
     for (const order of orders.openOrders(entityId)) {
       if (order.stockId === stockId) orders.cancel(stockId, order.id, entityId);
     }

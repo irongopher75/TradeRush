@@ -82,6 +82,7 @@ describe("organizer console over the live connection", { timeout: NETWORK_TIMEOU
       registrationOpen: () => true,
       unsaved: () => 0,
       round: () => ROUND,
+      result: () => null,
       halts: () => halts.snapshot(),
       roster: () => groups.roster(),
       ledger: (id) => entities.all().find((entity) => entity.id === id),

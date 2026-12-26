@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BREAKER_WINDOW_MS } from "../../config/constants.js";
-import { isBreach, openWindow, recordTrades } from "./circuitBreaker.js";
+import { isBreach, openWindow, priceBand, recordTrades } from "./circuitBreaker.js";
 
 const T0 = 1_000_000;
 const at = (price: number, time = T0) => ({ price, at: time });
@@ -117,5 +117,29 @@ describe("openWindow", () => {
     expect(window).toEqual({ trades: [], anchor: 111 });
     expect(recordTrades(window, [at(122.09, T0 + 1000)], T0 + 1000).breached).toBe(false);
     expect(recordTrades(window, [at(122.1, T0 + 1000)], T0 + 1000).breached).toBe(true);
+  });
+});
+
+describe("priceBand", () => {
+  it("is 10% either side of the last price while the window has no trade", () => {
+    expect(priceBand(openWindow(100), T0)).toEqual({ min: 90, max: 110 });
+  });
+
+  it("is taken from the oldest trade within 2 minutes, and moves on as that trade ages", () => {
+    let { window } = recordTrades(openWindow(100), [at(105, T0)], T0);
+    ({ window } = recordTrades(window, [at(100, T0 + 60_000)], T0 + 60_000));
+
+    expect(priceBand(window, T0 + 60_000)).toEqual({ min: 94.5, max: 115.5 });
+    expect(priceBand(window, T0 + 120_000)).toEqual({ min: 90, max: 110 });
+  });
+
+  it("rounds outwards to whole paise, so a trade at either edge always trips the breaker", () => {
+    for (const reference of [33.33, 0.07, 98.99, 412.37]) {
+      const { min, max } = priceBand(openWindow(reference), T0);
+      expect(isBreach(min, reference)).toBe(true);
+      expect(isBreach(max, reference)).toBe(true);
+      expect(isBreach(Math.round(max * 100 - 1) / 100, reference)).toBe(false);
+      expect(isBreach(Math.round(min * 100 + 1) / 100, reference)).toBe(false);
+    }
   });
 });

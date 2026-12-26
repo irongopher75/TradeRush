@@ -4,7 +4,7 @@ import type {
   Company,
   GroupState,
   Order,
-  PortfolioSnapshot,
+  PortfolioSnapshot, RoundBroadcast,
   SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { Badge, Button } from "@trade-rush/ui";
@@ -31,14 +31,15 @@ export interface ConfirmOrderProps {
   /** The draft's company, as are `book`'s offers. Given another before sending, this closes. */
   company: Company;
   book: BookSnapshot | null;
-  /** The company's last price, as the server values a short sale. Null while loading. */
-  lastPrice: number | null;
+  /** What a share counts for (`useMarks`), as the server values a short sale. Null while loading. */
+  mark: number | null;
   /** May span every company. */
   ownOrders: Order[];
   portfolio: PortfolioSnapshot | null;
   connected: boolean;
   /** Your group, as the ticket reads it. Absent counts as trading alone. */
   group?: GroupState;
+  roundPhase?: RoundBroadcast["phase"];
   /** As the ticket's. */
   shortLocked?: string;
   onSubmit: (draft: SubmitOrderPayload) => Promise<OrderResult>;
@@ -174,11 +175,12 @@ export function ConfirmOrder({
   draft,
   company,
   book,
-  lastPrice,
+  mark,
   ownOrders,
   portfolio,
   connected,
   group,
+  roundPhase,
   shortLocked,
   onSubmit,
   onClose,
@@ -212,17 +214,17 @@ export function ConfirmOrder({
   const { shares, total } = quoteOrder(order, offers);
   const market = order.type === "market";
   const noOffers = market ? noMarket(offers, order.side) : undefined;
-  const short = portfolio ? shortfall(order, total, portfolio, lastPrice, shortLocked) : undefined;
+  const short = portfolio ? shortfall(order, total, portfolio, mark, shortLocked) : undefined;
   const overCap = portfolio ? floatCap(order, portfolio.risk) : undefined;
   const block = !connected
     ? OFFLINE
-    : ((group && tradingBlock(group)) ??
+    : (tradingBlock(group, roundPhase) ??
       (!portfolio ? LOADING_PORTFOLIO : (noOffers ?? short?.message ?? overCap)));
   const figures = block === short?.message ? short?.figures : undefined;
   // As the ticket says it: a sell past the free shares, allowed only while margin trading is on.
   const sale =
-    !shortLocked && portfolio?.risk.marginOn && lastPrice !== null
-      ? shortSale(order, portfolio, lastPrice)
+    !shortLocked && portfolio?.risk.marginOn && mark !== null
+      ? shortSale(order, portfolio, mark)
       : undefined;
   const verb = VERBS[order.side];
 

@@ -36,11 +36,12 @@ export function assertValidOrder(order: Order): void {
   }
 }
 
-function crosses(incoming: Order, opposite: Order): boolean {
-  if (incoming.type === "market") return true;
-  const incomingPrice = incoming.price ?? 0;
+/** `worst`: the worst price a market order may trade at, if it has one. A limit order names its own. */
+export function crosses(incoming: Pick<Order, "side" | "type" | "price">, opposite: Order, worst?: number): boolean {
+  const limit = incoming.type === "market" ? worst : (incoming.price ?? 0);
+  if (limit === undefined) return true;
   const oppositePrice = opposite.price ?? 0;
-  return incoming.side === "buy" ? incomingPrice >= oppositePrice : incomingPrice <= oppositePrice;
+  return incoming.side === "buy" ? limit >= oppositePrice : limit <= oppositePrice;
 }
 
 /**
@@ -63,9 +64,9 @@ export function assertNoSelfCross(book: OrderBook, incoming: Order): void {
  * same entity as `incoming` are skipped (self-trade prevention) rather than
  * matched, and left resting untouched.
  */
-function nextMatchableOpposite(restingOrders: Order[], incoming: Order): Order | undefined {
+function nextMatchableOpposite(restingOrders: Order[], incoming: Order, worst?: number): Order | undefined {
   for (const candidate of restingOrders) {
-    if (!crosses(incoming, candidate)) return undefined;
+    if (!crosses(incoming, candidate, worst)) return undefined;
     if (candidate.entityId !== incoming.entityId) return candidate;
   }
   return undefined;
@@ -80,10 +81,10 @@ function statusFor(order: Order): "open" | "partial" | "filled" {
 /**
  * Matches an incoming order against the resting book, price-time priority.
  * Trades execute at the resting order's price. A limit order's unfilled
- * remainder rests in the book; a market order's unfilled remainder is
- * cancelled.
+ * remainder rests in the book; a market order's unfilled remainder, and
+ * whatever it could only fill past the `worst` price, is cancelled.
  */
-export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number): MatchResult {
+export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number, worst?: number): MatchResult {
   assertValidOrder(incoming);
 
   let workingBook = book;
@@ -94,7 +95,7 @@ export function matchIncomingOrder(book: OrderBook, incoming: Order, now: number
 
   while (remaining(order) > 0) {
     const restingOrders = order.side === "buy" ? workingBook.asks : workingBook.bids;
-    const opposite = nextMatchableOpposite(restingOrders, order);
+    const opposite = nextMatchableOpposite(restingOrders, order, worst);
     if (!opposite) break;
 
     const tradeQuantity = Math.min(remaining(order), remaining(opposite));

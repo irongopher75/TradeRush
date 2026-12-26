@@ -14,6 +14,7 @@ const state: OrganizerState = {
   halts: { halts: [], serverNow: 1 },
   teams: [],
   groups: [],
+  result: null,
 };
 
 afterEach(resetOrganizer);

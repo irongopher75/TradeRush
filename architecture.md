@@ -1,7 +1,6 @@
 # Trade Rush: architecture
 
-How the system is put together, including round orchestration (Phase 9), which is waiting for audit
-before it merges into `main`.
+How the system is put together, on the branch this file is read from.
 
 For setup and commands see [README.md](README.md); for status see
 [PROJECT-STATUS.md](PROJECT-STATUS.md).
@@ -76,10 +75,11 @@ loses the lock to another exits at once.
 ### An order, step by step
 
 1. The socket handler reads the team from the signed token and maps it to its ledger (a group member
-   trades on the group's ledger, as every member may; the order rate limit stays per login).
-2. `orderService.place` refuses during a break or a halt, then validates the order.
-3. It checks the float cap, funds or shares (or the short limit) and self-crossing.
-4. `domain/engine` matches by price, then time.
+   trades on the group's ledger, as every member may; the message limits stay per login).
+2. `orderService.place` refuses unless the round is running, then during a break or a halt, then
+   validates the order.
+3. It checks the price band, the float cap, funds or shares (or the short limit) and self-crossing.
+4. `domain/engine` matches by price, then time. A market order stops at the edge of the price band.
 5. All ledger changes are computed first, then committed together, so a refusal leaves memory as it
    was.
 6. One write (order, fills, ledgers) goes to the queue.
@@ -87,24 +87,44 @@ loses the lock to another exits at once.
 
 Bots and margin-call sales use this same path.
 
+### Last price and mark
+
+Two prices are kept apart. The **last price** is the last trade: the ticker, chart, breaker, price band,
+bots and dividend limit read it. The **mark** is what a share counts for in wealth and risk: net value,
+margin ratio and calls, short limits, group shares and the standings read it, so one share cannot move
+them. `markOf` in `packages/shared` works it out from a company's recent trades and nothing else: an
+average weighted by shares over a window before the last trade, made up to a least number of shares from
+older trades and the opening price. It moves only when the company trades, so a break or a restart does
+not change it. The browser runs the same function on the same trades, so no mark is sent. On the server
+`services/marks.ts` keeps each result until the company's trades change.
+
+### Who is winning
+
+`domain/regulator/standings.ts` is the one ranking rule: a member of a group owns its share of the group's
+ledger. The organizer's table reads it live. When the round ends, `roundService` keeps one copy with the
+time, inside the same `round` event that records the end, so an ended round is never saved without its
+standings. Going back or restarting drops the copy. The browser turns it into a CSV file.
+
 ### Services
 
 | Service | Job |
 | --- | --- |
-| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration is also refused while the organizer has paused it |
+| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration needs an unused join code, checked before the slow hash and claimed in the same transaction as the new login. It is also refused while the organizer has paused it |
+| `joinCodes` | Makes the single-use join codes for the `join:codes` command and counts them |
 | `registrationService` | The organizer's pause on registration (`admin:registration`), kept in memory, saved as a `registration_switch` event-log row, restored at boot; refused once the market is open |
 | `marketService` | Whether trading is open; opening it once, from the console or the terminal |
 | `orderService` | Books, matching, settlement, recent trades (300 per company) |
 | `entityService` | Ledgers: cash, holdings, debt |
 | `bankService` | Margin switch, loans, repayments, interest |
 | `marginCallService` | Finds teams below the maintenance ratio and closes positions |
-| `haltService` | Circuit breaker and manual halts |
+| `marks` | The mark of each company, worked out once per change of its trades |
+| `haltService` | Circuit breaker, price band and manual halts |
 | `botService` | The momentum and contrarian bots; `snapshot()` feeds the organizer's Bots page |
 | `groupService` | Breaks, merges and splits |
 | `feedService` | News, rumours, dividends |
 | `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
-| `roundService` | The event clock: steps, breaks, unlocks, organizer controls |
+| `roundService` | The event clock: steps, breaks, unlocks, organizer controls; whether orders are taken at all; the final standings |
 | `restartService` | Keeps the starting point of the event and of each session, and puts ledgers, groups and prices back to one |
 | `roundLedger` | Saves and reads the round's state |
 
@@ -114,6 +134,9 @@ Bots and margin-call sales use this same path.
 block, break, block, an intermission between sessions, then a closing step) and applies start, pause,
 resume, tick, skip and extend to a state of phase (`waiting`, `running`, `paused`, `ended`), step and
 time spent in it. `domain/rounds/features.ts` says which session opens each feature.
+
+Orders are taken only while the phase is `running`. The organizer's stop is `round:pause`, so there is one
+way to stop the market, and it is saved.
 
 `roundService` owns one timer that ticks every second and advances by the time actually passed, so
 late ticks do not add up. When a step begins it sets the market break, and at the start of a session
@@ -149,9 +172,8 @@ in memory only and do not survive a restart.
 
 The round is saved as a `round` ledger event on every change, and at least every 10 seconds while it
 runs; the latest one is the round at boot. A round that was running comes back **paused**, so time the
-server was down is never counted, and at most about 10 seconds of elapsed time are lost. The
-organizer resumes it. Pausing does not stop trading, so after a restart during a block orders are
-accepted while the clock is paused. In Session 3 the restart switches margin trading on again.
+server was down is never counted, and at most about 10 seconds of elapsed time are lost. No order is
+taken until the organizer resumes it. In Session 3 the restart switches margin trading on again.
 
 ## Interfaces
 
@@ -159,7 +181,7 @@ accepted while the clock is paused. In Session 3 the restart switches margin tra
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/auth/register` | New team (only before the market opens) |
+| `POST /api/auth/register` | New team, with an unused join code (only before the market opens) |
 | `POST /api/auth/login`, `/organizer` | Token |
 | `GET /api/auth/name-status` | Whether a team name is taken |
 | `GET /api/companies` | The companies (needs a token) |
@@ -172,9 +194,9 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 
 | Direction | Events |
 | --- | --- |
-| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
+| Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit`, `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split`; all limited per login |
 | Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:registration`, `admin:interest`, `admin:break`, `admin:split`, `admin:suspend`, `admin:reinstate` |
-| Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:back` (typed word `BACK`), `round:restart` (typed word `RESTART`), `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close`; and `admin:hardStop` (typed word `STOP`: halts every company until resumed and pauses the clock) |
+| Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:back` (typed word `BACK`), `round:restart` (typed word `RESTART`), `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close` |
 | Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `market:epoch`, `session:replaced`, `account:suspended` |
 | Server to organizer only | `admin:state` |
 
@@ -196,9 +218,10 @@ sends `account:suspended` and closes its connection. A suspended team is refused
 connect (`suspended`) and on order, cancel and loan events, and `GroupService` refuses a merge with it. Each change is one `suspend` or `reinstate`
 EventLog row (no schema change), replayed oldest first at boot. Holdings, cash and history are untouched.
 
-**Order limit and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window: at most
-`ORDER_RATE_MAX` takes per team in any `ORDER_RATE_WINDOW_MS`. The order handler takes one for every
-`order:submit` before it validates anything; a refusal answers with `code: "rate_limited"`. Bots and
+**Message limits and sessions.** `domain/engine/rateLimiter.ts` is a pure sliding window. `ws/index.ts` checks
+every message from a participant before its handler runs: at most `MESSAGE_RATE_MAX` of any kind, and at
+most `ORDER_RATE_MAX` orders, loan requests and group requests together, in any `ORDER_RATE_WINDOW_MS`.
+The count is per login, not per connection. A refusal answers with `code: "rate_limited"`. Bots and
 forced margin-call sales do not use the socket, so are not limited. When a team connects, any older
 connection of the same team is sent `session:replaced` and closed; organizers may have several.
 
@@ -218,11 +241,12 @@ Prisma schema in `apps/server/prisma/schema.prisma`.
 | Table | Holds |
 | --- | --- |
 | `User` | Login: team code, PIN hash, role |
+| `JoinCode` | One row per printed code, and the login that used it |
 | `Entity` | A ledger: cash and debt (a team, a group or a bot) |
 | `Position` | Shares held per ledger and company; negative when short |
 | `Stock` | The six companies and opening prices |
 | `Order`, `Trade` | Every order and fill; `Trade.seq` keeps fill order |
-| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state, session starting points, restarts) |
+| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state with the final standings, session starting points, restarts) |
 | `MarketState` | One row: is trading open |
 | `Round` | Not used yet |
 
@@ -235,7 +259,8 @@ Money is stored as decimals. In memory it is rounded to whole paise where it is 
 The data flows one way. `lib/socketClient.ts` receives events, a hook (`useSocket`, `useOrganizer`)
 writes them into a small store (`store/createStore.ts`, read through `useSyncExternalStore`), and
 components read the store through hooks. Components do not keep their own copy of live data. The
-price chart builds candles and moving averages in the browser from the trades already received.
+price chart builds candles and moving averages in the browser from the trades already received, and
+`useMarks` works out each mark from them.
 
 Colours, spacing and type come from `styles/tokens.css`.
 
@@ -243,7 +268,8 @@ The participant screen is three columns on a wide window (companies and news; ch
 order ticket and order book) and one column on a phone. A `Card` is a size container, so tables and
 panels lay out by the width they are given, not the window's.
 
-The organizer console is loaded only when an organizer signs in. `components/ErrorBoundary` wraps the app:
+The organizer console is loaded only when an organizer signs in. Its status and **Stop trading** sit in a bar
+that stays on screen while the page scrolls. `components/ErrorBoundary` wraps the app:
 a rendering error shows a message and a reload button.
 
 ## Known limits

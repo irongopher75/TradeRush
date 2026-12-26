@@ -23,8 +23,8 @@ import { useOrderBook, usePrices } from "../../hooks/useOrderBook";
 import { usePortfolio } from "../../hooks/usePortfolio";
 import { useSaving } from "../../hooks/useSaving";
 import { useSocket } from "../../hooks/useSocket";
-import { holdingRows } from "../../lib/calc";
-import { countShares } from "../../lib/order";
+import { holdingRows, toPaise } from "../../lib/calc";
+import { countShares, tradingBlock } from "../../lib/order";
 import { useStore } from "../../store/createStore";
 import { feedStore, markSeen } from "../../store/feedStore";
 import { dismissMarginCall, marketStore } from "../../store/marketStore";
@@ -43,8 +43,10 @@ export function ParticipantView({ session }: { session: Session }) {
   const companies = useStore(marketStore, (state) => state.companies);
   const error = useStore(marketStore, (state) => state.error);
   const prices = usePrices();
-  const { portfolio, openOrders, priced, value } = usePortfolio();
+  const { portfolio, openOrders, marks, priced, value } = usePortfolio();
   const { group, pending: grouping, error: groupError, invite, respond, split } = useGroup();
+  // What a member owns is its share of what the group trades with, as the standings count it.
+  const ownShare = group.members.find(({ name }) => name === session.teamName)?.share;
   // The card says it is loading until the server has spoken; the ticket reads the fallback.
   const groupKnown = useStore(marketStore, (state) => state.group !== null);
   const saving = useSaving();
@@ -104,7 +106,7 @@ export function ParticipantView({ session }: { session: Session }) {
   const { book, lastPrice } = useOrderBook(selected?.id ?? "");
   const selectedTrades = useStore(marketStore, (state) => state.trades[selected?.id ?? ""]);
   const drafted = find(draft?.stockId);
-  const { book: draftedBook, lastPrice: draftedPrice } = useOrderBook(draft?.stockId ?? "");
+  const { book: draftedBook } = useOrderBook(draft?.stockId ?? "");
 
   // Whether trading was ever seen shut, so that its opening is news and not just a fact.
   const [wasShut, setWasShut] = useState(false);
@@ -157,7 +159,8 @@ export function ParticipantView({ session }: { session: Session }) {
       <div className={styles.top}>
         <PortfolioHeader
           teamName={session.teamName}
-          value={value}
+          value={value === null ? null : toPaise(value * (ownShare ?? 1))}
+          group={ownShare === undefined ? undefined : { share: ownShare, value }}
           cashFree={portfolio?.availableCash ?? null}
           connected={connected}
           onLogout={logout}
@@ -176,7 +179,7 @@ export function ParticipantView({ session }: { session: Session }) {
           </div>
         )}
       </div>
-      <BreakBanner onBreak={group.onBreak} ended={round?.phase === "ended"} />
+      <BreakBanner onBreak={group.onBreak} phase={round?.phase} mergersOpen={!lockedReason(round, "mergers")} />
       <NewsStrip
         latest={feed.items?.at(-1) ?? null}
         unread={feed.unread}
@@ -235,7 +238,7 @@ export function ParticipantView({ session }: { session: Session }) {
           <div className={styles.ledger}>
             <div data-live={connected}>
               <Holdings
-                rows={portfolio && priced ? holdingRows(portfolio, companies!, prices) : null}
+                rows={portfolio && priced ? holdingRows(portfolio, companies!, marks) : null}
                 failed={error !== null}
                 saving={saving}
               />
@@ -277,7 +280,7 @@ export function ParticipantView({ session }: { session: Session }) {
               company={selected}
               headingRef={ticketHeading}
               book={book}
-              lastPrice={lastPrice}
+              mark={marks[selected.id] ?? null}
               ownOrders={openOrders ?? []}
               portfolio={portfolio}
               tradingOpen={tradingOpen}
@@ -285,6 +288,7 @@ export function ParticipantView({ session }: { session: Session }) {
               now={now}
               connected={connected}
               group={group}
+              roundPhase={round?.phase}
               saving={saving[selected.id]}
               sending={Boolean(sending[selected.id])}
               shortLocked={shortLocked}
@@ -306,7 +310,7 @@ export function ParticipantView({ session }: { session: Session }) {
       </div>
       {/* Always here, so that what it comes to say is read out. */}
       <p role="status" data-sr-only>
-        {wasShut && tradingOpen && "Trading is open. You can place orders now."}
+        {wasShut && tradingOpen && !tradingBlock(group, round?.phase) && "Trading is open. You can place orders now."}
       </p>
       {warning && (
         <p className={styles.banner} role="alert">
@@ -327,11 +331,12 @@ export function ParticipantView({ session }: { session: Session }) {
           draft={draft}
           company={drafted}
           book={draftedBook}
-          lastPrice={draftedPrice}
+          mark={marks[drafted.id] ?? null}
           ownOrders={openOrders ?? []}
           portfolio={portfolio}
           connected={connected}
           group={group}
+          roundPhase={round?.phase}
           shortLocked={shortLocked}
           onSubmit={submitDraft}
           onClose={closeDraft}

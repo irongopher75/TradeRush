@@ -127,6 +127,23 @@ describe("matchIncomingOrder", () => {
     expect(result.order.status).toBe("filled");
   });
 
+  it.each([
+    { side: "buy", prices: [100, 110, 111], worst: 110, left: 111 },
+    { side: "sell", prices: [100, 90, 89], worst: 90, left: 89 },
+  ] as const)("stops a market $side at the worst price it is allowed, cancelling the rest", ({ side, prices, worst, left }) => {
+    let book = createOrderBook("STOCK");
+    for (const [index, price] of prices.entries()) {
+      const resting = makeOrder({ id: `r${index}`, side: side === "buy" ? "sell" : "buy", price, quantity: 1, entityId: "entity-2" });
+      book = matchIncomingOrder(book, resting, 1).book;
+    }
+
+    const result = matchIncomingOrder(book, makeOrder({ id: "m", side, type: "market", quantity: 3 }), 2, worst);
+
+    expect(result.trades.map(({ price }) => price)).toEqual(prices.slice(0, 2));
+    expect(result.order).toMatchObject({ filledQuantity: 2, status: "cancelled" });
+    expect([...result.book.asks, ...result.book.bids].map(({ price }) => price)).toEqual([left]);
+  });
+
   it("does not rest an unfilled market order in the book", () => {
     const book = createOrderBook("STOCK");
     const marketBuy = makeOrder({ id: "buy-1", side: "buy", type: "market", quantity: 5, createdAt: 1 });

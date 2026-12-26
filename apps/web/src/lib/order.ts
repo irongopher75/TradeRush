@@ -2,6 +2,7 @@
 import {
   BREAK_MESSAGE,
   floatCapMessage,
+  roundRefusal,
   selfCrossMessage,
   shortLimitMessage,
   shortLockedSellMessage,
@@ -12,6 +13,7 @@ import {
   type PortfolioSnapshot,
   type PriceLevel,
   type RiskSnapshot,
+  type RoundBroadcast,
   type SubmitOrderPayload,
 } from "@trade-rush/shared";
 import { estimateFill, toPaise, withoutOwn } from "./calc";
@@ -68,13 +70,13 @@ export interface Shortfall {
 
 /**
  * The part of a sell past the free holding, which is sold short, and the short allowance left after
- * it (below 0 when it is over). Undefined for a sell within the free holding, or a buy. `price` is
- * the last price, as the server values shorts.
+ * it (below 0 when it is over). Undefined for a sell within the free holding, or a buy. `mark` is
+ * what the server values a share at.
  */
 export function shortSale(
   order: SubmitOrderPayload,
   portfolio: PortfolioSnapshot,
-  price: number,
+  mark: number,
 ): { shortQuantity: number; allowanceLeft: number } | undefined {
   if (order.side !== "sell") return undefined;
   const free = portfolio.availableHoldings[order.stockId] ?? 0;
@@ -82,22 +84,22 @@ export function shortSale(
   if (shortQuantity <= 0) return undefined;
   return {
     shortQuantity,
-    allowanceLeft: toPaise(portfolio.risk.shortAllowance - shortQuantity * price),
+    allowanceLeft: toPaise(portfolio.risk.shortAllowance - shortQuantity * mark),
   };
 }
 
 /**
  * The shortfall of an order, if it has one. The server counts cash and shares already promised to
  * open orders as spent, and so does this. A sell past the free holding is a short sale while
- * margin trading is on, judged at `price`, the last price (null while it loads). While the round keeps
- * short selling locked (`shortLocked` set), the server's refusal of the sell is given, whatever the
+ * margin trading is on, judged at `mark` (null while it loads). While the round keeps short selling
+ * locked (`shortLocked` set), the server's refusal of the sell is given, whatever the
  * margin switch says; it already names the free shares, so no figure goes beside it.
  */
 export function shortfall(
   order: SubmitOrderPayload,
   total: number,
   portfolio: PortfolioSnapshot,
-  price: number | null,
+  mark: number | null,
   shortLocked?: string,
 ): Shortfall | undefined {
   if (order.side === "sell") {
@@ -109,8 +111,8 @@ export function shortfall(
         : "You have no shares of this company free to sell.";
     if (shortLocked) return { message: shortLockedSellMessage(free) };
     if (portfolio.risk.marginOn) {
-      if (price === null) return { message: "Loading the price." };
-      const { allowanceLeft } = shortSale(order, portfolio, price)!;
+      if (mark === null) return { message: "Loading the price." };
+      const { allowanceLeft } = shortSale(order, portfolio, mark)!;
       return allowanceLeft < 0 ? { message: shortLimitMessage(portfolio.risk.shortAllowance) } : undefined;
     }
     return { message: held };
@@ -142,9 +144,9 @@ export function selfCross(order: SubmitOrderPayload, ownOrders: Order[]): string
   return selfCrossMessage(order.side === "buy" ? Math.min(...reached) : Math.max(...reached));
 }
 
-/** Why this team may not trade at all just now: a break stops everyone. */
-export function tradingBlock(group: GroupState): string | undefined {
-  return group.onBreak ? BREAK_MESSAGE : undefined;
+/** Why nobody may trade just now: the round is not running, or the market is on a break. Unknown counts as neither. */
+export function tradingBlock(group?: GroupState, roundPhase?: RoundBroadcast["phase"]): string | undefined {
+  return (roundPhase && roundRefusal(roundPhase)) ?? (group?.onBreak ? BREAK_MESSAGE : undefined);
 }
 
 /** The server's refusal of a buy past the float cap, if it is one. A stock absent from `buyRoom` has no limit. */

@@ -21,6 +21,10 @@ export interface AuthRequest {
   pin: string;
 }
 
+export interface RegisterRequest extends AuthRequest {
+  joinCode: string;
+}
+
 export interface Session {
   token: string;
   teamName: string;
@@ -149,7 +153,7 @@ export interface LoanPayload {
 }
 
 /** `amount`: what was actually borrowed or repaid. */
-export type BankResult = { ok: true; amount: number } | { ok: false; error: string };
+export type BankResult = { ok: true; amount: number } | { ok: false; error: string; code?: "rate_limited" };
 
 export type BankAck = (result: BankResult) => void;
 
@@ -314,7 +318,7 @@ export interface GroupSplitPayload {
   requestId: string;
 }
 
-export type GroupResult = { ok: true; done: string } | { ok: false; error: string };
+export type GroupResult = { ok: true; done: string } | { ok: false; error: string; code?: "rate_limited" };
 export type GroupAck = (response: GroupResult) => void;
 
 export interface BreakPayload {
@@ -345,8 +349,11 @@ export interface OpenPayload {
 
 /** One participant team as the organizer sees it. A group member shows its group and whether it leads. */
 export interface TeamRow {
+  /** From 1; teams with the same net value share one. */
+  rank: number;
   entityId: string;
   name: string;
+  /** What the team owns: in a group, its share of the group's. So too `cash` and `debt`. */
   netValue: number;
   cash: number;
   debt: number;
@@ -354,9 +361,17 @@ export interface TeamRow {
   ratio: number | null;
   inCall: boolean;
   group: string | null;
+  /** The whole group's net value; null when the team is on its own. */
+  groupValue: number | null;
   captain: boolean;
   /** Suspended by the organizer: cannot log in or trade until reinstated. */
   suspended: boolean;
+}
+
+/** The standings as the closing bell left them. */
+export interface FinalStandings {
+  at: number;
+  teams: TeamRow[];
 }
 
 /** One market bot as the organizer sees it: what it holds and how it has been trading. */
@@ -394,6 +409,8 @@ export interface OrganizerState {
   teams: TeamRow[];
   groups: { captain: string; members: string[] }[];
   round: RoundState;
+  /** Taken once, at the closing bell; null before it. */
+  result: FinalStandings | null;
 }
 
 export type RoundStepKind = "block" | "break" | "intermission" | "closing";
@@ -484,13 +501,6 @@ export interface RoundEndSessionPayload {
   word: string;
 }
 
-/** The kill switch: halts every company until resumed and pauses the round clock. */
-export interface HardStopPayload {
-  requestId: string;
-  /** Must be HARD_STOP_WORD. */
-  word: string;
-}
-
 export interface ClientToServerEvents {
   "stock:subscribe": (stockId: string) => void;
   "stock:unsubscribe": (stockId: string) => void;
@@ -521,7 +531,6 @@ export interface ClientToServerEvents {
   "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
   "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
   "round:endSession": (payload: RoundEndSessionPayload, ack: AdminAck) => void;
-  "admin:hardStop": (payload: HardStopPayload, ack: AdminAck) => void;
   "group:invite": (payload: GroupInvitePayload, ack: GroupAck) => void;
   "group:respond": (payload: GroupRespondPayload, ack: GroupAck) => void;
   "group:split": (payload: GroupSplitPayload, ack: GroupAck) => void;

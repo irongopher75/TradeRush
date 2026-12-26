@@ -88,6 +88,14 @@ describe("Holdings", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
   });
 
+  it("says how the shares are valued, and nothing of it when there are none", () => {
+    const note = "Valued at the average price of the last few minutes, so one trade cannot move it.";
+    const { rerender } = render(<Holdings rows={rows} />);
+    expect(screen.getByText(note)).toBeInTheDocument();
+    rerender(<Holdings rows={[]} />);
+    expect(screen.queryByText(note)).not.toBeInTheDocument();
+  });
+
   it("marks only the stocks still saving, and says when saving is delayed", () => {
     render(<Holdings rows={rows} saving={{ apex: 3, crst: 0 }} />);
 

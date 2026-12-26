@@ -27,6 +27,7 @@ const closed: OrganizerState = {
   halts: { halts: [], serverNow: 0 },
   teams: [],
   groups: [],
+  result: null,
 };
 const open: OrganizerState = { ...closed, tradingOpen: true };
 const done = (text: string) => () => Promise.resolve<AdminResult>({ ok: true, done: text });

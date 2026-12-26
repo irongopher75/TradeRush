@@ -42,15 +42,27 @@ local database, and it can offer to reset the one it is pointed at. Use `db:depl
 
 ## Running the market
 
-Each student registers their own login (60 expected); the app calls each login a team. Registration is
-on the web page and only while the market is closed. Then open it:
+Each student registers their own login (60 expected); the app calls each login a team. Every new login
+needs a **join code**, which works once, so one person cannot hold several accounts. Make the codes
+before the event, a few more than the students you expect, and hand out one printed code each:
+
+```bash
+pnpm --silent --filter @trade-rush/server join:codes 80 > codes.txt
+```
+
+Run it again for more codes; without a number it only says how many exist and how many are used. Keep
+`codes.txt` out of git and off shared screens. Codes are needed in local development too. An unused
+code lost by a student can be replaced by a new one, but a used code cannot be used again.
+
+Registration is on the web page and only while the market is closed. Then open it:
 
 ```bash
 pnpm --filter @trade-rush/server market:open
 ```
 
-This is one way: trading starts, registration closes, and no command closes the market again. Late
-arrivals cannot register once it is open, so wait until everyone is in.
+This is one way: registration closes, and no command closes the market again. Late arrivals cannot
+register once it is open, so wait until everyone is in. **Opening the market does not start trading:
+orders are refused with "Trading opens when the round starts." until Start round.**
 
 For a forgotten PIN:
 
@@ -77,21 +89,25 @@ Each session is three 18 minute blocks with a 3 minute break after the first and
 clock runs for 3 hours 24 minutes before any pause or extension.
 
 - A locked feature is refused with its own message, for example "Loans are not available until
-  Session 3." Plain news, circuit breakers and the bots are never locked. Before the round starts
-  nothing is locked, so a market run without the round behaves as described elsewhere in this file.
-- Pausing stops the clock only. The market stays as it is: trading carries on in a block. Resuming
-  sets the break to match the current step.
+  Session 3." Plain news, circuit breakers and the bots are never locked.
+- Orders are accepted only while the round is running and the market is not on a break. Pausing stops
+  the clock and all trading, for teams, bots and forced margin-call sales alike; cancels, loans and
+  repayments still work. Resuming starts both again and sets the break to match the current step.
 - Skipping moves to the next step and applies it at once, also while paused.
 - Extending lengthens the current step, by at most 15 minutes past its scheduled end in all.
 - At each of the two breaks in Session 3 the console shows "Interest due". Preview it and charge it
   from the Interest panel. The server never charges interest on its own.
 - After the closing bell every order is refused with "The market has closed.", the break cannot be
   ended and teams cannot merge. Cancels, loans, repayments and splits still work.
+- The bell saves the **final standings** once. Nothing that happens afterwards changes them. Download
+  them as a CSV file from the console. If you go back a step or restart, they are dropped and the next
+  bell saves new ones.
 
 The console's **Round** card shows the session, the step, the time left and what comes next, with
-**Start round**, **Pause round**, **Resume round**, **Skip step**, **Extend step** (whole minutes)
-and **Close market**. Skip step needs `SKIP` typed and Close market needs `CLOSE`; the others ask for
-a confirmation. Participants see the step and a countdown in the page header.
+**Start round**, **Resume round**, **Skip step**, **Extend step** (whole minutes) and **Close market**.
+Skip step needs `SKIP` typed and Close market needs `CLOSE`; the others ask for a confirmation.
+Pausing is **Stop trading**, in the bar that stays at the top of the console: one press, no
+confirmation. Participants see the step and a countdown in the page header.
 
 **Going back and restarting** (console only):
 
@@ -196,6 +212,31 @@ pnpm --filter @trade-rush/server bank:interest
 - If a tool says the change or the interest could not be confirmed, check the market or the debts
   before running it again: a new run is a new request.
 
+### Prices, value and the standings
+
+- **Price band.** A limit order must be within 10% of the recent price: the oldest trade of the last 2
+  minutes, or the last price if there is none. A market order stops at the same edge. The refusal names
+  the lowest and highest price allowed. A trade at the edge trips the circuit breaker.
+- **Last price** is the last trade. The company list, the chart, the order book, the breaker, the price
+  band, the bots and the dividend limit use it.
+- **Value** is counted at an average price, so one small trade cannot make anyone rich or force a
+  margin call. The average is weighted by shares, over the 2 minutes before the company's last trade,
+  or 5 minutes once the closing bell has rung. If fewer than 100 shares traded in that time, older
+  trades and then the opening price make up the rest. Net value, "Value now", margin ratios, margin
+  calls, short limits, group shares and the standings all use it, so "Value now" can differ a little
+  from the last price times the shares.
+- **Standings.** Every student is ranked by what they own. In a group that is their share of the
+  group's value, not the whole group's, so merging lifts nobody. Equal values share a rank. The CSV
+  file also gives each group's total, for a separate group prize, and marks suspended teams, which stay
+  in the ranking.
+
+| Rule | Value | Constant (all in `packages/shared`) |
+| --- | --- | --- |
+| Price band | 10% either side of the recent price | `BREAKER_MOVE` |
+| Average price window | 2 minutes; 5 minutes after the closing bell | `MARK_WINDOW_MS`, `FINAL_MARK_WINDOW_MS` |
+| Fewest shares in the average | 100 | `MARK_MIN_SHARES` |
+| Smallest loan | ₹100 | `MIN_LOAN` |
+
 ### Margin, breaker and bot rules
 
 Each value is one constant: "shared" is `packages/shared/src/constants.ts`, "server" is
@@ -227,11 +268,12 @@ event.
   `market-bot-momentum` and `market-bot-contrarian`. Team names starting with "Market bot", in any
   case, are refused.
 
-### Order limit and one login per team
+### Message limits and one login per team
 
-A team may place at most 5 orders in any 2 seconds (`ORDER_RATE_MAX`, `ORDER_RATE_WINDOW_MS` in
-`packages/shared`), from the web app or a script. A refused order is answered
-`{ ok: false, error, code: "rate_limited" }`; wait a moment and send again. Cancels are not limited.
+A student may send at most 5 orders, loan requests and group requests, counted together, in any 2
+seconds (`ORDER_RATE_MAX`, `ORDER_RATE_WINDOW_MS` in `packages/shared`), and at most 40 messages of any
+kind, cancels included (`MESSAGE_RATE_MAX`), from the web app or a script. A refused request is answered
+`{ ok: false, error, code: "rate_limited" }`; wait a moment and send again. Organizers are not limited.
 A team has one live connection: logging in again takes over, and the older connection is told
 `session:replaced`, closed, and does not reconnect.
 
@@ -263,7 +305,7 @@ pnpm --filter @trade-rush/server team:split "Team name"
   sides are cancelled when the merge happens.
 - A group is a new ledger holding the cash, debt and shares of its members. Every member trades,
   cancels, borrows and repays with it, and any member may cancel any of the group's open orders. Each
-  member keeps their own order rate limit. Only the captain invites, accepts and splits. The loan and
+  member keeps their own message limits. Only the captain invites, accepts and splits. The loan and
   short limits grow with the number of members.
 - A split, by the captain or `team:split`, runs only during a break and dissolves the whole group.
   Each team gets back its share of the group's net value, in proportion to what it brought. Cash is
@@ -280,8 +322,9 @@ pnpm --filter @trade-rush/server team:split "Team name"
 Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
 console is one page for one operator:
 
-- **Header:** market open or not, and how many changes are waiting to be saved ("All saved" when none). A crash loses whatever is waiting, so do not restart the server until it says "All saved".
-- **Round:** the event clock and its controls, in an "Event controls" block (see "Running the round"). Besides Pause, Skip step and Close market it has **End session** (type `END`: jump to the next intermission, or close the event after session 3) and **Hard stop** (type `STOP`: pause the clock and halt every company at once; resume them separately).
+- **Bar at the top**, on screen however far you scroll: market open or not, how many changes are waiting to be saved ("All saved" when none), and **Stop trading** (see "Kill switch"). A crash loses whatever is waiting, so do not restart the server until it says "All saved".
+- **Round:** the event clock and its controls, in an "Event controls" block (see "Running the round"). Besides Skip step and Close market it has **End session** (type `END`: jump to the next intermission, or close the event after session 3).
+- **Final standings**, once the closing bell has rung: download them as a CSV file.
 - **Market:** open the market (type `OPEN`; it closes registration and cannot be undone), **pause or
   resume registration** while the market is still closed (a paused registration refuses new teams with
   "Registration is paused. Ask an organizer."; teams already registered are not affected; once the
@@ -289,7 +332,7 @@ console is one page for one operator:
   a break, turn margin trading and the market bots on or off, halt or resume one company or all.
 - **Feed:** post news, a rumour or a dividend. A dividend shows who would be paid first, then needs the
   company's symbol typed, as `dividend:pay` does in the terminal.
-- **Teams:** every team by net value with cash, loan, margin ratio, group and margin-call state. **Suspend** (type `SUSPEND`) cancels a team's open orders, closes its connection and blocks its login and orders, until **Reinstate**. Holdings and history stay. A team in a group must be split first, a suspended team cannot join one, and the bots cannot be suspended.
+- **Teams:** every team ranked by net value with cash, loan, margin ratio, group and margin-call state. A team in a group is shown with its own share of the group's money. **Suspend** (type `SUSPEND`) cancels a team's open orders, closes its connection and blocks its login and orders, until **Reinstate**. Holdings and history stay. A team in a group must be split first, a suspended team cannot join one, and the bots cannot be suspended.
 - **Bots page:** the **Bots** button next to the page title opens a read-only view of the two market bots: on or off, net value, cash, shares, open orders, orders placed, failed ticks and the last order. It uses the same organizer login.
 - **Groups:** split a group during a break. **Interest:** preview, then type `INTEREST` to charge it.
 
@@ -314,11 +357,11 @@ Rules for everyone:
 
 ### Kill switch
 
-To stop the market at once, from the console: **Halts**, choose **All companies**, leave minutes
-empty, **Halt**; then **Round**, **Pause round**. Terminal backup: `pnpm --filter @trade-rush/server
-market:halt` (all companies) and `round:pause`. Orders are refused ("Trading in … is halted by the organizers until they resume it."); cancels, loans and
-repayments still work, and nothing is lost. Resume with **Resume** on the halts and **Resume round**. Never
-deploy code mid-event; pausing is the rollback.
+To stop the market at once, press **Stop trading** in the bar at the top of the console. One press
+stops the clock and every order, bots included ("Trading is paused by the organizers."). Cancels, loans
+and repayments still work, and nothing is lost. The stop outlasts a server restart. To go on, press
+**Resume round** and confirm. Terminal backup: `pnpm --filter @trade-rush/server round:pause`, then
+`round:resume`. Never deploy code mid-event; pausing is the rollback.
 
 ### Backup and restore
 
@@ -336,7 +379,9 @@ database or is not empty. Supabase's own daily backups are a second copy, not a 
   sized from the number of teams registered then. With no teams they are not created. A restart
   keeps them as they are and never creates them again. If creating them fails, the server logs it
   and tries again every 5 seconds.
-- Halts are memory only: a restart resumes trading.
+- Make and print the join codes, and check that `join:codes` reports none used.
+- Halts are memory only: a restart lifts them. The round comes back paused, so nothing trades until
+  you resume it. Halt a company again first if it must stay halted.
 - Unset `ROUND_OVERRIDE_ENABLED` and `ROUND_TIME_SCALE` on the server, restart it, and check that the
   console shows no override buttons.
 - After a restart the round comes back paused. Check the Round card and press **Resume round**.

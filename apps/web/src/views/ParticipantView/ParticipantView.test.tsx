@@ -118,6 +118,7 @@ beforeEach(async () => {
   window.history.replaceState(null, "");
   resetMarket();
   resetFeed();
+  resetRound();
   vi.clearAllMocks();
   vi.mocked(useSocket).mockReturnValue(actions);
   vi.stubGlobal("scrollTo", scrollTo);
@@ -155,6 +156,24 @@ describe("ParticipantView", () => {
     });
     // 80,000 cash + 20 x 200 - 10 x 90 - 5,000 debt.
     expect(screen.getByRole("banner")).toHaveTextContent("₹78,100.00");
+  });
+
+  it("does not call merging a gain: a member's header shows its own share of the group", () => {
+    setup({
+      ...live,
+      portfolio: { ...portfolio, cash: 500_700, holdings: {} },
+      group: {
+        onBreak: true,
+        captain: "Lions",
+        isCaptain: false,
+        members: [{ name: "Lions", share: 0.8 }, { name: "Bulls", share: 0.2 }],
+        invites: [],
+      },
+    });
+    const header = screen.getByRole("banner");
+    expect(header).toHaveTextContent("₹1,00,140.00");
+    expect(header).toHaveTextContent("+₹140.00 (+0.14%)");
+    expect(header).toHaveTextContent("20.00% of the group's ₹5,00,700.00");
   });
 
   it("disables the ticket of a halted company only, and opens it again when the halt ends", async () => {
@@ -214,7 +233,26 @@ describe("ParticipantView", () => {
     expect(screen.getByText("Borrowed ₹500.00.")).toBeInTheDocument();
   });
 
-  it("shows holdings at the last price, leaving out what is no longer held", () => {
+  it("values shares at the average price, so one share traded high does not make anyone rich", () => {
+    const high = { id: "t1", stockId: "nexo", buyOrderId: "b", sellOrderId: "s", price: 220, quantity: 1, executedAt: 0 };
+    setup({ ...live, trades: { nexo: [high], crst: [] } });
+
+    // The ticker follows the trade. The 20 shares held are worth 20 x 200.20.
+    expect(companyRow("Nexora")).toHaveTextContent("₹220.00");
+    expect(screen.getByRole("banner")).toHaveTextContent("₹84,004.00");
+    expect(screen.getByRole("region", { name: "My shares" })).toHaveTextContent("₹4,004.00");
+  });
+
+  it("looks further back at the closing bell, as the final standings do", () => {
+    const trade = (price: number, executedAt: number) => ({ id: `${price}`, stockId: "nexo", buyOrderId: "b", sellOrderId: "s", price, quantity: 100, executedAt });
+    setup({ ...live, trades: { nexo: [trade(180, 0), trade(200, 150_000)], crst: [] } });
+    expect(screen.getByRole("banner")).toHaveTextContent("₹84,000.00");
+
+    act(() => applyRound({ phase: "ended", label: "Closing bell", remainingMs: 0, session: 3, unlocked: [] }));
+    expect(screen.getByRole("region", { name: "My shares" })).toHaveTextContent("₹3,800.00");
+  });
+
+  it("shows holdings with their gain, leaving out what is no longer held", () => {
     setup();
     const shares = screen.getByRole("region", { name: "My shares" });
 
@@ -627,6 +665,18 @@ describe("ParticipantView", () => {
     expect(status).toHaveTextContent("Trading is open. You can place orders now.");
   });
 
+  it("announces trading only once the round starts, when the market opened before it", () => {
+    setup({ ...live, tradingOpen: false });
+    const heard = () => screen.queryByText("Trading is open. You can place orders now.");
+
+    act(() => applyRound({ phase: "waiting", label: "", remainingMs: 0, session: null, unlocked: [] }));
+    update({ tradingOpen: true });
+    expect(heard()).not.toBeInTheDocument();
+
+    act(() => applyRound({ phase: "running", label: "Session 1, block 1", remainingMs: 65_000, session: 1, unlocked: [] }));
+    expect(heard()).toBeInTheDocument();
+  });
+
   it("says nothing of an opening that happened before the page loaded", () => {
     setup();
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
@@ -772,6 +822,29 @@ describe("ParticipantView round", () => {
     await userEvent.type(screen.getByLabelText("Shares"), "21");
     await userEvent.type(screen.getByLabelText("Price per share (₹)"), "200");
     expect(screen.getByRole("alert")).toHaveTextContent("Selling more would be short selling, which opens in Session 3.");
+  });
+
+  it("while the round is paused, says so and shuts the ticket", () => {
+    setup();
+
+    act(() => applyRound({ phase: "paused", label: "Session 1, block 1", remainingMs: 65_000, session: 1, unlocked: [] }));
+
+    expect(screen.getAllByRole("status").some((node) => node.textContent?.startsWith("Trading is paused by the organizers."))).toBe(true);
+    expect(screen.getByRole("button", { name: "Review order" })).toBeDisabled();
+  });
+
+  it("on a break before mergers open, does not invite merging", () => {
+    setup();
+    const onBreak = { captain: null, isCaptain: false, members: [], invites: [], onBreak: true } as unknown as GroupState;
+
+    act(() => {
+      applyGroup(onBreak);
+      applyRound({ phase: "running", label: "Session 1, break 1", remainingMs: 65_000, session: 1, unlocked: [] });
+    });
+    expect(screen.queryByText(/merge into groups/)).not.toBeInTheDocument();
+
+    act(() => applyRound({ phase: "running", label: "Session 3, break 1", remainingMs: 65_000, session: 3, unlocked: ["mergers"] }));
+    expect(screen.getByText(/merge into groups/)).toBeInTheDocument();
   });
 
   it("after the closing bell, says the market has closed and stops inviting merges", () => {

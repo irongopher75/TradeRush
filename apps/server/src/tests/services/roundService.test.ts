@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLOSED_MESSAGE, lockedMessage, type FeatureKey } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, PAUSED_MESSAGE, ROUND_WAITING_MESSAGE, lockedMessage, type FeatureKey, type TeamRow } from "@trade-rush/shared";
 import { OrderRejected } from "../../domain/engine/rejection.js";
 import { FeedRejected } from "../../domain/market/news.js";
 import { buildSchedule, type RoundConfig } from "../../domain/rounds/roundStateMachine.js";
@@ -16,6 +16,10 @@ let id = 0;
 const req = (extra: object = {}) => ({ requestId: `r${(id += 1)}`, ...extra });
 const skipReq = () => req({ word: "SKIP" });
 
+const teamRow = (name: string, netValue: number): TeamRow => ({
+  rank: 1, entityId: name.toLowerCase(), name, netValue, cash: netValue, debt: 0, ratio: null, inCall: false, group: null, groupValue: null, captain: false, suspended: false,
+});
+
 function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = null as SavedRound | null } = {}) {
   vi.useFakeTimers({ now: 1_700_000_000_000 });
   const breaks: boolean[] = [];
@@ -29,6 +33,7 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
   const restored: number[] = [];
   const forgotten: number[] = [];
   const refusal: { message?: string } = {};
+  const table: { teams: TeamRow[] } = { teams: [teamRow("Ant", 100_280)] };
   const round = new RoundService({
     restarts: {
       forgetAfter: (session) => void forgotten.push(session),
@@ -47,11 +52,12 @@ function setup({ open = true, overrideEnabled = false, timeScale = 1, saved = nu
     ledger: { save: async (event) => void events.push(event), load: async () => saved },
     requests: new RequestMemory(),
     announce: (text) => void announced.push(text),
+    standings: () => table.teams,
     onChange: () => void (changes.count += 1),
     overrideEnabled,
     timeScale,
   });
-  return { round, breaks, margin, bots, announced, events, changes, state, captured, forgotten, restored, refusal };
+  return { round, breaks, margin, bots, announced, events, changes, state, captured, forgotten, restored, refusal, table };
 }
 
 /** Real time passing: the interval fires every second, as in production. */
@@ -70,6 +76,43 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("RoundService.assertTradable", () => {
+  it("refuses every order until the round starts, and takes them while it runs", () => {
+    const { round } = setup();
+    expect(() => round.assertTradable()).toThrow(new OrderRejected(ROUND_WAITING_MESSAGE));
+    round.start(req());
+    expect(() => round.assertTradable()).not.toThrow();
+    round.stop();
+  });
+
+  it("refuses every order while the round is paused, until it resumes", () => {
+    const { round } = setup();
+    round.start(req());
+    round.pause(req());
+    expect(() => round.assertTradable()).toThrow(new OrderRejected(PAUSED_MESSAGE));
+    round.resume(req());
+    expect(() => round.assertTradable()).not.toThrow();
+    round.stop();
+  });
+
+  it("after a server restart, refuses every order until the organizer resumes", async () => {
+    const saved: SavedRound = { phase: "running", stepIndex: 0, elapsedMs: MIN, overrides: [], interestDue: false };
+    const { round } = setup({ saved });
+    await round.hydrate();
+    expect(() => round.assertTradable()).toThrow(new OrderRejected(PAUSED_MESSAGE));
+    round.resume(req());
+    expect(() => round.assertTradable()).not.toThrow();
+    round.stop();
+  });
+
+  it("refuses every order after the closing bell", () => {
+    const ctx = setup();
+    runTo(ctx, SCHEDULE.length - 1);
+    expect(ctx.round.state().phase).toBe("ended");
+    expect(() => ctx.round.assertTradable()).toThrow(new OrderRejected(CLOSED_MESSAGE));
+  });
+});
+
 describe("RoundService start and clock", () => {
   it("starts session 1 block 1 running, switches the bots on once and announces it", () => {
     const { round, bots, breaks, announced, events } = setup();
@@ -80,7 +123,7 @@ describe("RoundService start and clock", () => {
     expect(bots).toEqual([true]);
     expect(breaks).toEqual([false]);
     expect(announced).toEqual(["Session 1 has begun."]);
-    expect(events.at(-1)).toEqual({ phase: "running", stepIndex: 0, elapsedMs: 0, overrides: [], interestDue: false });
+    expect(events.at(-1)).toEqual({ phase: "running", stepIndex: 0, elapsedMs: 0, overrides: [], interestDue: false, result: null });
     round.stop();
   });
 
@@ -340,7 +383,8 @@ describe("RoundService sessions, margin and interest", () => {
     expect(ctx.announced.some((text) => text.startsWith("Interest"))).toBe(false);
     skipTo("Session 3, break 1");
     expect(ctx.round.state().interestDue).toBe(true);
-    expect(ctx.announced.at(-1)).toBe("Interest is due. Preview and charge it from the console.");
+    // Asked of the organizer by the console alone; the feed is read by every student.
+    expect(ctx.announced.some((text) => text.startsWith("Interest"))).toBe(false);
     expect(ctx.events.at(-1)?.interestDue).toBe(true);
     ctx.round.skip(skipReq());
     expect(ctx.round.state().interestDue).toBe(false);
@@ -518,7 +562,7 @@ describe("RoundService closing bell and the real break switch", () => {
       config: CONFIG, now: () => Date.now(), groups, bank: { setMarginOn: () => undefined }, bots: { setOn: () => undefined },
       restarts: { capture: () => undefined, restore: () => undefined, forgetAfter: () => undefined },
       isTradingOpen: () => true, ledger: { save: async () => undefined, load: async () => null }, requests: new RequestMemory(),
-      announce: () => undefined, onChange: () => undefined, overrideEnabled: false, timeScale: 1,
+      announce: () => undefined, standings: () => [], onChange: () => undefined, overrideEnabled: false, timeScale: 1,
     }));
     round.start(req());
     expect(groups.onBreak).toBe(false);
@@ -573,6 +617,70 @@ describe("RoundService closing bell and the real break switch", () => {
 });
 
 const backReq = () => req({ word: "BACK" });
+
+describe("RoundService final standings", () => {
+  it("has none until the bell, then keeps the standings of that moment whatever changes later", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    expect(ctx.round.result).toBeNull();
+    advance(TOTAL_MS);
+    const rang = Date.now();
+    expect(ctx.round.result).toEqual({ at: rang, teams: [teamRow("Ant", 100_280)] });
+
+    // A split or a dividend after the bell moves money, never the result.
+    ctx.table.teams = [teamRow("Bee", 1)];
+    advance(MIN);
+    expect(ctx.round.result).toEqual({ at: rang, teams: [teamRow("Ant", 100_280)] });
+  });
+
+  it.each([
+    ["the bell is rung early", (ctx: ReturnType<typeof setup>) => ctx.round.close(req({ word: "CLOSE" }))],
+    ["the last session is ended early", (ctx: ReturnType<typeof setup>) => ctx.round.endSession(req({ word: "END" }))],
+    ["the last block is skipped", (ctx: ReturnType<typeof setup>) => ctx.round.skip(skipReq())],
+  ])("takes them when %s", (_when, ring) => {
+    const ctx = setup();
+    runTo(ctx, indexOf("Session 3, block 3"));
+    ring(ctx);
+    expect(ctx.round.state().phase).toBe("ended");
+    expect(ctx.round.result?.teams).toEqual([teamRow("Ant", 100_280)]);
+  });
+
+  it("reads the prices of a closed market, so the longer final average applies", () => {
+    const phases: string[] = [];
+    const ctx = setup();
+    Object.defineProperty(ctx.table, "teams", { get: () => (phases.push(ctx.round.state().phase), []) });
+    ctx.round.start(req());
+    ctx.round.close(req({ word: "CLOSE" }));
+    expect(phases).toEqual(["ended"]);
+  });
+
+  it("saves them with the bell itself, and has the same ones after a server restart", async () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    ctx.round.close(req({ word: "CLOSE" }));
+    const saved = ctx.events.at(-1)!;
+    expect(saved).toMatchObject({ phase: "ended", result: ctx.round.result });
+
+    const again = setup({ saved: structuredClone(saved) });
+    again.table.teams = [];
+    await again.round.hydrate();
+    expect(again.round.result).toEqual(saved.result);
+  });
+
+  it("drops them when the organizer goes back, and takes them afresh at the next bell", () => {
+    const ctx = setup();
+    ctx.round.start(req());
+    ctx.round.close(req({ word: "CLOSE" }));
+    ctx.round.back(backReq());
+    expect(ctx.round.result).toBeNull();
+    expect(ctx.events.at(-1)!.result).toBeNull();
+
+    ctx.table.teams = [teamRow("Bee", 200_000)];
+    ctx.round.resume(req());
+    ctx.round.close(req({ word: "CLOSE" }));
+    expect(ctx.round.result?.teams).toEqual([teamRow("Bee", 200_000)]);
+  });
+});
 const restartReq = (session: number) => req({ word: "RESTART", session });
 
 describe("RoundService going back", () => {

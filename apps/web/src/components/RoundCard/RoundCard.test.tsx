@@ -103,23 +103,24 @@ describe("RoundCard", () => {
     act(() => void vi.advanceTimersByTime(30_000));
     expect(screen.getByText("10:05")).toBeInTheDocument();
     expect(card()).toHaveTextContent("Paused");
-    absent("Pause round");
 
     fireEvent.click(button("Resume round"));
     await act(async () => fireEvent.click(button("Resume round")));
     expect(send).toHaveBeenCalledWith("round:resume", {});
   });
 
-  it("pauses after the question is answered, and Cancel sends nothing", async () => {
-    const { send } = setup();
+  it("asks before resuming, and Cancel sends nothing", async () => {
+    const { send } = setup({ round: paused });
 
-    await userEvent.click(button("Pause round"));
+    await userEvent.click(button("Resume round"));
+    expect(screen.getByText("Start the clock and trading again, from the time shown.")).toBeInTheDocument();
     await userEvent.click(button("Cancel"));
     expect(send).not.toHaveBeenCalled();
-    await userEvent.click(button("Pause round"));
-    await userEvent.click(button("Pause round"));
+  });
 
-    expect(send).toHaveBeenCalledWith("round:pause", {});
+  it("leaves stopping to the bar above, which is always on screen", () => {
+    setup();
+    absent(/pause|stop/i);
   });
 
   it("extends by whole minutes from 1 to 15", async () => {
@@ -221,44 +222,44 @@ describe("RoundCard", () => {
   });
 
   it("holds every action while offline and marks the round not live", () => {
-    setup({ connected: false, round: { ...running, overrideAllowed: true } });
+    setup({ connected: false, round: { ...paused, overrideAllowed: true } });
 
     expect(screen.getByText("Not live")).toBeInTheDocument();
-    for (const name of ["Pause round", "Extend step", "Skip step", "Close market", "Open loans"]) {
+    for (const name of ["Resume round", "Extend step", "Skip step", "Close market", "Open loans"]) {
       expect(held(button(name))).toBe(true);
     }
-    expect(button("Pause round")).toHaveAccessibleDescription(
+    expect(button("Resume round")).toHaveAccessibleDescription(
       "You are offline. Nothing can be sent until the console reconnects.",
     );
   });
 
   it("shows the action as busy while the answer is awaited", async () => {
-    const { send } = setup({}, never);
+    const { send } = setup({ round: paused }, never);
 
-    await userEvent.click(button("Pause round"));
-    await userEvent.click(button("Pause round"));
-    await userEvent.click(button("Pause round"));
+    await userEvent.click(button("Resume round"));
+    await userEvent.click(button("Resume round"));
+    await userEvent.click(button("Resume round"));
 
-    expect(button("Pause round")).toHaveAttribute("aria-busy", "true");
+    expect(button("Resume round")).toHaveAttribute("aria-busy", "true");
     expect(send).toHaveBeenCalledTimes(1);
   });
 
   it("says a lost answer could not be confirmed, and a refusal in the server's words", async () => {
     const answers: AdminResult[] = [
       { ok: false, error: ADMIN_LOST },
-      { ok: false, error: "The round is already paused." },
+      { ok: false, error: "The round is already running." },
     ];
-    const { send } = setup({}, () => Promise.resolve(answers.shift()!));
+    const { send } = setup({ round: paused }, () => Promise.resolve(answers.shift()!));
     const askAndConfirm = async () => {
-      await userEvent.click(button("Pause round"));
-      await userEvent.click(button("Pause round"));
+      await userEvent.click(button("Resume round"));
+      await userEvent.click(button("Resume round"));
     };
 
     await askAndConfirm();
     expect(screen.getByRole("status")).toHaveTextContent("Not confirmed.");
     expect(send).toHaveBeenCalledTimes(1);
     await askAndConfirm();
-    expect(screen.getByRole("status")).toHaveTextContent("Refused. The round is already paused.");
+    expect(screen.getByRole("status")).toHaveTextContent("Refused. The round is already running.");
   });
 
   it("ends the session only once END is typed, and shows the event controls block", async () => {
@@ -274,50 +275,29 @@ describe("RoundCard", () => {
     expect(send).toHaveBeenCalledWith("round:endSession", { word: "END" });
   });
 
-  it("offers the hard stop apart from the clock controls, and sends it only once STOP is typed", async () => {
-    const { send } = setup();
-
-    const stop = button("Hard stop");
-    expect(screen.getByText("Halts every company and pauses the clock at once.")).toBeInTheDocument();
-    await userEvent.click(stop);
-    expect(screen.getByText(/Halt every company until resumed, and pause the round clock/)).toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText("Type STOP to confirm"), "STO");
-    await userEvent.click(button("Hard stop"));
-    expect(send).not.toHaveBeenCalled();
-    await userEvent.type(screen.getByLabelText("Type STOP to confirm"), "P");
-    await userEvent.click(button("Hard stop"));
-
-    expect(send).toHaveBeenCalledWith("admin:hardStop", { word: "STOP" });
-  });
-
-  it("offers the hard stop before the round starts and while paused, but not End session before the start, and neither once ended", () => {
+  it("offers End session while the round is on, not before the start nor once ended", () => {
     const view = setup({ round: waiting });
-    expect(button("Hard stop")).toBeInTheDocument();
     absent("End session");
     view.rerender({ round: paused });
-    expect(button("Hard stop")).toBeInTheDocument();
     expect(button("End session")).toBeInTheDocument();
     view.rerender({ round: ended });
-    absent("Hard stop");
     absent("End session");
   });
 
   it("leaves out End session during an intermission, whose session is already over", () => {
     setup({ round: { ...paused, step: { ...paused.step!, kind: "intermission" } } });
-    expect(button("Hard stop")).toBeInTheDocument();
     absent("End session");
   });
 
   it("holds the new controls while offline", () => {
     setup({ connected: false });
-    expect(held(button("Hard stop"))).toBe(true);
     expect(held(button("End session"))).toBe(true);
   });
 
   it("keeps the focus on the card when the control holding it leaves", async () => {
-    setup();
+    setup({ round: paused });
 
-    await userEvent.click(button("Pause round"));
+    await userEvent.click(button("Resume round"));
     await userEvent.click(button("Cancel"));
 
     expect(screen.getByRole("heading", { name: "Round" })).toHaveFocus();

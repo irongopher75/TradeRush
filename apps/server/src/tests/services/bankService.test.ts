@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CLOSED_MESSAGE } from "@trade-rush/shared";
+import { CLOSED_MESSAGE, MIN_LOAN } from "@trade-rush/shared";
 import { BORROW_CLOSED, INTEREST_RATE, LOAN_LIMIT, SHORT_LIMIT } from "../../config/constants.js";
 import { prisma } from "../../db/client.js";
 import * as entityRepo from "../../db/repositories/entityRepo.js";
@@ -221,8 +221,8 @@ describe("BankService loans", () => {
   });
 
   it("lets a team borrow right up to the limit", () => {
-    const { bank, entities } = withTeam({ debt: LOAN_LIMIT - 0.01 });
-    bank.borrow("team", { requestId: randomUUID(), amount: 0.01 });
+    const { bank, entities } = withTeam({ debt: LOAN_LIMIT - MIN_LOAN });
+    bank.borrow("team", { requestId: randomUUID(), amount: MIN_LOAN });
     expect(entities.get("team").debt).toBe(LOAN_LIMIT);
   });
 
@@ -329,7 +329,7 @@ describe("BankService loan request ids", () => {
 
   it("accepts a request id of exactly 64 characters", () => {
     const { bank } = twoTeams();
-    expect(bank.borrow("a", { requestId: "x".repeat(64), amount: 1 }).fresh).toBe(true);
+    expect(bank.borrow("a", { requestId: "x".repeat(64), amount: MIN_LOAN }).fresh).toBe(true);
   });
 
   it("after a restart answers a resend from the saved rows, for that team only", () => {

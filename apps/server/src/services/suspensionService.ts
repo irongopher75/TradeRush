@@ -3,7 +3,7 @@ import { SUSPEND_WORD, SUSPENDED_MESSAGE } from "@trade-rush/shared";
 import type { Write } from "../db/repositories/saveWrite.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
 import { FeedRejected, isRecord } from "../domain/market/news.js";
-import type { Participant } from "../domain/regulator/teamRows.js";
+import type { Participant } from "../domain/regulator/standings.js";
 import { AuthError, parseName } from "./authService.js";
 import type { OrderService } from "./orderService.js";
 import type { RequestMemory } from "./requestMemory.js";

@@ -8,9 +8,12 @@ import {
   ROUND_EXTEND_MAX_MS,
   SKIP_WORD,
   lockedMessage,
+  roundRefusal,
   type FeatureKey,
+  type FinalStandings,
   type RoundState,
   type RoundStep,
+  type TeamRow,
 } from "@trade-rush/shared";
 import { ROUND_SAVE_MS, ROUND_TICK_MS } from "../config/constants.js";
 import { OrderRejected } from "../domain/engine/rejection.js";
@@ -27,6 +30,8 @@ export interface SavedRound {
   elapsedMs: number;
   overrides: FeatureKey[];
   interestDue: boolean;
+  /** With the bell's own save, so the round is never saved as over without them. */
+  result?: FinalStandings | null;
 }
 
 /** What the guarding services ask before a gated action. */
@@ -64,6 +69,7 @@ export class RoundService {
   private machine = clock.waiting();
   private overrides = new Set<FeatureKey>();
   private interestDue = false;
+  private final: FinalStandings | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   /** When the machine's elapsed time was last brought up to date, and when it was last saved. */
   private syncedAt = 0;
@@ -91,6 +97,8 @@ export class RoundService {
       ledger: { save(event: SavedRound): Promise<void>; load(): Promise<SavedRound | null> };
       requests: RequestMemory;
       announce(text: string): void;
+      /** Every team as it stands now. */
+      standings(): TeamRow[];
       onChange(): void;
       overrideEnabled: boolean;
       /** Schedule time per real time; honoured only while `overrideEnabled`. */
@@ -109,16 +117,31 @@ export class RoundService {
     this.machine = { phase: wasRunning ? "paused" : saved.phase, stepIndex: saved.stepIndex, elapsedMs: saved.elapsedMs };
     this.overrides = new Set(saved.overrides);
     this.interestDue = saved.interestDue;
+    this.final = saved.result ?? null;
     // The margin switch is memory only, so a restart in session 3 would leave shorting open with margin off.
     if (this.session() === 3 && this.machine.phase !== "ended") this.deps.bank.setMarginOn(true);
     if (wasRunning) this.persist();
     this.deps.onChange();
   }
 
+  /**
+   * Throws OrderRejected unless the round is running. A round restored at boot is paused, so after a
+   * server restart nothing trades until the organizer resumes it.
+   */
+  assertTradable(): void {
+    const refusal = roundRefusal(this.machine.phase);
+    if (refusal) throw new OrderRejected(refusal);
+  }
+
   /** Clears the timer. */
   stop(): void {
     clearInterval(this.timer);
     this.timer = undefined;
+  }
+
+  /** The standings taken at the closing bell, whatever has moved since; none before it, or once the organizer goes back. */
+  get result(): FinalStandings | null {
+    return this.final;
   }
 
   state(): RoundState {
@@ -378,7 +401,6 @@ export class RoundService {
     // Before the break lifts, so no order of the new session is part of its starting point.
     if (step.kind === "block" && step.block === 1) this.deps.restarts.capture(step.session);
     this.deps.groups.applyBreak(step.kind !== "block");
-    if (this.interestDue) this.deps.announce("Interest is due. Preview and charge it from the console.");
     if (step.kind !== "block" || step.block !== 1) return;
     // First step of a session: overrides end, features open, margin comes on for the last one.
     this.overrides.clear();
@@ -396,6 +418,7 @@ export class RoundService {
   }
 
   private changed(): void {
+    this.final = this.machine.phase === "ended" ? (this.final ?? { at: this.deps.now(), teams: this.deps.standings() }) : null;
     this.persist();
     this.deps.onChange();
   }
@@ -403,7 +426,7 @@ export class RoundService {
   private persist(): void {
     this.savedAt = this.deps.now();
     const { phase, stepIndex, elapsedMs } = this.machine;
-    const event: SavedRound = { phase, stepIndex, elapsedMs, overrides: [...this.overrides], interestDue: this.interestDue };
+    const event: SavedRound = { phase, stepIndex, elapsedMs, overrides: [...this.overrides], interestDue: this.interestDue, result: this.final };
     this.deps.ledger.save(event).catch((error: unknown) => console.error("Saving the round failed:", error));
   }
 

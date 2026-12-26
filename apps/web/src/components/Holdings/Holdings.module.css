@@ -5,6 +5,12 @@
   font-size: var(--size-caption);
 }
 
+.note {
+  margin: var(--space-1) 0 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
 /* A short's badge before its count, exactly one line tall, so its border adds nothing to the row. */
 .short {
   display: inline-flex;

@@ -10,6 +10,12 @@
   font-size: var(--size-caption);
 }
 
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+}
+
 /* Rank, name and any margin-call badge on one line; centred so the badge's border adds nothing. */
 .team,
 .group {
@@ -32,7 +38,9 @@
   min-width: 0;
 }
 
+/* The Captain badge goes under a name that leaves it no room, rather than breaking in two. */
 .group {
+  flex-wrap: wrap;
   font-weight: var(--weight-regular);
 }
 
