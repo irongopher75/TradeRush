@@ -34,6 +34,9 @@ export const RESPOND_LOST = "Connection lost. Check your group to see whether yo
 export const ADMIN_LOST = "could not be confirmed, check the state";
 export const SPLIT_LOST = "Connection lost. Check your group to see whether it was split.";
 
+/** The restarts this page last saw; a different number means what is on screen was undone. */
+let epoch: number | null = null;
+
 /** The socket of the latest `createMarketSocket`: there is one at a time, for the signed-in participant. */
 let current: MarketClient | null = null;
 export const marketSocket = (): MarketClient | null => current;
@@ -46,6 +49,11 @@ export function createMarketSocket(token: string): MarketClient {
   // Every connection is told the round; one account never sees what the last one was told.
   resetRound();
   socket.on("round:state", applyRound);
+  // A restart put money, shares and prices back: every screen reads everything again.
+  socket.on("market:epoch", (seen) => {
+    if (epoch !== null && seen !== epoch) window.location.reload();
+    epoch = seen;
+  });
   // Drops what socket.io held back for a link it had found dead, so it is never sent on the next
   // connection. Runs before socket.io fails the answers still awaited.
   socket.on("disconnect", () => {

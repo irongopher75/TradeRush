@@ -74,7 +74,8 @@
   }
 }
 
-/* The kill switch stands apart from the clock controls, ruled off above them, in the warning colour. */
+/* Undoing is ruled off from the clock controls, and so is the kill switch below it, in the warning colour. */
+.rewind,
 .hardStop {
   display: grid;
   gap: var(--space-1);

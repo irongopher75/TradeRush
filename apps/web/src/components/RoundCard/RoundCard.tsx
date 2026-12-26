@@ -1,10 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
+  BACK_WORD,
   CLOSED_MESSAGE,
   CLOSE_WORD,
   END_SESSION_WORD,
   HARD_STOP_WORD,
   OVERRIDE_WORD,
+  RESTART_WORD,
   ROUND_EXTEND_MAX_MS,
   SKIP_WORD,
   type AdminResult,
@@ -34,7 +36,9 @@ export interface RoundCardProps {
 
 /** The question open on screen, with what it was asked about. */
 type Asking =
-  | { kind: "start" | "pause" | "resume" | "skip" | "close" | "endSession" | "hardStop" }
+  | { kind: "start" | "pause" | "resume" | "skip" | "close" | "endSession" | "hardStop" | "back" }
+  /** Session 0 is the whole event. */
+  | { kind: "restart"; session: number }
   | { kind: "extend"; minutes: number; step: string }
   | { kind: "override"; feature: FeatureKey; on: boolean };
 
@@ -151,7 +155,7 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
         return confirm(
           "Confirm start",
           "Start round",
-          "Start the event clock and switch the market bots on. A started round cannot be set back to waiting.",
+          "Start the event clock and switch the market bots on. Restart event, on this card, undoes a start.",
           () => send("round:start", {}),
         );
       case "pause":
@@ -177,12 +181,15 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
         return typed(
           SKIP_WORD,
           "Skip step",
-          `End ${round.step?.label} now and move on. A skipped step cannot be brought back.`,
+          `End ${round.step?.label} now and move on. Back one step returns to it; trades made meanwhile stay.`,
           () => send("round:skip", { word: SKIP_WORD }),
         );
       case "close":
-        return typed(CLOSE_WORD, "Close market", "Ring the closing bell now. Trading stops for good.", () =>
-          send("round:close", { word: CLOSE_WORD }),
+        return typed(
+          CLOSE_WORD,
+          "Close market",
+          "Ring the closing bell now. Trading stops. Back one step reopens the clock if this is a mistake.",
+          () => send("round:close", { word: CLOSE_WORD }),
         );
       case "endSession":
         return typed(
@@ -197,6 +204,24 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           "Hard stop",
           "Halt every company until resumed, and pause the round clock, now. Resume trading and the round separately.",
           () => send("admin:hardStop", { word: HARD_STOP_WORD }),
+        );
+      case "back":
+        return typed(
+          BACK_WORD,
+          "Back one step",
+          round.phase === "ended"
+            ? "Return to the step the bell cut short. The market stays on a break until you resume the round. No money or shares change."
+            : "Move the clock back one step, with its full time. No money or shares change.",
+          () => send("round:back", { word: BACK_WORD }),
+        );
+      case "restart":
+        return typed(
+          RESTART_WORD,
+          ask.session ? `Restart session ${ask.session}` : "Restart event",
+          ask.session
+            ? `Put every student's money, shares and prices back to where they stood when session ${ask.session} began. Open orders are cancelled and trades since then are undone. The clock waits, paused. News already posted stays.`
+            : "Put every student back to the opening position and the clock back to before the start. Open orders, trades and groups are undone. Logins and news already posted stay.",
+          () => send("round:restart", { word: RESTART_WORD, session: ask.session }),
         );
       case "override":
         return typed(
@@ -275,6 +300,18 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           )}
         </>
       )}
+      {round.phase !== "waiting" && (
+        <div role="group" aria-label="Go back or restart" className={styles.rewind}>
+          <p className={styles.note}>Going back moves the clock only. A restart also puts money, shares and prices back.</p>
+          <div className={styles.buttons}>
+            {(round.phase === "ended" || round.stepIndex > 0) && action("Back one step", { kind: "back" })}
+            {Array.from({ length: round.session ?? 0 }, (_, i) => i + 1).map((session) => (
+              <span key={session}>{action(`Restart session ${session}`, { kind: "restart", session })}</span>
+            ))}
+            {action("Restart event", { kind: "restart", session: 0 })}
+          </div>
+        </div>
+      )}
       {round.phase !== "ended" && (
         <div className={styles.hardStop}>
           <Button
@@ -289,7 +326,7 @@ export function RoundCard({ round, tradingOpen, connected, send, onInterest }: R
           <p className={styles.note}>Halts every company and pauses the clock at once.</p>
         </div>
       )}
-      {offline && round.phase !== "ended" && (
+      {offline && (
         <p id={reasonId} className={styles.note}>
           {offline}
         </p>

@@ -181,3 +181,11 @@ limit. The load test and the broadcast timing test now use 60.
 Four small points from the last review are also fixed: a locked group panel still shows the answer to
 the last action, bot prices are grouped like other money, the test database check also refuses a
 `hostaddr` setting, and an unused style name is gone.
+
+## Phase 16 — Organizer back and restart controls
+
+The organizer console can now move the event clock back one step, which changes no money or shares, and
+restart any session reached or the whole event, which puts cash, loans, shares, groups and prices back
+to how they stood when it began. Trades made in the undone time are hidden, not deleted, and students'
+screens reload by themselves. Each control needs its word typed. Skip, close and start messages no
+longer say they cannot be undone. No database migration is needed.

@@ -105,6 +105,7 @@ Bots and margin-call sales use this same path.
 | `organizerStateService` | The organizer console's snapshot, at most once a second, including the count of unsaved writes (pushed until it reaches zero) |
 | `requestMemory` | A repeated organizer or bank request is answered, not applied twice |
 | `roundService` | The event clock: steps, breaks, unlocks, organizer controls |
+| `restartService` | Keeps the starting point of the event and of each session, and puts ledgers, groups and prices back to one |
 | `roundLedger` | Saves and reads the round's state |
 
 ### Round orchestration
@@ -125,11 +126,25 @@ dividends), `bankService` (loans), `entityService` (a sale that would be short) 
 (invitations and acceptances). A gate refuses only while the round is running or paused. After the
 closing bell `groupService` keeps the break closed for good and refuses invitations.
 
+### Going back and restarting
+
+`round:back` moves only the clock one step, and sets the break and margin switch to match it. After an
+early closing bell it returns to the step that was cut short.
+
+`round:restart` also restores data. `restartService` keeps a **starting point** (every ledger, group and
+each company's recent trades) when the market opens and when each session first begins, saved as a
+`checkpoint` event-log row. A restart, in one step in memory: cancels resting orders, puts the ledgers,
+groups and prices back, empties any group formed since, lifts halts, and clears margin calls and the
+bots' price samples. It is saved through the write queue as one `restart` statement: the restored
+ledgers and positions, and a row naming the undone stretch of time. `tradeRepo` leaves out trades in an
+undone stretch, so nothing is deleted. Once it is saved the server sends `market:epoch`, and a
+participant's page that sees the number change reloads. At boot both kinds of row are replayed.
+
 ### Restart
 
 At boot the server takes the lock, loads ledgers, books and recent trades, reads whether trading is
 open, then replays the saved events: feed, margin switch, bots switch, break, group merges and
-splits, and remembered requests. Halts, group invitations and margin-call state in progress are held
+splits (and the memberships a restart put back), starting points, and remembered requests. Halts, group invitations and margin-call state in progress are held
 in memory only and do not survive a restart.
 
 The round is saved as a `round` ledger event on every change, and at least every 10 seconds while it
@@ -159,8 +174,8 @@ The names and payloads are typed in `packages/shared/src/types.ts`.
 | --- | --- |
 | Team to server | `stock:subscribe`, `stock:unsubscribe`, `order:submit` (limited per team), `order:cancel`, `loan:borrow`, `loan:repay`, `group:invite`, `group:respond`, `group:split` |
 | Organizer to server | `admin:open`, `admin:news`, `admin:rumour`, `admin:dividend`, `admin:margin`, `admin:halt`, `admin:bots`, `admin:registration`, `admin:interest`, `admin:break`, `admin:split`, `admin:suspend`, `admin:reinstate` |
-| Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close`; and `admin:hardStop` (typed word `STOP`: halts every company until resumed and pauses the clock) |
-| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `session:replaced`, `account:suspended` |
+| Organizer to server (round) | `round:start`, `round:pause`, `round:resume`, `round:skip`, `round:back` (typed word `BACK`), `round:restart` (typed word `RESTART`), `round:extend`, `round:override`, `round:endSession` (typed word `END`), `round:close`; and `admin:hardStop` (typed word `STOP`: halts every company until resumed and pauses the clock) |
+| Server to clients | market status, portfolio, open orders, book, trades, feed, dividend receipts, halts, margin calls, group state, `round:state`, `market:epoch`, `session:replaced`, `account:suspended` |
 | Server to organizer only | `admin:state` |
 
 **Starting.** `startingServer.ts` opens the HTTP port before the database is touched and answers
@@ -207,7 +222,7 @@ Prisma schema in `apps/server/prisma/schema.prisma`.
 | `Position` | Shares held per ledger and company; negative when short |
 | `Stock` | The six companies and opening prices |
 | `Order`, `Trade` | Every order and fill; `Trade.seq` keeps fill order |
-| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state) |
+| `EventLog` | Feed items and ledger events (loans, interest, switches, breaks, merges, splits, halts, round state, session starting points, restarts) |
 | `MarketState` | One row: is trading open |
 | `Round` | Not used yet |
 
@@ -235,6 +250,7 @@ a rendering error shows a message and a reload button.
 
 - Orders carry no request id, so a resent order is placed twice. The web app does not resend.
 - Round requests are remembered in memory only, so a request retried across a restart can act twice.
+- A restart of a session or the event does not remove posted news, rumours or dividend notices.
 - In a compressed run (`ROUND_TIME_SCALE`) the on-screen countdown is not scaled: it counts real
   seconds and jumps when the next message arrives.
 - At start only the first contact with the database is retried; if it stays unreachable the server exits.

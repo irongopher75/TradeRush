@@ -123,6 +123,11 @@ Verify: a complete mock event on the deployed instance, start to finish.
 **Status:** built on its own branch. Each student has one login and 60 are expected. Every member of a
 group trades, borrows and repays with the shared money, so nobody waits while a captain plays.
 
+## Phase 16: organizer back and restart controls
+
+**Status:** built on its own branch. The organizer can move the clock back a step (clock only), and
+restart a session or the whole event (money, shares and prices too). Use a restart once in the dry run.
+
 ## In the event proposal but in no phase yet
 
 The proposal promises these. The owner needs to place each in a phase or drop it.

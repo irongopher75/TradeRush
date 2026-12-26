@@ -92,10 +92,10 @@ export async function saveGroup({ id, type, postedAt, name, group, ledgers, payl
     FROM input`;
 }
 
-/** Every merge and split row, oldest first, ties broken by id. */
+/** Every row that changed membership (a merge, a split or a restart), oldest first, ties broken by id. */
 export async function findGroupEvents(): Promise<{ id: string; type: string; payload: unknown }[]> {
   return prisma.eventLog.findMany({
-    where: { type: { in: ["merge", "split"] } },
+    where: { type: { in: ["merge", "split", "restart"] } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     select: { id: true, type: true, payload: true },
   });

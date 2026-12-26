@@ -93,7 +93,24 @@ The console's **Round** card shows the session, the step, the time left and what
 and **Close market**. Skip step needs `SKIP` typed and Close market needs `CLOSE`; the others ask for
 a confirmation. Participants see the step and a countdown in the page header.
 
-The same controls from a terminal:
+**Going back and restarting** (console only):
+
+- **Back one step** (type `BACK`) moves the clock back one step, with its full time. No money or
+  share changes. After the closing bell it returns to the step the bell cut short, paused, with the
+  market on a break until **Resume round**.
+- **Restart session 1, 2 or 3** (type `RESTART`) puts every student's cash, loan, shares, group and
+  prices back to how they stood when that session began. Open orders are cancelled, trades made since
+  are undone, and the clock waits paused at the session's first block.
+- **Restart event** (type `RESTART`) does the same back to the market's opening and sets the clock to
+  not started. Logins stay, registration stays closed, and the bots are off until **Start round**.
+
+News, rumours and dividend notices already posted stay in the feed, although money a dividend paid in
+the undone time is taken back. Students' screens reload by themselves. Undone trades stay in the
+database but the app no longer shows them. A restart is refused while a team it would put back into a
+group is suspended. If you go back into an earlier session's trading block, the later session takes a
+new starting point when it next begins.
+
+The other controls from a terminal:
 
 ```bash
 pnpm --filter @trade-rush/server round:start

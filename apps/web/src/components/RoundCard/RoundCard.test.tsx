@@ -194,12 +194,18 @@ describe("RoundCard", () => {
     expect(send).toHaveBeenCalledWith("round:override", { feature: "rumours", on: false, word: "OVERRIDE" });
   });
 
-  it("says the market has closed once ended, and offers nothing", () => {
+  it("says the market has closed once ended, and offers only going back or restarting", () => {
     setup({ round: { ...ended, overrideAllowed: true } });
 
     expect(card()).toHaveTextContent("Ended");
     expect(card()).toHaveTextContent("The market has closed.");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button").map((control) => control.textContent)).toEqual([
+      "Back one step",
+      "Restart session 1",
+      "Restart session 2",
+      "Restart session 3",
+      "Restart event",
+    ]);
   });
 
   it("prompts for interest only when due, and only points at the panel", async () => {
@@ -315,5 +321,54 @@ describe("RoundCard", () => {
     await userEvent.click(button("Cancel"));
 
     expect(screen.getByRole("heading", { name: "Round" })).toHaveFocus();
+  });
+});
+
+describe("RoundCard going back and restarting", () => {
+  const second: RoundState = { ...running, stepIndex: 6, session: 2 };
+  const typeAndConfirm = async (label: string, word: string) => {
+    await userEvent.click(button(label));
+    await userEvent.type(screen.getByRole("textbox"), word);
+    await userEvent.click(button(label));
+  };
+
+  it("offers neither before the start, and no step back from the first step", () => {
+    const { rerender } = setup({ round: waiting });
+    for (const name of [/Restart/, "Back one step"]) absent(name);
+
+    rerender({ round: running });
+    absent("Back one step");
+    expect(button("Restart event")).toBeInTheDocument();
+  });
+
+  it("goes back only after BACK is typed", async () => {
+    const { send } = setup({ round: second });
+
+    await typeAndConfirm("Back one step", "BACK");
+
+    expect(send).toHaveBeenCalledWith("round:back", { word: "BACK" });
+  });
+
+  it("offers a restart of each session reached and of the event, saying what it undoes", async () => {
+    const { send } = setup({ round: second });
+    absent("Restart session 3");
+
+    await userEvent.click(button("Restart session 1"));
+    expect(screen.getByRole("group", { name: "Confirm restart session 1" })).toHaveTextContent("money, shares and prices back");
+    await userEvent.click(button("Cancel"));
+    await typeAndConfirm("Restart session 2", "RESTART");
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith("round:restart", { word: "RESTART", session: 2 });
+  });
+
+  it("still offers both after the bell, and holds them while offline", () => {
+    const { rerender } = setup({ round: ended });
+    expect(held(button("Back one step"))).toBe(false);
+    expect(held(button("Restart event"))).toBe(false);
+
+    rerender({ round: ended, connected: false });
+    expect(held(button("Back one step"))).toBe(true);
+    expect(button("Restart event")).toHaveAccessibleDescription(/.+/);
   });
 });

@@ -1,8 +1,10 @@
 import {
+  BACK_WORD,
   CLOSE_WORD,
   CLOSED_MESSAGE,
   END_SESSION_WORD,
   OVERRIDE_WORD,
+  RESTART_WORD,
   ROUND_EXTEND_MAX_MS,
   SKIP_WORD,
   lockedMessage,
@@ -81,6 +83,8 @@ export class RoundService {
       config: RoundConfig;
       now: () => number;
       groups: { applyBreak(on: boolean): void };
+      /** Where a restart can return to; `restore` throws FeedRejected and changes nothing. */
+      restarts: { capture(session: number): void; restore(session: number): void; forgetAfter(session: number): void };
       bank: { setMarginOn(on: boolean): void };
       bots: { setOn(on: boolean): void };
       isTradingOpen(): boolean;
@@ -149,6 +153,8 @@ export class RoundService {
       if (!this.deps.isTradingOpen()) throw new FeedRejected("Open the market before starting the round.");
       this.machine = clock.start(this.machine);
       this.syncedAt = this.deps.now();
+      // Kept from the market's opening; this is for a market opened by a server without it.
+      this.deps.restarts.capture(0);
       // Once: the organizer may switch them off by hand afterwards.
       this.deps.bots.setOn(true);
       this.enter(this.schedule[0]!);
@@ -192,6 +198,58 @@ export class RoundService {
       this.skipStep();
       this.changed();
       return { done: this.machine.phase === "ended" ? CLOSED_MESSAGE : `Skipped to ${this.schedule[this.machine.stepIndex]!.label}.` };
+    });
+  }
+
+  /** One step back. Only the clock and what follows from it move: no money or share changes. */
+  back(payload: unknown): Result {
+    return this.deps.requests.once("round:back", payload, () => {
+      this.assertWord(payload, BACK_WORD);
+      this.tick();
+      if (this.machine.phase === "waiting") throw new FeedRejected("The round has not started.");
+      const ended = this.machine.phase === "ended";
+      const target = clock.back(this.machine, this.schedule);
+      if (target === this.machine) throw new FeedRejected("This is the first step.");
+      this.machine = target;
+      this.syncedAt = this.deps.now();
+      const step = this.schedule[target.stepIndex]!;
+      if (step.kind === "block") this.deps.restarts.forgetAfter(step.session);
+      // Going back never asks for interest again, and the bell's break lasts until the organizer resumes.
+      this.interestDue = false;
+      if (!ended) this.deps.groups.applyBreak(step.kind !== "block");
+      this.deps.bank.setMarginOn(step.session === 3);
+      this.deps.announce(`The organizers moved the clock back to ${step.label}.`);
+      this.changed();
+      return { done: `Back to ${step.label}.` };
+    });
+  }
+
+  /**
+   * Returns a session, or with session 0 the whole event, to how it began: money, shares and prices
+   * too. The clock is left paused (not started, for the event) and the market on a break.
+   */
+  restart(payload: unknown): Result {
+    return this.deps.requests.once("round:restart", payload, () => {
+      this.assertWord(payload, RESTART_WORD);
+      const session = isRecord(payload) ? payload.session : undefined;
+      if (session !== 0 && session !== 1 && session !== 2 && session !== 3) {
+        throw new FeedRejected("Say which session to restart, or the whole event.");
+      }
+      this.tick();
+      if (this.machine.phase === "waiting") throw new FeedRejected("The round has not started.");
+      if (session > this.session()!) throw new FeedRejected(`Session ${session} has not started yet.`);
+      this.deps.restarts.restore(session);
+      this.stop();
+      this.machine = clock.restartAt(this.schedule, session);
+      this.overrides.clear();
+      this.interestDue = false;
+      this.deps.groups.applyBreak(true);
+      this.deps.bank.setMarginOn(session === 3);
+      if (session === 0) this.deps.bots.setOn(false);
+      const what = session === 0 ? "The event" : `Session ${session}`;
+      this.deps.announce(`${what} has been restarted. Money and shares are back to where they stood when it began.`);
+      this.changed();
+      return { done: session === 0 ? "The event is restarted. Start the round when ready." : `${what} is restarted and paused. Resume when ready.` };
     });
   }
 
@@ -243,7 +301,8 @@ export class RoundService {
     return this.deps.requests.once("round:close", payload, () => {
       this.assertWord(payload, CLOSE_WORD);
       this.activeOrRefuse();
-      this.machine = { phase: "ended", stepIndex: this.schedule.length - 1, elapsedMs: 0 };
+      // The step cut short is kept, so going back returns to it.
+      this.machine = { phase: "ended", stepIndex: this.machine.stepIndex, elapsedMs: 0 };
       this.ring();
       this.stop();
       this.changed();
@@ -316,6 +375,8 @@ export class RoundService {
   private enter(step: RoundStep): void {
     this.interestDue = interestDueAt(step);
     if (step.kind === "closing") return this.ring();
+    // Before the break lifts, so no order of the new session is part of its starting point.
+    if (step.kind === "block" && step.block === 1) this.deps.restarts.capture(step.session);
     this.deps.groups.applyBreak(step.kind !== "block");
     if (this.interestDue) this.deps.announce("Interest is due. Preview and charge it from the console.");
     if (step.kind !== "block" || step.block !== 1) return;

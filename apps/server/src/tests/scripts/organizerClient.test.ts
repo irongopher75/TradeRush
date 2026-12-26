@@ -114,6 +114,7 @@ describe("organizer command-line client", { timeout: NETWORK_TIMEOUT_MS }, () =>
     groups = groupsFor(market, feed);
     // In memory: no saved `round` row may be left behind for a server to pick up.
     round = new RoundService({
+      restarts: { capture: () => undefined, restore: () => undefined, forgetAfter: () => undefined },
       config: { sessions: 3, blocks: 3, blockMs: 18 * 60_000, breakMs: 3 * 60_000, intermissionMs: 12 * 60_000 },
       now: Date.now,
       groups: { applyBreak: () => undefined },

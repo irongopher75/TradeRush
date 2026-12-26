@@ -267,3 +267,20 @@ describe("round:state", () => {
     expect(roundStore.get()).toEqual({ ...round, unlocked: [] });
   });
 });
+
+describe("market:epoch", () => {
+  it("reloads the page only once the number of restarts changes, across reconnecting sockets", () => {
+    const reload = vi.fn();
+    vi.spyOn(window, "location", "get").mockReturnValue({ ...window.location, reload });
+    const tell = (socket: ReturnType<typeof wired>["socket"], epoch: number) =>
+      socket.listeners("market:epoch").forEach((listener) => listener(epoch));
+
+    const first = wired().socket;
+    tell(first, 0);
+    tell(first, 0);
+    expect(reload).not.toHaveBeenCalled();
+    tell(wired().socket, 1);
+    expect(reload).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+});

@@ -69,6 +69,23 @@ export function tick(m: Machine, schedule: readonly RoundStep[], deltaMs: number
   return { machine: { phase: "running", stepIndex, elapsedMs }, began };
 }
 
+/**
+ * One step back with a fresh clock, in the same phase. After the bell the round is paused: at the last
+ * step when the bell rang on time, else at the step it cut short.
+ */
+export function back(m: Machine, schedule: readonly RoundStep[]): Machine {
+  if (m.phase === "waiting") return m;
+  if (m.phase === "ended" && schedule[m.stepIndex]!.kind !== "closing") return { phase: "paused", stepIndex: m.stepIndex, elapsedMs: 0 };
+  if (m.stepIndex === 0) return m;
+  return { phase: m.phase === "ended" ? "paused" : m.phase, stepIndex: m.stepIndex - 1, elapsedMs: 0 };
+}
+
+/** Where a restart leaves the clock: the session's first step, paused; session 0 is before the start. */
+export function restartAt(schedule: readonly RoundStep[], session: number): Machine {
+  if (session === 0) return waiting();
+  return { phase: "paused", stepIndex: schedule.findIndex((step) => step.session === session), elapsedMs: 0 };
+}
+
 /** Jumps to the next step with a fresh clock; skipping the closing bell ends the round. */
 export function skip(m: Machine, schedule: readonly RoundStep[]): Machine {
   if (m.phase !== "running" && m.phase !== "paused") return m;

@@ -31,6 +31,7 @@ feature count.
 | 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
 | 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
 | 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
+| 16 | Organizer back and restart controls | On `phase-16-organizer-back-and-restart-controls`, not merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -314,3 +315,15 @@ Because the database is shared:
   tests; three runs of that file alone and two later full runs passed, so the cause is not known.
 - Not checked: a browser, or the deployed server.
 
+### Phase 16: organizer back and restart controls (not merged)
+
+- The console can move the clock back one step (no money moves), restart any session reached, or
+  restart the whole event. A restart puts money, shares, loans, groups and prices back. This is a
+  change to the earlier rule that data carries through all sessions: it still does, unless the
+  organizer restarts. Posted news stays.
+- These controls are on the console only, not the terminal.
+- Checked on a local database: 843 server tests (1 load test skipped) and 649 web tests pass, with
+  typecheck, lint and build; a real server run, including a reboot after a restart; and a screenshot
+  of the console.
+- Not checked: the deployed server, a student's screen reloading in a real browser, or a restart with
+  60 students trading. Try one in the dry run.

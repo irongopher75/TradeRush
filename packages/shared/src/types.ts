@@ -445,6 +445,20 @@ export interface RoundSkipPayload {
   word: string;
 }
 
+export interface RoundBackPayload {
+  requestId: string;
+  /** Must be BACK_WORD. */
+  word: string;
+}
+
+export interface RoundRestartPayload {
+  requestId: string;
+  /** Must be RESTART_WORD. */
+  word: string;
+  /** The session to restart; 0 is the whole event. */
+  session: number;
+}
+
 export interface RoundExtendPayload {
   requestId: string;
   minutes: number;
@@ -501,6 +515,8 @@ export interface ClientToServerEvents {
   "round:pause": (payload: RoundPausePayload, ack: AdminAck) => void;
   "round:resume": (payload: RoundResumePayload, ack: AdminAck) => void;
   "round:skip": (payload: RoundSkipPayload, ack: AdminAck) => void;
+  "round:back": (payload: RoundBackPayload, ack: AdminAck) => void;
+  "round:restart": (payload: RoundRestartPayload, ack: AdminAck) => void;
   "round:extend": (payload: RoundExtendPayload, ack: AdminAck) => void;
   "round:override": (payload: RoundOverridePayload, ack: AdminAck) => void;
   "round:close": (payload: RoundClosePayload, ack: AdminAck) => void;
@@ -513,6 +529,8 @@ export interface ClientToServerEvents {
 
 export interface ServerToClientEvents {
   "market:status": (status: { tradingOpen: boolean }) => void;
+  /** How many restarts there have been; a screen that sees it change reads everything again. */
+  "market:epoch": (epoch: number) => void;
   "portfolio:update": (portfolio: PortfolioSnapshot) => void;
   "orders:open": (orders: Order[]) => void;
   "book:update": (book: BookSnapshot) => void;
