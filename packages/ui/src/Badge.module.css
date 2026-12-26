@@ -12,7 +12,9 @@
   color: var(--text-muted);
 }
 
+/* Solid, so an alert stands out from the outlined labels without a colour of its own. */
 .warn {
   border-color: var(--warn);
-  color: var(--warn);
+  background: var(--warn);
+  color: var(--bg-raised);
 }

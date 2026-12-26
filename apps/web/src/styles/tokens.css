@@ -1,45 +1,75 @@
 /* The only file that holds raw colors and sizes. Everything else reads these. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --bg-base: #12161c;
-  --bg-raised: #1b212b;
-  --text-high: #e8ecf2;
-  --text-muted: #9aa6b8;
-  /* Primary actions, selection and focus only. */
-  --accent: #8fb4ff;
+  /* The page, and the sheet of paper that what you work on now lies on. */
+  --bg-base: #d8dcda;
+  --bg-raised: #fbfcfb;
+  --text-high: #15181a;
+  --text-muted: #454c4e;
+  /* What belongs to the person looking, and the one action they came to do. */
+  --accent: #f4c22b;
   /* Gains and losses only. */
-  --gain: #3fbf7f;
-  --loss: #f0616d;
-  /* Disconnection and alerts. */
-  --warn: #e8a93a;
+  --gain: #0b6439;
+  --loss: #ad1a2b;
+  /* Disconnection, halts and refusals: full ink, so an alert is never taken for a loss. */
+  --warn: var(--text-high);
 
   /* Derived. */
-  --accent-hover: #b4ccff;
-  --accent-active: #769ce8;
-  --surface-hover: #212936;
-  --surface-disabled: #222935;
-  /* Edges of things you can operate: at least 3:1 on both backgrounds. */
-  --border-control: #6b788e;
+  --accent-text: #15181a;
+  --accent-hover: #ffd449;
+  --accent-active: #dcaa12;
+  --surface-hover: rgb(21 24 26 / 9%);
+  --surface-disabled: rgb(21 24 26 / 9%);
+  /* Edges of things you can operate: at least 3:1 on the page and on paper. */
+  --border-control: #6d7573;
   /* Decorative separators only. */
-  --border-subtle: #2e3745;
-  /* Depth bars and loading placeholders. */
-  --surface-fill: var(--border-subtle);
+  --border-subtle: rgb(21 24 26 / 24%);
+  /* Loading placeholders and an item that has just arrived. */
+  --surface-fill: rgb(21 24 26 / 14%);
+  /* What is typed into, on any ground. */
+  --field-bg: #fbfcfb;
+  /* The ring around what the keyboard is on. */
+  --focus: var(--text-high);
   /* Dims the page behind a dialog. */
-  --backdrop: rgb(8 10 13 / 75%);
+  --backdrop: rgb(21 24 26 / 60%);
   /* The price chart's two moving averages: neutral, so gain and loss keep their one meaning. */
   --chart-average-short: var(--text-high);
   --chart-average-long: var(--text-muted);
 
-  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
-  --size-display: 32px;
+  /* The order book: a mid grey, so that black and white blocks both stand out on it. */
+  --board: #8a918e;
+  --board-buyers: #15181a;
+  --board-sellers: #fbfcfb;
+  --board-yours: #f4c22b;
+
+  /* The same roles on an ink ground, taken up by styles/ground.module.css. */
+  --ink-bg: #15181a;
+  --ink-bg-raised: #15181a;
+  --ink-text-high: #fbfcfb;
+  --ink-text-muted: #b9bfbd;
+  --ink-gain: #5fd394;
+  --ink-loss: #ff8f97;
+  --ink-border-control: #7c8481;
+  --ink-border-subtle: #3a4143;
+  --ink-surface-hover: #2a2f32;
+  --ink-surface-fill: #3a4143;
+
+  --font-sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
+  /* Headings and prices are set wider than the words around them; the order book's scale is narrower. */
+  --width-display: 110%;
+  --width-figures: 78%;
+  --size-hero: clamp(40px, 5.4vw, 80px);
+  --size-display: 36px;
   --size-heading: 20px;
   --size-body: 16px;
   --size-caption: 14px;
   --weight-regular: 400;
   --weight-strong: 600;
+  --line-flat: 1;
   --line-tight: 1.25;
   --line-body: 1.5;
+  --tracking-display: -0.03em;
 
   --space-1: 8px;
   --space-2: 16px;
@@ -50,27 +80,36 @@
   /* A single column of form fields. */
   --width-form: 400px;
   /* The widest the trading screen grows. */
-  --width-page: 1440px;
-  /* Companies and news, the selected company with your figures, and the order ticket. */
-  --columns-floor: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1.25fr);
+  --width-page: 1600px;
+  /* The chosen company with your figures, and the order ticket with the news. */
+  --columns-floor: minmax(0, 1fr) 360px;
 
   /* The company column of the tables: its name and, while saving, the badge. */
   --width-ledger-company: 32%;
 
   /* The most the news list grows before it scrolls on its own. */
   --height-feed: 400px;
-  /* The price chart's plot, and its height on a phone. */
-  --height-chart: 280px;
+  /* The price chart's plot: over the order book, beside it, and on a phone. */
+  --height-chart: 184px;
+  --height-chart-beside: 256px;
   --height-chart-narrow: 200px;
 
   /* The least height of anything tapped or typed into. */
   --size-control: 44px;
 
-  --radius-control: 4px;
-  --radius-panel: 8px;
+  /* One block of the order book, with the gap over it. */
+  --block-pitch: 16px;
+  --block-gap: 3px;
+
+  --radius-control: 3px;
+  --radius-panel: 3px;
+  --radius-block: 2px;
   --stroke: 1px;
   --stroke-strong: 2px;
+  --stroke-focus: 3px;
 
   /* How long a price stays lit after it ticks. */
   --time-flash: 800ms;
+  /* How long blocks take to arrive or leave. */
+  --time-blocks: 240ms;
 }

@@ -5,22 +5,23 @@
 }
 
 .label {
-  color: var(--text-muted);
   font-size: var(--size-caption);
+  font-weight: var(--weight-strong);
 }
 
 .input {
   composes: control from "./control.module.css";
   width: 100%;
   cursor: text;
-  --control-bg: var(--bg-base);
-  --control-bg-hover: var(--bg-base);
-  --control-bg-active: var(--bg-base);
+  --control-bg: var(--field-bg);
+  --control-bg-hover: var(--field-bg);
+  --control-bg-active: var(--field-bg);
 }
 
 .invalid {
   --control-border: var(--warn);
   --control-border-hover: var(--warn);
+  box-shadow: inset 0 0 0 var(--stroke-strong) var(--warn);
 }
 
 .hint,
@@ -35,4 +36,5 @@
 
 .error {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }

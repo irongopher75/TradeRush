@@ -1,0 +1,41 @@
+/*
+ * A region on a ground of its own. Every token keeps its role and takes the value that reads there,
+ * so what is inside needs no colours of its own.
+ */
+
+/* The header of each screen, and alerts. */
+.ink {
+  --bg-base: var(--ink-bg);
+  --bg-raised: var(--ink-bg-raised);
+  --text-high: var(--ink-text-high);
+  --text-muted: var(--ink-text-muted);
+  --gain: var(--ink-gain);
+  --loss: var(--ink-loss);
+  --warn: var(--ink-text-high);
+  --focus: var(--ink-text-high);
+  --border-control: var(--ink-border-control);
+  --border-subtle: var(--ink-border-subtle);
+  --surface-hover: var(--ink-surface-hover);
+  --surface-disabled: var(--ink-surface-hover);
+  --surface-fill: var(--ink-surface-fill);
+  background: var(--ink-bg);
+  color: var(--ink-text-high);
+}
+
+/* The same, running to both edges of the window from inside the page's column. */
+.band {
+  composes: ink;
+  box-shadow: 0 0 0 100vmax var(--ink-bg);
+  clip-path: inset(0 -100vmax);
+}
+
+/* What is about to be yours: the way in. Its main action turns to ink, to stand out on the yellow. */
+.yours {
+  --bg-base: var(--accent);
+  --bg-raised: var(--accent);
+  --border-control: var(--text-high);
+  --control-primary: var(--text-high);
+  --control-primary-hover: var(--text-muted);
+  --control-primary-text: var(--ink-text-high);
+  background: var(--accent);
+}

@@ -1,109 +1,203 @@
-.explain {
-  color: var(--text-muted);
-  font-size: var(--size-caption);
-}
-
-.ladder {
+/* A board of its own mid grey, on which black and white blocks both stand out. */
+.board {
+  --card-rule: 0;
+  --text-muted: var(--text-high);
+  --surface-fill: var(--border-subtle);
   position: relative;
+  padding: 0 var(--space-2);
+  background: var(--board);
 }
 
-/* Flex, so the badge's words sit level with the column headings. */
 .stale {
   display: flex;
   position: absolute;
-  top: 0;
-  left: var(--space-1);
+  top: var(--space-2);
+  right: var(--space-2);
 }
 
-/* Every row shares these two columns, so the figures line up down the whole ladder. */
-.row {
-  display: grid;
-  /* The wider one leaves room for the last price and its label on a phone. */
-  grid-template-columns: 3fr 2fr;
-  column-gap: var(--space-2);
-  padding: 0 var(--space-1);
-  text-align: right;
-}
-
-.columns,
-.sideTitle,
-.empty {
+.explain {
+  margin: 0 0 var(--space-1);
   font-size: var(--size-caption);
 }
 
-.columns,
-.empty {
-  color: var(--text-muted);
+/* Prices rise from left to right: buyers, the last price, sellers. Every column stands on one floor. */
+.book {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  align-items: end;
+}
+
+/* The heading of a side is laid over its top corner: the best prices, by the middle, stand under it. */
+.side {
+  display: flex;
+  position: relative;
+  /* The heading, two lines of count, eight blocks and the price: it never changes, so nothing moves. */
+  min-height: calc(
+    8 * var(--block-pitch) + 4 * var(--size-caption) * var(--line-body) + var(--space-2)
+  );
+  align-items: flex-end;
+  gap: var(--block-gap);
+}
+
+.side[data-side="buy"] {
+  justify-content: flex-end;
 }
 
 .sideTitle {
-  padding: var(--space-1) var(--space-1) 0;
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: var(--size-caption);
   font-weight: var(--weight-strong);
+}
+
+.side[data-side="sell"] .sideTitle {
+  right: 0;
+  left: auto;
+}
+
+/* One price: how many shares wait there, their blocks, and the price they stand on. */
+.level {
+  display: flex;
+  flex: 0 1 20%;
+  flex-direction: column-reverse;
+  min-width: 0;
+  font-size: var(--size-caption);
+  text-align: center;
+}
+
+.price {
+  order: -1;
+  padding-top: var(--space-1);
+  font-stretch: var(--width-figures);
+  overflow-wrap: anywhere;
+}
+
+/* The stack. Yours are drawn on top of it; where they stand in the queue is not known here. */
+.level::before {
+  --height: calc(var(--blocks, 0) * var(--block-pitch));
+  content: "";
+  height: var(--height);
+  background: linear-gradient(
+    to bottom,
+    var(--board-yours) calc(var(--yours, 0) * var(--block-pitch)),
+    var(--side) 0
+  );
+  /* Cuts the stack into blocks. */
+  mask: repeating-linear-gradient(
+    to top,
+    var(--board-buyers) 0 calc(var(--block-pitch) - var(--block-gap)),
+    transparent 0 var(--block-pitch)
+  );
+  transition: height var(--time-blocks) steps(4, end);
+}
+
+.side[data-side="buy"] {
+  --side: var(--board-buyers);
+}
+
+.side[data-side="sell"] {
+  --side: var(--board-sellers);
+}
+
+.shares {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--space-1) / 2);
+  line-height: var(--line-tight);
+  font-weight: var(--weight-strong);
+}
+
+/* A long count runs over the columns beside it rather than under them. */
+.yours {
+  position: relative;
+  align-self: center;
+  padding: 0 calc(var(--space-1) / 2);
+  border-radius: var(--radius-block);
+  background: var(--board-yours);
+  font-stretch: var(--width-figures);
+  white-space: nowrap;
 }
 
 .empty {
-  padding: 0 var(--space-1);
+  align-self: center;
+  width: 100%;
+  font-size: var(--size-caption);
 }
 
-/* The depth bar: how many shares wait at this price, against the busiest price. */
-.level {
-  position: relative;
-  isolation: isolate;
-  margin-top: var(--stroke);
+.side[data-side="sell"] .empty {
+  text-align: right;
 }
 
-/* Placed, so that the bar can share the Shares column without pushing a figure out of it. */
-.level > * {
-  grid-row: 1;
-}
-
-.level > :first-child {
-  grid-column: 1;
-}
-
-.level > :last-child {
-  grid-column: 2;
-}
-
-/* Grows from the right edge and stops at the Shares column, clear of the price. */
-.level::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  grid-column: 2 / auto;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: var(--depth);
-  background: var(--surface-fill);
+.last > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .last {
-  align-items: baseline;
-  margin-top: var(--space-1);
-  padding-top: var(--space-1);
-  padding-bottom: var(--space-1);
-  border-top: var(--stroke) solid var(--border-control);
-  border-bottom: var(--stroke) solid var(--border-control);
-}
-
-/* In the price column, under the prices it sits between. */
-.lastPrice {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  column-gap: var(--space-1);
-  font-size: var(--size-heading);
-  font-weight: var(--weight-strong);
-}
-
-.lastPrice > :last-child {
-  margin-left: auto;
+  align-self: center;
 }
 
 .lastLabel {
-  color: var(--text-muted);
   font-size: var(--size-caption);
-  font-weight: var(--weight-regular);
+}
+
+.lastPrice {
+  font-size: var(--size-display);
+  font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
+  line-height: var(--line-tight);
+  letter-spacing: var(--tracking-display);
+  white-space: nowrap;
+}
+
+/* Too narrow for the last price between the two sides: it goes over them. */
+@container card (max-width: 43.99rem) {
+  .book {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-1);
+  }
+
+  .last {
+    grid-row: 1;
+    grid-column: 1 / -1;
+    justify-self: start;
+    padding-top: var(--space-1);
+  }
+
+  .last > span {
+    align-items: flex-start;
+  }
+}
+
+/* Too narrow for five prices a side: the four best, those nearest the middle. */
+@container card (max-width: 33.99rem) {
+  .level {
+    flex-basis: 25%;
+  }
+
+  .side[data-side="buy"] .level:nth-last-child(n + 5),
+  .side[data-side="sell"] .level:nth-child(n + 6) {
+    display: none;
+  }
+}
+
+/* And then the three best. */
+@container card (max-width: 26.99rem) {
+  .level {
+    flex-basis: 33.3%;
+  }
+
+  .side[data-side="buy"] .level:nth-last-child(n + 4),
+  .side[data-side="sell"] .level:nth-child(n + 5) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level::before {
+    transition: none;
+  }
 }

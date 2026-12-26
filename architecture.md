@@ -262,11 +262,21 @@ components read the store through hooks. Components do not keep their own copy o
 price chart builds candles and moving averages in the browser from the trades already received, and
 `useMarks` works out each mark from them.
 
-Colours, spacing and type come from `styles/tokens.css`.
+Colours, spacing and type come from `styles/tokens.css`. The page is light grey. `styles/ground.module.css`
+lays a region on another ground by giving the same tokens other values: near-black for each screen's header
+and for alerts, yellow for the login form. Yellow marks what is the student's own and the one main action;
+green and red mean gains and losses only.
 
-The participant screen is three columns on a wide window (companies and news; chart and your own tables;
-order ticket and order book) and one column on a phone. A `Card` is a size container, so tables and
-panels lay out by the width they are given, not the window's.
+On a wide window the participant screen has the companies as tabs along the top. The chosen company's chart
+and order book stand under them, with the order ticket on their right; the student's tables, bank and group
+are below, and the news is under the ticket. A phone shows either the list and the student's figures, or
+the chosen company and its ticket. A `Card` is a size container, so tables and panels lay out by the width
+they are given, not the window's.
+
+The order book (`components/PriceLadder`) is a table drawn as blocks: buyers black, sellers white, the
+student's own shares yellow. `lib/blocks.ts` picks how many shares one block stands for, so that the
+largest offer is never taller than eight blocks. The login page shows the same component with made-up
+figures (`views/LoginView/exampleBook.ts`).
 
 The organizer console is loaded only when an organizer signs in. Its status and **Stop trading** sit in a bar
 that stays on screen while the page scrolls. `components/ErrorBoundary` wraps the app:

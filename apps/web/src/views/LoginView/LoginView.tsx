@@ -11,6 +11,7 @@ import {
   normalizeJoinCode,
 } from "@trade-rush/shared";
 import { Button, Card, TextField } from "@trade-rush/ui";
+import { PriceLadder } from "../../components/PriceLadder/PriceLadder";
 import { useFocusRescue } from "../../hooks/useFocusRescue";
 import { useNameStatus } from "../../hooks/useNameStatus";
 import { apiClient, type ApiError } from "../../lib/apiClient";
@@ -18,6 +19,7 @@ import { formatMoney } from "../../lib/format";
 import { useStore } from "../../store/createStore";
 import { logoutNotice, sessionStore } from "../../store/sessionStore";
 import styles from "./LoginView.module.css";
+import { EXAMPLE_BOOK, EXAMPLE_ORDERS, EXAMPLE_PRICE } from "./exampleBook";
 import { OrganizerForm } from "./OrganizerForm";
 
 const NAME_RULES = `${TEAM_NAME_MIN} to ${TEAM_NAME_MAX} characters: letters, numbers, spaces and . - _ ' &`;
@@ -141,23 +143,34 @@ export function LoginView() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.column}>
-        <div>
-          <h1>Trade Rush</h1>
-          <p className={styles.intro}>
-            {organizer
-              ? "Organizers log in with a name and passphrase."
-              : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
-          </p>
-          {/* Most teams have never traded. */}
-          {!organizer && (
-            <ul className={styles.how} aria-label="How it works">
-              <li>Prices move only when someone buys or sells.</li>
-              <li>A market order trades now. A limit order waits for your price.</li>
-              <li>Watch the news. It can change what others will pay.</li>
-            </ul>
-          )}
-        </div>
+      <div className={styles.about}>
+        <h1 className={styles.name}>Trade Rush</h1>
+        <p className={styles.headline}>Nothing moves until someone trades.</p>
+        <p className={styles.intro}>
+          {organizer
+            ? "Organizers log in with a name and passphrase."
+            : `Create a team, start with ${formatMoney(STARTING_VALUE)} in cash and shares, and trade.`}
+        </p>
+        {/* Most teams have never traded. */}
+        {!organizer && (
+          <ul className={styles.how} aria-label="How it works">
+            <li>A market order trades now. A limit order waits for your price.</li>
+            <li>Watch the news. It can change what others will pay.</li>
+          </ul>
+        )}
+        {!organizer && (
+          <div className={styles.example}>
+            <p>The order book you will trade from. These figures are an example.</p>
+            <PriceLadder
+              book={EXAMPLE_BOOK}
+              ownOrders={EXAMPLE_ORDERS}
+              lastPrice={EXAMPLE_PRICE}
+              live
+            />
+          </div>
+        )}
+      </div>
+      <div className={styles.entry}>
         <Card>
           {organizer ? (
             <OrganizerForm
@@ -256,7 +269,7 @@ export function LoginView() {
               </form>
               <Button
                 ref={organizerEntry}
-                className={styles.entry}
+                className={styles.organizer}
                 variant="secondary"
                 type="button"
                 onClick={() => setOrganizer(true)}

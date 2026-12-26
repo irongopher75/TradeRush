@@ -52,6 +52,18 @@ async function fillNewTeam(name = "Bulls", pin = "123456", again = pin) {
 }
 
 describe("LoginView", () => {
+  it("shows a newcomer how the order book reads, and says that its figures are an example", async () => {
+    render(<LoginView />);
+
+    expect(screen.getByText(/These figures are an example\./)).toBeInTheDocument();
+    const book = screen.getByRole("region", { name: "Order book" });
+    expect(book).toHaveTextContent("Yellow is yours.");
+    expect(book).toHaveTextContent("2 yours");
+
+    await press("Organizer login");
+    expect(screen.queryByRole("region", { name: "Order book" })).not.toBeInTheDocument();
+  });
+
   it("opens on an empty form that says what happens and what a name may hold", () => {
     render(<LoginView />);
 

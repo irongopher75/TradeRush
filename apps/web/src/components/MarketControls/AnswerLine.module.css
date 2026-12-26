@@ -8,6 +8,7 @@
 /* A refusal or an unknown outcome: the warning colour, never the loss red. */
 .answer:is([data-tone="refused"], [data-tone="lost"]) {
   color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 .answer strong {

@@ -76,6 +76,9 @@ export function PriceChart({ company, headingRef, trades, live, halt }: PriceCha
             </>
           )}
         </p>
+        <p className={styles.about}>
+          {company.sector}, {company.risk} risk. {company.profile}
+        </p>
         <Button
           type="button"
           variant="secondary"
@@ -85,9 +88,6 @@ export function PriceChart({ company, headingRef, trades, live, halt }: PriceCha
           Averages and volume
         </Button>
       </div>
-      <p className={styles.about}>
-        {company.sector}, {company.risk} risk. {company.profile}
-      </p>
       {indicators && (
         <ul className={styles.key} aria-label="Key">
           <Average period={SHORT_PERIOD} have={candles.length} line={styles.short!} />

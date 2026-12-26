@@ -9,7 +9,7 @@
   display: flex;
   position: absolute;
   top: var(--space-2);
-  right: var(--space-2);
+  right: 0;
   gap: var(--space-1);
 }
 
@@ -20,6 +20,7 @@
 /* One control to a row, ruled off like the ledger's rows. */
 .row {
   display: grid;
+  align-content: start;
   padding: var(--space-2) 0 var(--space-1);
   gap: var(--space-1);
   border-top: var(--stroke) solid var(--border-subtle);
@@ -60,6 +61,7 @@
 .body[data-live="false"] .head :is(span, strong) {
   color: var(--text-muted);
   border-color: var(--border-subtle);
+  background: none;
 }
 
 .halts {

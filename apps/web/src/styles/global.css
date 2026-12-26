@@ -30,6 +30,8 @@
 
 body {
   margin: 0;
+  /* A band of ink runs to the edges of the window; it must not widen the page. */
+  overflow-x: clip;
   background: var(--bg-base);
   color: var(--text-high);
   font-family: var(--font-sans);
@@ -62,6 +64,7 @@ h3 {
 
 h1 {
   font-size: var(--size-display);
+  font-stretch: var(--width-display);
 }
 
 h2 {

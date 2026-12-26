@@ -71,5 +71,6 @@
 
 .error {
   color: var(--warn);
+  font-weight: var(--weight-strong);
   font-size: var(--size-caption);
 }

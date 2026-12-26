@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import type { BookSnapshot, PriceLevel } from "@trade-rush/shared";
+import type { BookSnapshot, Order, PriceLevel } from "@trade-rush/shared";
 import { PriceLadder } from "./PriceLadder";
 
 const level = (price: number, quantity = 10): PriceLevel => ({ price, quantity });
@@ -11,11 +11,23 @@ const book = (asks: PriceLevel[], bids: PriceLevel[], stockId = "nexo"): BookSna
   bids,
 });
 const side = (name: "Sell offers" | "Buy offers") => screen.getByRole("rowgroup", { name });
-/** The offer rows of one side, top to bottom, without its heading row. */
+/** The offer rows of one side, lowest price first, without its heading row. */
 const offers = (name: "Sell offers" | "Buy offers") =>
   within(side(name)).queryAllByRole("row").slice(1);
 const prices = (name: "Sell offers" | "Buy offers") =>
   offers(name).map((row) => within(row).getAllByRole("cell")[0]!.textContent);
+/** How many blocks the first level of a side is drawn with. */
+const blocks = (name: "Sell offers" | "Buy offers") =>
+  offers(name)[0]!.style.getPropertyValue("--blocks");
+const order = (side: Order["side"], price: number, quantity: number, stockId = "nexo") =>
+  ({
+    id: `${side}-${price}-${quantity}-${stockId}`,
+    stockId,
+    side,
+    price,
+    quantity: quantity + 1,
+    filledQuantity: 1,
+  }) as Order;
 
 describe("PriceLadder", () => {
   it("puts the best offer of each side nearest the last price", () => {
@@ -27,14 +39,15 @@ describe("PriceLadder", () => {
       />,
     );
 
-    expect(prices("Sell offers")).toEqual(["₹110.00", "₹100.00"]);
-    expect(prices("Buy offers")).toEqual(["₹90.00", "₹80.00"]);
-    expect(container.textContent).toMatch(/₹100\.00.*Last price.*₹95\.00.*Buy offers.*₹90\.00/);
+    // Prices rise from left to right: buyers, the last price, sellers.
+    expect(prices("Buy offers")).toEqual(["₹80.00", "₹90.00"]);
+    expect(prices("Sell offers")).toEqual(["₹100.00", "₹110.00"]);
+    expect(container.textContent).toMatch(/₹90\.00.*Last price.*₹95\.00.*Sell offers.*₹100\.00/);
     expect(screen.getByRole("columnheader", { name: "Price" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Shares" })).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Sell offers are prices people will sell at. Buy offers are prices people will pay.",
+        /Black blocks are people waiting to buy, white blocks are people waiting to sell\./,
       ),
     ).toBeInTheDocument();
   });
@@ -45,14 +58,44 @@ describe("PriceLadder", () => {
     expect(screen.getByRole("region", { name: "Order book" })).toBeInTheDocument();
   });
 
-  it("sizes each depth bar against the largest level of either side", () => {
-    render(<PriceLadder book={book([level(100, 25)], [level(90, 1000)])} lastPrice={95} live />);
-    const depth = (name: "Sell offers" | "Buy offers") =>
-      offers(name)[0]!.style.getPropertyValue("--depth");
+  it("stacks a block for each share while they fit, and says so", () => {
+    render(<PriceLadder book={book([level(100, 3)], [level(90, 8)])} lastPrice={95} live />);
 
-    expect(depth("Buy offers")).toBe("100%");
-    expect(depth("Sell offers")).toBe("2.5%");
+    expect(blocks("Buy offers")).toBe("8");
+    expect(blocks("Sell offers")).toBe("3");
+    expect(screen.getByText(/One block is 1 share\./)).toBeInTheDocument();
+  });
+
+  it("lets a block stand for more shares when a queue is long, on one scale for both sides", () => {
+    render(<PriceLadder book={book([level(100, 25)], [level(90, 1000)])} lastPrice={95} live />);
+
+    // 1,000 shares in at most 8 blocks: 200 each. Part of a block is still drawn.
+    expect(blocks("Buy offers")).toBe("5");
+    expect(blocks("Sell offers")).toBe("1");
+    expect(screen.getByText(/One block is 200 shares\./)).toBeInTheDocument();
     expect(offers("Buy offers")[0]).toHaveTextContent("1,000");
+  });
+
+  it("marks the shares that are yours at a price, in blocks and in words", () => {
+    render(
+      <PriceLadder
+        book={book([level(100, 6)], [level(90, 8), level(89, 4)])}
+        ownOrders={[
+          order("buy", 90, 2),
+          order("buy", 90, 1),
+          order("sell", 90, 5),
+          order("buy", 90, 4, "crst"),
+        ]}
+        lastPrice={95}
+        live
+      />,
+    );
+    const [low, best] = offers("Buy offers");
+
+    expect(best!.style.getPropertyValue("--yours")).toBe("3");
+    expect(best).toHaveTextContent("3 yours");
+    expect(low).not.toHaveTextContent("yours");
+    expect(offers("Sell offers")[0]).not.toHaveTextContent("yours");
   });
 
   it("keeps the five best levels of a side", () => {
@@ -61,10 +104,11 @@ describe("PriceLadder", () => {
     render(<PriceLadder book={book(asks, bids)} lastPrice={100} live />);
 
     expect(prices("Sell offers")).toHaveLength(5);
-    expect(prices("Sell offers")[0]).toBe("₹105.00");
-    expect(prices("Sell offers")[4]).toBe("₹101.00");
+    expect(prices("Sell offers")[0]).toBe("₹101.00");
+    expect(prices("Sell offers")[4]).toBe("₹105.00");
     expect(prices("Buy offers")).toHaveLength(5);
-    expect(prices("Buy offers")[4]).toBe("₹95.00");
+    expect(prices("Buy offers")[0]).toBe("₹95.00");
+    expect(prices("Buy offers")[4]).toBe("₹99.00");
   });
 
   it("says which sides have no offers", () => {

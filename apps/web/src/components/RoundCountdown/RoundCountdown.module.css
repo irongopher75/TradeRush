@@ -22,5 +22,6 @@
 
 .time {
   font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
   line-height: var(--line-tight);
 }

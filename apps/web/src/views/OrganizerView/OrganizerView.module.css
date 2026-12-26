@@ -2,14 +2,16 @@
   composes: page from "../../styles/page.module.css";
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-3);
   max-width: var(--width-page);
   margin: 0 auto;
+  padding: 0 var(--space-3) var(--space-3);
 }
 
-/* Its words are inset like those of the zones below. */
+/* The header and the bar are one band of ink; the bar stays when the rest scrolls away. */
 .top {
-  padding: 0 var(--space-2);
+  composes: band from "../../styles/ground.module.css";
+  padding: var(--space-2) 0 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -30,8 +32,9 @@
   font-size: var(--size-caption);
 }
 
-/* The market at a glance and the stop, held at the top of the screen and ruled off from what passes under it. */
+/* The market at a glance and the stop, held at the top of the screen. */
 .bar {
+  composes: band from "../../styles/ground.module.css";
   position: sticky;
   z-index: 1;
   top: 0;
@@ -40,9 +43,9 @@
   align-items: center;
   gap: 0 var(--space-2);
   min-height: calc(var(--size-control) + 2 * var(--space-1));
-  padding: var(--space-1) var(--space-2);
-  border-bottom: var(--stroke) solid var(--border-subtle);
-  background: var(--bg-base);
+  /* Up against the header, over the page's gap. */
+  margin-top: calc(-1 * var(--space-3));
+  padding: var(--space-1) 0;
 }
 
 /* Anything reached with the keyboard comes to rest below the bar, not under it. */
@@ -50,11 +53,16 @@
   scroll-margin-top: calc(2 * var(--size-control));
 }
 
-/* The warning colour, never the loss red. */
+/* The one solid thing in the band, so it is found at once. */
 .stop {
+  --control-bg: var(--text-high);
+  --control-bg-hover: var(--text-muted);
+  --control-bg-active: var(--text-muted);
+  --control-border: var(--text-high);
+  --control-border-hover: var(--text-muted);
+  --control-text: var(--bg-base);
   margin-left: auto;
-  border-color: var(--warn);
-  color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 /* Room for its badges, so nothing moves when one shows. */
@@ -62,7 +70,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-1) var(--space-2);
   min-height: calc(var(--size-body) * var(--line-body) + 2 * var(--stroke));
   margin: 0;
   font-weight: var(--weight-strong);
@@ -75,7 +83,7 @@
 /* A grid of one, so each card fills its zone and the two on top end level. */
 .zone {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 
 .controls {
@@ -86,7 +94,7 @@
 
 .interest:focus-visible {
   border-radius: var(--radius-panel);
-  outline: var(--stroke-strong) solid var(--accent);
+  outline: var(--stroke-focus) solid var(--focus);
   outline-offset: var(--stroke-strong);
 }
 
@@ -98,15 +106,14 @@
 
 /* Held at the foot of the screen, as on the participant screen, so it is seen anywhere. */
 .banner {
+  composes: ink from "../../styles/ground.module.css";
   position: sticky;
   z-index: 1;
   bottom: var(--space-2);
   margin: 0;
   padding: var(--space-1) var(--space-2);
-  border: var(--stroke) solid var(--warn);
   border-radius: var(--radius-control);
-  background: var(--bg-raised);
-  color: var(--warn);
+  font-weight: var(--weight-strong);
 }
 
 @media (min-width: 900px) {
@@ -114,6 +121,7 @@
   .controls {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--space-4);
   }
 }
 

@@ -1,6 +1,6 @@
 # Trade Rush: project status
 
-Written for anyone joining the project; last updated 25 December 2026. What comes next is in
+Written for anyone joining the project; last updated 26 December 2026. What comes next is in
 [DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md).
 
 ## What this is
@@ -33,6 +33,7 @@ feature count.
 | 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
 | 16 | Organizer back and restart controls | On `phase-16-organizer-back-and-restart-controls`, not merged |
 | 17 | Fair market and safe stop | On `phase-17-fair-market-and-safe-stop`, not audited or merged. **Adds a database migration** |
+| 18 | New visual theme | On `phase-18-new-visual-theme`, not audited or merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -349,3 +350,20 @@ urgent points; `CHANGELOG.md` lists them and `README.md` has the new rules.
   screens were looked at in a browser at laptop and phone widths.
 - Not checked: the deployed server, a hall of 60 real browsers, or how the averages feel in a real game.
   Try them in the dry run, with a few people told to cheat.
+
+### Phase 18: new visual theme (not audited, not merged)
+
+The owner chose to replace the dark look in the whole app, taking a separate page design as inspiration.
+The look only: no rule, message or server code changed.
+
+- Light grey page, near-black header, yellow for what is the student's own and for the main action. Green
+  and red still mean gains and losses only. Alerts are solid near-black. The font is Archivo.
+- The order book is drawn as blocks: black for buyers, white for sellers, yellow for your own shares.
+- Companies are tabs along the top. On a laptop of 1366 by 768 the chart, the order book and the order
+  ticket are on screen together.
+- The login page opens with an example order book, marked as an example.
+- Checked: 700 web tests, typecheck, lint and build. Every screen was looked at in one desktop browser
+  against a local server, at widths from 360 to 1920, with halts, a break, a stop, a margin call, a group,
+  the final standings and a lost connection. The contrast of text and control edges was calculated.
+- Not checked: a real phone, a projector or a dim hall, a screen reader, or any other browser. The person
+  who built the screens also checked them, so the audit is their first independent look.

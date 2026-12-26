@@ -1,18 +1,40 @@
+/* What the game is, then the way in on yellow. */
 .page {
-  composes: page from "../../styles/page.module.css";
-}
-
-/* What the game is, then the form. */
-.column {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  min-height: 100vh;
+}
+
+.about,
+.entry {
+  padding: var(--space-3) var(--space-2);
+}
+
+.entry {
+  composes: yours from "../../styles/ground.module.css";
+  --card-rule: 0;
+}
+
+.entry > * {
   max-width: var(--width-form);
-  margin: 0 auto;
+}
+
+.name {
+  margin: 0 0 var(--space-3);
+  font-size: var(--size-heading);
+}
+
+.headline {
+  font-size: var(--size-hero);
+  font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
+  line-height: var(--line-flat);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
 }
 
 .intro {
-  color: var(--text-muted);
+  max-width: 60ch;
 }
 
 .how {
@@ -21,17 +43,11 @@
   margin: 0;
   padding-left: var(--space-2);
   color: var(--text-muted);
-  font-size: var(--size-caption);
 }
 
-/* Side by side where there is room, so the screen is not half empty. */
-@media (min-width: 900px) {
-  .column {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-5);
-    max-width: calc(2 * var(--width-form) + var(--space-5));
-    align-items: start;
-  }
+/* A phone goes straight to the form. */
+.example {
+  display: none;
 }
 
 .form {
@@ -44,9 +60,34 @@
   margin: 0;
   color: var(--warn);
   font-size: var(--size-caption);
+  font-weight: var(--weight-strong);
 }
 
 /* The way in for the few: its own width, so it does not rival the team's button. */
-.entry {
+.organizer {
   margin-top: var(--space-3);
+}
+
+/* Side by side, the yellow running to three edges of the window. */
+@media (min-width: 900px) {
+  .page {
+    grid-template-columns: minmax(0, 1fr) minmax(var(--width-form), 34%);
+  }
+
+  .about,
+  .entry {
+    padding: var(--space-4) var(--space-5);
+  }
+
+  .example {
+    display: block;
+    max-width: 800px;
+    margin-top: var(--space-4);
+  }
+
+  .example > p {
+    margin-bottom: var(--space-1);
+    color: var(--text-muted);
+    font-size: var(--size-caption);
+  }
 }
