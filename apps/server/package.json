@@ -17,7 +17,6 @@
     "db:seed": "tsx src/scripts/seed.ts",
     "team:reset-pin": "tsx src/scripts/resetPin.ts",
     "organizer:create": "tsx src/scripts/organizerCreate.ts",
-    "join:codes": "tsx src/scripts/joinCodes.ts",
     "news:post": "tsx src/scripts/newsPost.ts",
     "rumour:post": "tsx src/scripts/rumourPost.ts",
     "dividend:pay": "tsx src/scripts/dividendPay.ts",

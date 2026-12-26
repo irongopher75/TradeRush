@@ -109,8 +109,7 @@ standings. Going back or restarting drops the copy. The browser turns it into a 
 
 | Service | Job |
 | --- | --- |
-| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration needs an unused join code, checked before the slow hash and claimed in the same transaction as the new login. It is also refused while the organizer has paused it |
-| `joinCodes` | Makes the single-use join codes for the `join:codes` command and counts them |
+| `authService` | Registration, login, organizer login. PINs hashed with scrypt, tokens last 12 hours. Registration is refused, before the slow hash, once the market is open or while the organizer has paused it |
 | `registrationService` | The organizer's pause on registration (`admin:registration`), kept in memory, saved as a `registration_switch` event-log row, restored at boot; refused once the market is open |
 | `marketService` | Whether trading is open; opening it once, from the console or the terminal |
 | `orderService` | Books, matching, settlement, recent trades (300 per company) |
@@ -181,7 +180,7 @@ taken until the organizer resumes it. In Session 3 the restart switches margin t
 
 | Route | Purpose |
 | --- | --- |
-| `POST /api/auth/register` | New team, with an unused join code (only before the market opens) |
+| `POST /api/auth/register` | New team, from a name and a PIN (only before the market opens) |
 | `POST /api/auth/login`, `/organizer` | Token |
 | `GET /api/auth/name-status` | Whether a team name is taken |
 | `GET /api/companies` | The companies (needs a token) |
@@ -241,7 +240,6 @@ Prisma schema in `apps/server/prisma/schema.prisma`.
 | Table | Holds |
 | --- | --- |
 | `User` | Login: team code, PIN hash, role |
-| `JoinCode` | One row per printed code, and the login that used it |
 | `Entity` | A ledger: cash and debt (a team, a group or a bot) |
 | `Position` | Shares held per ledger and company; negative when short |
 | `Stock` | The six companies and opening prices |
@@ -290,6 +288,7 @@ a rendering error shows a message and a reload button.
 
 ## Known limits
 
+- One person can register any number of teams: a name and a PIN are all it takes.
 - Orders carry no request id, so a resent order is placed twice. The web app does not resend.
 - Round requests are remembered in memory only, so a request retried across a restart can act twice.
 - A restart of a session or the event does not remove posted news, rumours or dividend notices.

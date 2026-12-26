@@ -21,10 +21,6 @@ export interface AuthRequest {
   pin: string;
 }
 
-export interface RegisterRequest extends AuthRequest {
-  joinCode: string;
-}
-
 export interface Session {
   token: string;
   teamName: string;

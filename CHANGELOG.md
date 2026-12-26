@@ -204,14 +204,12 @@ A review that attacked a real server found ways to win without trading well. Eig
   wider one. The smallest loan is ₹100.
 - **Stop trading.** One press in a bar that stays on screen stops the clock and all orders, and it
   outlasts a restart. It replaces Hard stop and Pause round. Resuming asks for a confirmation.
-- **Join codes.** A new login needs a printed code that works once (`join:codes`).
+- **Join codes.** A new login needs a printed code that works once. Removed again in phase 19.
 - **Average price for wealth and risk.** Net value, margin calls, short limits and group shares use an
   average weighted by shares, so one small trade cannot move them. The ticker still shows the last trade.
 - **Standings.** A member of a group is ranked by its own share, not the whole group's value, and the
   student's header shows that share too. Equal values share a rank. The closing bell saves the final
   standings once, and the console offers them as a CSV file.
-
-A database migration adds one table, `JoinCode`.
 
 ## Phase 18 — New visual theme
 
@@ -229,3 +227,10 @@ your own and for the main action. Green and red still mean gains and losses only
 
 No rule changed and no database migration is needed. The list of companies moved from the server to
 `packages/shared`, because the front page shows it too.
+
+## Phase 19 — Open registration
+
+A team name and a PIN are enough to register again. The join codes of phase 17 are gone, with their command
+and their table, which never reached the shared database. Nothing stops one person from registering several
+teams, so check the teams table before opening the market and suspend any that are not real. A registration
+sent after closing is still refused before the slow PIN hash.

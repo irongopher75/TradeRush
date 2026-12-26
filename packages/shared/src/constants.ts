@@ -98,11 +98,6 @@ export const ROUND_BREAK_MS = 3 * 60_000;
 export const ROUND_INTERMISSION_MS = 12 * 60_000;
 /** The most a step can be lengthened by extending, in total. */
 export const ROUND_EXTEND_MAX_MS = 15 * 60_000;
-/** Printed on each attendee's card; one code registers one team. */
-export const JOIN_CODE_LENGTH = 8;
-export const JOIN_CODE_REFUSED = "This join code is not valid or has already been used. Check your card, or ask an organizer.";
-/** A code as it is stored, however its reader typed it. */
-export const normalizeJoinCode = (typed: string): string => typed.replace(/[\s-]/g, "").toUpperCase();
 export const REGISTRATION_PAUSED_MESSAGE = "Registration is paused. Ask an organizer.";
 export const ROUND_WAITING_MESSAGE = "Trading opens when the round starts.";
 export const PAUSED_MESSAGE = "Trading is paused by the organizers.";

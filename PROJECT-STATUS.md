@@ -30,10 +30,11 @@ feature count.
 | 10 | Hardening and launch | Code merged to `main` on 2026-12-18 (audit pass). The dry run, restore test and Render checks are still open (see "Phase 10" below) |
 | 13 | Write batching and security hardening | Audit passed, merged on 2026-12-25 (not yet deployed or migrated) |
 | 14 | Quality audit and optimisation | Merged. See [QUALITY-AUDIT.md](QUALITY-AUDIT.md) |
-| 15 | Shared trading in groups, sized for 60 logins | On `phase-15-shared-trading-in-groups`, not merged |
-| 16 | Organizer back and restart controls | On `phase-16-organizer-back-and-restart-controls`, not merged |
-| 17 | Fair market and safe stop | On `phase-17-fair-market-and-safe-stop`, not audited or merged. **Adds a database migration** |
-| 18 | New visual theme | On `phase-18-new-visual-theme`, not audited or merged |
+| 15 | Shared trading in groups, sized for 60 logins | Merged |
+| 16 | Organizer back and restart controls | Merged |
+| 17 | Fair market and safe stop | Merged. Its join codes were removed in phase 19 |
+| 18 | New visual theme | Merged |
+| 19 | Open registration: no join codes | On `phase-19-open-registration`, not audited or merged |
 
 The first Phase 6 audit found three display faults (an empty margin-call message, profit shown on a
 short sale, and a negative "Shares free"). All three are fixed and the second audit passed.
@@ -295,6 +296,8 @@ Because the database is shared:
 
 ## Known gaps
 
+- **To settle before the event:** one person can register any number of teams (see phase 19). Until then the
+  organizer compares the teams table with the people in the room and suspends extra teams.
 - A server whose database stays unreachable for about 30 seconds at start exits with an error; Render then restarts it. Only the first contact is retried.
 - Dividend receipts ("You received ₹…") are not shown again after a page reload.
 - A bot announcement lost in a crash is not posted again.
@@ -310,7 +313,7 @@ Because the database is shared:
 - Speed has not been measured with the server near the database.
 - The server tests can hit dropped database connections when run with many workers at once; with 1 to 4 workers they pass.
 
-### Phase 15: shared trading in groups, sized for 60 logins (not merged)
+### Phase 15: shared trading in groups, sized for 60 logins
 
 - Each student has one login; 60 are expected. Every member of a group trades, cancels, borrows and
   repays; the captain alone invites, accepts and splits.
@@ -319,7 +322,7 @@ Because the database is shared:
   tests; three runs of that file alone and two later full runs passed, so the cause is not known.
 - Not checked: a browser, or the deployed server.
 
-### Phase 16: organizer back and restart controls (not merged)
+### Phase 16: organizer back and restart controls
 
 - The console can move the clock back one step (no money moves), restart any session reached, or
   restart the whole event. A restart puts money, shares, loans, groups and prices back. This is a
@@ -332,26 +335,23 @@ Because the database is shared:
 - Not checked: the deployed server, a student's screen reloading in a real browser, or a restart with
   60 students trading. Try one in the dry run.
 
-### Phase 17: fair market and safe stop (not audited, not merged)
+### Phase 17: fair market and safe stop
 
 A review of the whole app, attacking a real server on a throwaway database, found that two students
 could set everyone's wealth with one share, that merging put weak teams first, that one person could
 hold any number of accounts, and that a stop was lost on a restart. This phase fixes the eight most
 urgent points; `CHANGELOG.md` lists them and `README.md` has the new rules.
 
-- **Before this version is deployed:** apply the migration with `db:deploy` (one new table, `JoinCode`),
-  then make the join codes with `join:codes`. Without codes nobody can register. The migration has only
-  been applied to a throwaway local database.
 - **Rules assumed, for the owner to confirm:** students are ranked by their share of a group's value,
-  with groups listed for a separate prize; one join code per person; a price band of 10%; a stop also
-  stops trading; a suspended team stays in the ranking, marked.
+  with groups listed for a separate prize; a price band of 10%; a stop also stops trading; a suspended
+  team stays in the ranking, marked.
 - Checked on a local database: 895 server tests (1 load test skipped) and 686 web tests pass, with
   typecheck, lint and build. The attacks were run again on a real local server and all failed. The new
   screens were looked at in a browser at laptop and phone widths.
 - Not checked: the deployed server, a hall of 60 real browsers, or how the averages feel in a real game.
   Try them in the dry run, with a few people told to cheat.
 
-### Phase 18: new visual theme (not audited, not merged)
+### Phase 18: new visual theme
 
 The owner chose to replace the dark look in the whole app, and then to match a separate page design. That
 design covers the front page only; the other screens take its colours, type and blocks. No rule or message
@@ -363,7 +363,7 @@ changed. On the server only the place of the company list did (now `packages/sha
 - Companies are tabs along the top. On a laptop of 1366 by 768 the chart, the order book and the order
   ticket are on screen together.
 - The front page follows the design section by section. Where the design's text did not match the real rules
-  the text was changed: the join code, every member of a group trading, cash repaid first in a margin call,
+  the text was changed: every member of a group trading, cash repaid first in a margin call,
   the 10% price limit, and net value at the average price. It also has the way in for existing teams and
   organizers, which the design left out. `/#register` opens the page on the form.
 - The front page says that students may trade with their own script. The manual for it is not written yet
@@ -378,3 +378,16 @@ changed. On the server only the place of the company list did (now `packages/sha
   lost connection. The contrast of text and control edges was calculated.
 - Not checked: a real phone, a projector or a dim hall, a screen reader, or any other browser. The person
   who built the screens also checked them, so the audit is their first independent look.
+
+### Phase 19: open registration (not audited, not merged)
+
+The owner dropped the join codes of phase 17. A team name and a PIN register a team, as before.
+
+- The `JoinCode` table, its migration and the `join:codes` command are removed. By the record in this file
+  the migration was only ever applied to throwaway local databases, so there is nothing to undo.
+- **Open issue, which the owner will come back to:** one person can register any number of teams, each with
+  its own ₹1,00,000, and nothing in the code notices (20 were accepted in under a second on a local server). The organizer can pause registration, compare the teams table
+  with the people in the room before opening the market, and suspend a team.
+- Checked on a fresh local database: 878 server tests (1 load test skipped) and 743 web tests pass, with
+  typecheck, lint and build. A team was registered, logged out and logged in through the page.
+- Not checked: the deployed server.

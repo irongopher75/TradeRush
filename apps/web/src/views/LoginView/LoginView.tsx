@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  JOIN_CODE_LENGTH,
-  JOIN_CODE_REFUSED,
   NAME_TAKEN,
   PIN_LENGTH,
   REGISTRATION_PAUSED_MESSAGE,
   TEAM_NAME_MAX,
   TEAM_NAME_MIN,
-  normalizeJoinCode,
 } from "@trade-rush/shared";
 import { Button, TextField } from "@trade-rush/ui";
 import { BorrowingGuide } from "../../components/BorrowingGuide/BorrowingGuide";
@@ -31,7 +28,6 @@ interface Errors {
   name?: string;
   pin?: string;
   pinAgain?: string;
-  joinCode?: string;
   form?: string;
 }
 
@@ -42,7 +38,6 @@ export function LoginView() {
   const [name, setName] = useState("");
   const [pin, setPin] = useState("");
   const [pinAgain, setPinAgain] = useState("");
-  const [joinCode, setJoinCode] = useState("");
   const [errors, setErrors] = useState<Errors>({});
   const [sending, setSending] = useState(false);
   const [organizer, setOrganizer] = useState(false);
@@ -55,17 +50,8 @@ export function LoginView() {
   const entry = useRef<HTMLElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const pinField = useRef<HTMLInputElement>(null);
-  const joinCodeField = useRef<HTMLInputElement | null>(null);
   // Each can leave the form while it holds the focus.
   const pinAgainRef = useFocusRescue(() => pinField.current);
-  const rescueJoinCode = useFocusRescue(() => pinField.current);
-  const joinCodeRef = useCallback(
-    (element: HTMLInputElement | null) => {
-      joinCodeField.current = element;
-      rescueJoinCode(element);
-    },
-    [rescueJoinCode],
-  );
   const retryRef = useFocusRescue(() => nameField.current);
 
   // The form is at the end of a long page: a link to it, and why a session ended, open on it.
@@ -114,30 +100,18 @@ export function LoginView() {
       pin: pin.length < PIN_LENGTH ? `Enter ${PIN_LENGTH} digits.` : undefined,
     };
     if (!taken && !found.pin && pin !== pinAgain) found.pinAgain = "The PINs do not match.";
-    const code = normalizeJoinCode(joinCode);
-    if (!taken && code.length !== JOIN_CODE_LENGTH) {
-      found.joinCode = `Enter the ${JOIN_CODE_LENGTH} letters and numbers on your card.`;
-    }
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
 
     setSending(true);
     try {
-      const session = await (taken
-        ? apiClient.login({ teamName, pin })
-        : apiClient.register({ teamName, pin, joinCode: code }));
+      const session = await (taken ? apiClient.login : apiClient.register)({ teamName, pin });
       sessionStore.set(() => session);
     } catch (error) {
       const { status, message } = error as ApiError;
       setSending(false);
       if (!taken) {
         if (status === 409) lookup.markTaken();
-        if (message === JOIN_CODE_REFUSED) {
-          // An unanswered first try may be what used the code: then the name is found taken.
-          if (unsureName === teamName) lookup.recheck();
-          joinCodeField.current?.focus();
-          return setErrors({ joinCode: message });
-        }
         if (status === 403) {
           lookup.recheck();
           // The button is about to be shut, which would drop the focus it holds.
@@ -188,7 +162,7 @@ export function LoginView() {
             <p className={styles.lead}>
               {organizer
                 ? "Organizers log in with a name and passphrase."
-                : `Pick a name and a ${PIN_LENGTH}-digit PIN, and enter the join code from your card. Registration closes when the market opens. If you already have a team, its name and PIN log you in.`}
+                : `Pick a name and a ${PIN_LENGTH}-digit PIN. Registration closes when the market opens. If you already have a team, its name and PIN log you in.`}
             </p>
             {organizer ? (
               <OrganizerForm
@@ -248,22 +222,6 @@ export function LoginView() {
                       maxLength={PIN_LENGTH}
                       readOnly={sending}
                       autoComplete="new-password"
-                    />
-                  )}
-                  {!taken && (
-                    <TextField
-                      ref={joinCodeRef}
-                      label="Join code"
-                      value={joinCode}
-                      onChange={(event) => edit(setJoinCode)(event.target.value)}
-                      hint="From the card you were given. It works once."
-                      error={errors.joinCode}
-                      // Room for the dash and a stray space.
-                      maxLength={JOIN_CODE_LENGTH + 4}
-                      readOnly={sending}
-                      autoCapitalize="characters"
-                      autoComplete="off"
-                      spellCheck={false}
                     />
                   )}
                   {notice && (

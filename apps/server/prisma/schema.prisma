@@ -54,15 +54,6 @@ model User {
   entityId  String?  @unique
   entity    Entity?  @relation(fields: [entityId], references: [id])
   createdAt DateTime @default(now())
-  joinCode  JoinCode?
-}
-
-/// One printed code per attendee; it registers one team. Deleting that team frees the code.
-model JoinCode {
-  code      String   @id
-  userId    String?  @unique
-  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  createdAt DateTime @default(now())
 }
 
 model Entity {
