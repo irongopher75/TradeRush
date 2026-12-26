@@ -1,0 +1,56 @@
+/* What the sections of the front page share. Each runs to both edges of the window. */
+
+.section {
+  /* A link to a section stops with its heading in view, whatever is above it. */
+  padding: var(--space-section)
+    max(var(--space-gutter), (100% - var(--width-front)) / 2 + var(--space-gutter));
+}
+
+/* A heading on the left, one short paragraph on the right. */
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  margin-bottom: clamp(40px, 5vw, 72px);
+}
+
+.intro > h2 {
+  flex: 0 1 var(--width-heading);
+}
+
+.intro > p {
+  flex: 0 1 var(--width-aside);
+  min-width: 0;
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--size-section);
+  font-weight: var(--weight-strong);
+  font-stretch: var(--width-display);
+  line-height: var(--line-flat);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+
+.lead {
+  margin: 0;
+  font-size: var(--size-lead);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+/* A row of blocks, each standing for the same amount. */
+.strip {
+  display: flex;
+  height: var(--height-strip);
+  gap: var(--block-gap);
+}
+
+.strip > * {
+  flex: 1 1 0;
+  min-width: 0;
+  border-radius: var(--radius-block);
+}

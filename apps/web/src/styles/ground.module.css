@@ -29,13 +29,18 @@
   clip-path: inset(0 -100vmax);
 }
 
-/* What is about to be yours: the way in. Its main action turns to ink, to stand out on the yellow. */
-.yours {
-  --bg-base: var(--accent);
-  --bg-raised: var(--accent);
-  --border-control: var(--text-high);
+/* A main action in ink rather than yellow: a sale, or any action on a yellow ground. */
+.solid {
   --control-primary: var(--text-high);
   --control-primary-hover: var(--text-muted);
   --control-primary-text: var(--ink-text-high);
+}
+
+/* What is about to be yours: the way in. Its main action turns to ink, to stand out on the yellow. */
+.yours {
+  composes: solid;
+  --bg-base: var(--accent);
+  --bg-raised: var(--accent);
+  --border-control: var(--text-high);
   background: var(--accent);
 }

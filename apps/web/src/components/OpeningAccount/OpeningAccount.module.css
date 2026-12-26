@@ -1,0 +1,45 @@
+.account {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.account caption {
+  padding-bottom: var(--space-2);
+  font-size: var(--size-subtitle);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-tight);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.account th,
+.account td {
+  padding: 12px 0;
+  border-bottom: var(--stroke) solid var(--border-subtle);
+  font-weight: var(--weight-regular);
+  text-align: right;
+}
+
+.account th:first-child {
+  width: 34%;
+  text-align: left;
+}
+
+.account thead th:nth-child(2) {
+  width: 18%;
+}
+
+.account thead th:nth-child(3) {
+  width: 20%;
+}
+
+.account th[scope="row"] {
+  font-weight: var(--weight-strong);
+}
+
+.account tfoot tr:last-child > * {
+  border-bottom: 0;
+  font-size: var(--size-heading);
+  font-weight: var(--weight-strong);
+}

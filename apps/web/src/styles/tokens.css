@@ -3,12 +3,12 @@
   color-scheme: light;
 
   /* The page, and the sheet of paper that what you work on now lies on. */
-  --bg-base: #d8dcda;
-  --bg-raised: #fbfcfb;
+  --bg-base: #cdd1cf;
+  --bg-raised: #fcfdfc;
   --text-high: #15181a;
-  --text-muted: #454c4e;
+  --text-muted: #3f4547;
   /* What belongs to the person looking, and the one action they came to do. */
-  --accent: #f4c22b;
+  --accent: #f2be2c;
   /* Gains and losses only. */
   --gain: #0b6439;
   --loss: #ad1a2b;
@@ -22,13 +22,13 @@
   --surface-hover: rgb(21 24 26 / 9%);
   --surface-disabled: rgb(21 24 26 / 9%);
   /* Edges of things you can operate: at least 3:1 on the page and on paper. */
-  --border-control: #6d7573;
+  --border-control: #656d6b;
   /* Decorative separators only. */
   --border-subtle: rgb(21 24 26 / 24%);
   /* Loading placeholders and an item that has just arrived. */
   --surface-fill: rgb(21 24 26 / 14%);
   /* What is typed into, on any ground. */
-  --field-bg: #fbfcfb;
+  --field-bg: #fcfdfc;
   /* The ring around what the keyboard is on. */
   --focus: var(--text-high);
   /* Dims the page behind a dialog. */
@@ -37,33 +37,40 @@
   --chart-average-short: var(--text-high);
   --chart-average-long: var(--text-muted);
 
-  /* The order book: a mid grey, so that black and white blocks both stand out on it. */
-  --board: #8a918e;
+  /* The blocks of the order book, straight on the page. */
   --board-buyers: #15181a;
-  --board-sellers: #fbfcfb;
-  --board-yours: #f4c22b;
+  --board-sellers: #fcfdfc;
+  --board-yours: #f2be2c;
 
   /* The same roles on an ink ground, taken up by styles/ground.module.css. */
   --ink-bg: #15181a;
   --ink-bg-raised: #15181a;
-  --ink-text-high: #fbfcfb;
-  --ink-text-muted: #b9bfbd;
+  --ink-text-high: #fcfdfc;
+  --ink-text-muted: #a7adab;
   --ink-gain: #5fd394;
   --ink-loss: #ff8f97;
   --ink-border-control: #7c8481;
-  --ink-border-subtle: #3a4143;
+  --ink-border-subtle: #4b5153;
   --ink-surface-hover: #2a2f32;
-  --ink-surface-fill: #3a4143;
+  --ink-surface-fill: #33383a;
 
   --font-sans: "Archivo Variable", "Helvetica Neue", Arial, sans-serif;
   /* Headings and prices are set wider than the words around them; the order book's scale is narrower. */
-  --width-display: 110%;
+  --width-display: 108%;
   --width-figures: 78%;
-  --size-hero: clamp(40px, 5.4vw, 80px);
   --size-display: 36px;
   --size-heading: 20px;
   --size-body: 16px;
   --size-caption: 14px;
+  /* The front page only: its headline, the heading of a section, the price in its order book, and
+     the sizes under them. Its running text is a little larger than the trading screen's. */
+  --size-hero: min(8.6vw, 92px);
+  --size-section: clamp(34px, 4.6vw, 70px);
+  --size-price: clamp(40px, 5.4vw, 84px);
+  --size-title: 28px;
+  --size-subtitle: 24px;
+  --size-lead: 18px;
+  --size-body-front: 17px;
   --weight-regular: 400;
   --weight-strong: 600;
   --line-flat: 1;
@@ -76,11 +83,20 @@
   --space-3: 24px;
   --space-4: 32px;
   --space-5: 48px;
+  /* The front page: its side edges, and above and below each section. */
+  --space-gutter: clamp(20px, 2.8vw, 40px);
+  --space-section: clamp(72px, 8vw, 120px);
 
-  /* A single column of form fields. */
+  /* A single column of form fields: a dialog's, and the front page's. */
   --width-form: 400px;
-  /* The widest the trading screen grows. */
+  --width-entry: 520px;
+  /* The widest the trading screen and the front page grow. */
   --width-page: 1600px;
+  --width-front: 1760px;
+  /* The front page: a heading, the short paragraph beside it, and a paragraph on its own. */
+  --width-heading: 920px;
+  --width-aside: 380px;
+  --width-prose: 640px;
   /* The chosen company with your figures, and the order ticket with the news. */
   --columns-floor: minmax(0, 1fr) 360px;
 
@@ -93,9 +109,14 @@
   --height-chart: 184px;
   --height-chart-beside: 256px;
   --height-chart-narrow: 200px;
+  /* The front page's moving order book, and a strip of blocks. */
+  --height-demo: clamp(320px, 26.5vw, 460px);
+  --height-strip: 64px;
 
   /* The least height of anything tapped or typed into. */
   --size-control: 44px;
+  /* The front page's main actions and fields. */
+  --size-control-large: 56px;
 
   /* One block of the order book, with the gap over it. */
   --block-pitch: 16px;
@@ -112,4 +133,6 @@
   --time-flash: 800ms;
   /* How long blocks take to arrive or leave. */
   --time-blocks: 240ms;
+  /* A press answering, and a figure following a slider. */
+  --time-press: 120ms;
 }

@@ -222,7 +222,10 @@ your own and for the main action. Green and red still mean gains and losses only
   shares. One block stands for more shares when the offers grow, and the screen says how many.
 - **Trading screen.** The companies are tabs along the top, with the chart, the order book and the order
   ticket together under them. The news moved under the ticket.
-- **Login page.** It shows an example of the order book, so a newcomer can read the real one.
+- **Front page.** The login page is now a full page that explains the game: an order book to play with, what
+  each session adds, a borrowing slider, the rules, and the form with the account a new team starts with.
+  The practice market runs in the browser with made-up offers and sends nothing to the server.
 - **Organizer console.** The header, the market status and **Stop trading** are one dark band.
 
-No rule changed and no database migration is needed.
+No rule changed and no database migration is needed. The list of companies moved from the server to
+`packages/shared`, because the front page shows it too.

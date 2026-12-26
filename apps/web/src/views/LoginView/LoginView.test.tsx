@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { JOIN_CODE_REFUSED, REGISTRATION_PAUSED_MESSAGE, SUSPENDED_MESSAGE, type NameStatus, type Session } from "@trade-rush/shared";
@@ -20,7 +20,11 @@ const login = vi.spyOn(apiClient, "login");
 const organizerLogin = vi.spyOn(apiClient, "organizerLogin");
 const adminSession: Session = { token: "t2", teamName: "Asha", role: "admin" };
 
+const scrollIntoView = vi.fn();
+Element.prototype.scrollIntoView = scrollIntoView;
+
 beforeEach(() => {
+  scrollIntoView.mockReset();
   sessionStore.set(() => null);
   logoutNotice.set(() => null);
   nameStatus.mockReset().mockResolvedValue(FREE);
@@ -52,23 +56,68 @@ async function fillNewTeam(name = "Bulls", pin = "123456", again = pin) {
 }
 
 describe("LoginView", () => {
-  it("shows a newcomer how the order book reads, and says that its figures are an example", async () => {
+  it("shows a newcomer the game before asking for anything", () => {
     render(<LoginView />);
 
-    expect(screen.getByText(/These figures are an example\./)).toBeInTheDocument();
-    const book = screen.getByRole("region", { name: "Order book" });
-    expect(book).toHaveTextContent("Yellow is yours.");
-    expect(book).toHaveTextContent("2 yours");
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Nothing moves until someone trades." }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { level: 2 }).map((each) => each.textContent)).toEqual([
+      "Each session adds something new to trade with.",
+      "Borrow ₹60,000 and a 44% fall brings a margin call.",
+      "Highest net value at the closing bell wins.",
+      "Register a team",
+    ]);
+    expect(screen.getByRole("img", { name: /^Example order book for Nexora/ })).toBeInTheDocument();
+  });
 
-    await press("Organizer login");
-    expect(screen.queryByRole("region", { name: "Order book" })).not.toBeInTheDocument();
+  it("has a way straight to each part of the page", () => {
+    const { container } = render(<LoginView />);
+    const links = within(screen.getByRole("navigation")).getAllByRole("link");
+    expect(links.map((link) => link.textContent)).toEqual([
+      "The day",
+      "Borrowing",
+      "Rules",
+      "Register or log in",
+    ]);
+    for (const link of links) {
+      expect(container.querySelector(link.getAttribute("href")!)).toBeInTheDocument();
+    }
+  });
+
+  it("names the opening account after the team being typed, unless that team exists", async () => {
+    render(<LoginView />);
+    const account = (owner: string) =>
+      screen.getByRole("table", { name: `${owner} opens with ₹1,00,000` });
+    expect(account("Your team")).toBeInTheDocument();
+    await checkedName("Bulls");
+    expect(account("Bulls")).toBeInTheDocument();
+
+    nameStatus.mockResolvedValue(TAKEN);
+    await checkedName(" II");
+    expect(account("A new team")).toBeInTheDocument();
+  });
+
+  it("goes straight to the form for a link to it, and to say why a session ended", () => {
+    render(<LoginView />);
+    expect(scrollIntoView).not.toHaveBeenCalled();
+    cleanup();
+
+    window.location.hash = "#register";
+    render(<LoginView />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    window.location.hash = "";
+    cleanup();
+
+    logoutNotice.set(() => SUSPENDED_MESSAGE);
+    render(<LoginView />);
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
   it("opens on an empty form that says what happens and what a name may hold", () => {
     render(<LoginView />);
 
-    expect(screen.getByRole("heading", { level: 1, name: "Trade Rush" })).toBeInTheDocument();
-    expect(screen.getByText(/start with ₹1,00,000\.00 in cash and shares/)).toBeInTheDocument();
+    expect(screen.getByText(/^Pick a name and a 6-digit PIN/)).toBeInTheDocument();
     expect(field("Team name")).toHaveAccessibleDescription(
       "2 to 24 characters: letters, numbers, spaces and . - _ ' &",
     );
@@ -397,10 +446,11 @@ describe("LoginView", () => {
       await enter("Passphrase", passphrase);
     }
 
-    it("swaps the same card for name and passphrase, with focus on the name", async () => {
+    it("swaps the same form for name and passphrase, with focus on the name", async () => {
       await openOrganizer();
 
-      expect(screen.getByRole("heading", { level: 1, name: "Trade Rush" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 2, name: "Organizer login" })).toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
       expect(field("Organizer name")).toHaveFocus();
       expect(field("Passphrase")).toHaveAttribute("type", "password");
       expect(field("Passphrase")).toHaveAccessibleDescription("12 to 128 characters.");

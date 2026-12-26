@@ -319,7 +319,7 @@ pnpm --filter @trade-rush/server team:split "Team name"
 
 ### The organizer console
 
-Open the web app, choose **Organizer login**, and sign in with the organizer name and passphrase. The
+Open the web app, press **Register or log in**, then **Organizer login**, and sign in with the organizer name and passphrase. The
 console is one page for one operator:
 
 - **Bar at the top**, on screen however far you scroll: market open or not, how many changes are waiting to be saved ("All saved" when none), and **Stop trading** (see "Kill switch"). A crash loses whatever is waiting, so do not restart the server until it says "All saved".

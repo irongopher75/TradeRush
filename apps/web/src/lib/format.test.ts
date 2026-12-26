@@ -4,11 +4,20 @@ import {
   formatMoney,
   formatPercent,
   formatRatio,
+  formatRupees,
   formatShares,
   formatSignedMoney,
   formatSignedPercent,
   formatTime,
 } from "./format";
+
+describe("formatRupees", () => {
+  it("leaves out the paise of a whole amount", () => {
+    expect(formatRupees(100_000)).toBe("₹1,00,000");
+    expect(formatRupees(90.9)).toBe("₹90.90");
+    expect(formatRupees(199.999)).toBe("₹200");
+  });
+});
 
 describe("formatRatio", () => {
   it("reads to two decimals with a times sign", () => {

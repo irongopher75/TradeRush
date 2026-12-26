@@ -138,8 +138,8 @@ Verify: in the dry run, tell ten people to cheat and see that nobody gains by it
 
 ## Phase 18: new visual theme
 
-**Status:** built on its own branch. The dark look is replaced in the whole app, and the order book is drawn
-as blocks. No rule and no server code changed.
+**Status:** built on its own branch. The dark look is replaced in the whole app, the order book is drawn as
+blocks, and the login page is a full front page that explains the game. No rule changed.
 
 Verify: in the dry run, ask a few students who have never traded what the black, white and yellow blocks
 mean, and look at the screens on real phones and in the hall's light.

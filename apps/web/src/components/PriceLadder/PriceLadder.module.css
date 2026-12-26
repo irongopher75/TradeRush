@@ -1,11 +1,9 @@
-/* A board of its own mid grey, on which black and white blocks both stand out. */
+/* On the grey of the page, wherever it is put: white blocks would be lost on paper. */
 .board {
   --card-rule: 0;
-  --text-muted: var(--text-high);
-  --surface-fill: var(--border-subtle);
   position: relative;
   padding: 0 var(--space-2);
-  background: var(--board);
+  background: var(--bg-base);
 }
 
 .stale {

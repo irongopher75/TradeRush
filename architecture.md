@@ -44,7 +44,7 @@ The server cannot be serverless: it holds the market in memory and keeps connect
 | `apps/server/src/realtime` | What is sent to whom after a change |
 | `apps/server/src/scripts` | Organizer terminal commands |
 | `apps/web/src` | `views/`, `components/`, `hooks/`, `store/`, `lib/`, `styles/` |
-| `packages/shared` | Wire types and rule constants used by both sides |
+| `packages/shared` | Wire types, rule constants and the list of companies, used by both sides |
 | `packages/ui` | Shared controls |
 | `.github/workflows` | Typecheck, lint, tests and build on pull requests and pushes |
 
@@ -275,8 +275,14 @@ they are given, not the window's.
 
 The order book (`components/PriceLadder`) is a table drawn as blocks: buyers black, sellers white, the
 student's own shares yellow. `lib/blocks.ts` picks how many shares one block stands for, so that the
-largest offer is never taller than eight blocks. The login page shows the same component with made-up
-figures (`views/LoginView/exampleBook.ts`).
+largest offer is never taller than eight blocks.
+
+The front page (`views/LoginView`) holds the form and, before it, one component for each section:
+`MarketDemo`, `EventDay`, `BorrowingGuide`, `GameRules`, `OpeningAccount`. They share `styles/front.module.css`
+and take their figures from the rule constants in `packages/shared`. `lib/demoMarket.ts` is a pretend market
+that lives in the browser only: it follows the real rules and never contacts the server.
+`components/MarketDemo/bookView.ts` draws it on a canvas, one block for each share. The live order book does
+not use either.
 
 The organizer console is loaded only when an organizer signs in. Its status and **Stop trading** sit in a bar
 that stays on screen while the page scrolls. `components/ErrorBoundary` wraps the app:

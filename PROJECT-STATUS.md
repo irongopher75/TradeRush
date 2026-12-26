@@ -353,17 +353,28 @@ urgent points; `CHANGELOG.md` lists them and `README.md` has the new rules.
 
 ### Phase 18: new visual theme (not audited, not merged)
 
-The owner chose to replace the dark look in the whole app, taking a separate page design as inspiration.
-The look only: no rule, message or server code changed.
+The owner chose to replace the dark look in the whole app, and then to match a separate page design. That
+design covers the front page only; the other screens take its colours, type and blocks. No rule or message
+changed. On the server only the place of the company list did (now `packages/shared/src/companies.ts`).
 
 - Light grey page, near-black header, yellow for what is the student's own and for the main action. Green
   and red still mean gains and losses only. Alerts are solid near-black. The font is Archivo.
 - The order book is drawn as blocks: black for buyers, white for sellers, yellow for your own shares.
 - Companies are tabs along the top. On a laptop of 1366 by 768 the chart, the order book and the order
   ticket are on screen together.
-- The login page opens with an example order book, marked as an example.
-- Checked: 700 web tests, typecheck, lint and build. Every screen was looked at in one desktop browser
-  against a local server, at widths from 360 to 1920, with halts, a break, a stop, a margin call, a group,
-  the final standings and a lost connection. The contrast of text and control edges was calculated.
+- The front page follows the design section by section. Where the design's text did not match the real rules
+  the text was changed: the join code, every member of a group trading, cash repaid first in a margin call,
+  the 10% price limit, and net value at the average price. It also has the way in for existing teams and
+  organizers, which the design left out. `/#register` opens the page on the form.
+- The front page says that students may trade with their own script. The manual for it is not written yet
+  (Phase 11).
+- The practice order book is drawn on a canvas. Its buttons, figures and messages are ordinary text, and
+  everything but picking an exact price also works from the keyboard. White and yellow blocks have a low
+  contrast against the grey (1.5 and 1.1 to 1), as in the design; on the trading screen every price also has
+  its count of shares in text.
+- Checked: 745 web tests, 895 server tests, typecheck, lint and build. A team was registered, logged out
+  and logged in through the page. Every screen was looked at in one desktop browser against a local server,
+  at widths from 360 to 1920, with halts, a break, a stop, a margin call, a group, the final standings and a
+  lost connection. The contrast of text and control edges was calculated.
 - Not checked: a real phone, a projector or a dim hall, a screen reader, or any other browser. The person
   who built the screens also checked them, so the audit is their first independent look.

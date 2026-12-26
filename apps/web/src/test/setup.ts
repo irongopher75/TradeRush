@@ -5,6 +5,9 @@ import { afterEach, vi } from "vitest";
 // jsdom has no canvas: every test gets the stand-in, which keeps what each chart was given.
 vi.mock("lightweight-charts", () => import("./lightweightCharts"));
 
+// The front page draws its order book on a canvas; `bookView.test.ts` gives it one to draw on.
+HTMLCanvasElement.prototype.getContext = () => null;
+
 // Newer Node has its own, unusable `localStorage` global, which hides jsdom's.
 const { jsdom } = globalThis as unknown as { jsdom: { window: Window } };
 Object.defineProperty(globalThis, "localStorage", {

@@ -18,6 +18,14 @@ const shares = new Intl.NumberFormat("en-IN");
 
 export const formatMoney = (amount: number): string => money.format(toPaise(amount));
 
+const wholeRupees = new Intl.NumberFormat("en-IN", { ...rupees, maximumFractionDigits: 0 });
+
+/** For prose and big figures: a whole amount without its paise, ₹200 rather than ₹200.00. */
+export const formatRupees = (amount: number): string => {
+  const paise = toPaise(amount);
+  return (Number.isInteger(paise) ? wholeRupees : money).format(paise);
+};
+
 /** For changes: +₹20.00, -₹20.00, ₹0.00. */
 export const formatSignedMoney = (amount: number): string => signedMoney.format(amount);
 

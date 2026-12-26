@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { STARTER_SHARES, STARTING_CASH, STARTING_VALUE } from "@trade-rush/shared";
-import { COMPANIES } from "../../domain/market/stocks.js";
+import { COMPANIES, STARTER_SHARES, STARTING_CASH, STARTING_VALUE } from "@trade-rush/shared";
 import { seedCompanies } from "../../services/marketService.js";
 
 describe("seedCompanies", () => {
